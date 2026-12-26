@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <!-- Multicompañía -->
+        <record id="rule_hseq_work_center_company" model="ir.rule">
+            <field name="name">HSEQ: centros de trabajo multicompañía</field>
+            <field name="model_id" ref="model_hseq_work_center"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+
+        <record id="rule_hseq_process_company" model="ir.rule">
+            <field name="name">HSEQ: procesos multicompañía</field>
+            <field name="model_id" ref="model_hseq_process"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+
+        <record id="rule_hseq_company_arl_company" model="ir.rule">
+            <field name="name">HSEQ: historial de ARL multicompañía</field>
+            <field name="model_id" ref="model_hseq_company_arl"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+
+        <record id="rule_hseq_legal_requirement_company" model="ir.rule">
+            <field name="name">HSEQ: matriz legal multicompañía</field>
+            <field name="model_id" ref="model_hseq_legal_requirement"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+
+        <record id="rule_hseq_action_company" model="ir.rule">
+            <field name="name">HSEQ: acciones multicompañía</field>
+            <field name="model_id" ref="model_hseq_action"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+
+        <record id="rule_hseq_action_reschedule_company" model="ir.rule">
+            <field name="name">HSEQ: reprogramaciones multicompañía</field>
+            <field name="model_id" ref="model_hseq_action_reschedule"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+
+        <record id="rule_hseq_rule_company" model="ir.rule">
+            <field name="name">HSEQ: reglas multicompañía</field>
+            <field name="model_id" ref="model_hseq_rule"/>
+            <field name="domain_force">['|', ('company_id', '=', False), ('company_id', 'in', company_ids)]</field>
+        </record>
+
+        <!-- Acciones por rol -->
+        <record id="rule_hseq_action_user" model="ir.rule">
+            <field name="name">HSEQ: el usuario ve sus acciones</field>
+            <field name="model_id" ref="model_hseq_action"/>
+            <field name="groups" eval="[(4, ref('group_hseq_user'))]"/>
+            <field name="domain_force">['|', '|', ('responsible_id', '=', user.id), ('verifier_id', '=', user.id), ('create_uid', '=', user.id)]</field>
+        </record>
+
+        <record id="rule_hseq_action_supervisor" model="ir.rule">
+            <field name="name">HSEQ: el supervisor ve las acciones de sus centros</field>
+            <field name="model_id" ref="model_hseq_action"/>
+            <field name="groups" eval="[(4, ref('group_hseq_supervisor'))]"/>
+            <field name="domain_force">[('work_center_id', 'in', user.hseq_work_center_ids.ids)]</field>
+        </record>
+
+        <record id="rule_hseq_action_all" model="ir.rule">
+            <field name="name">HSEQ: líder y alta dirección ven todas las acciones</field>
+            <field name="model_id" ref="model_hseq_action"/>
+            <field name="groups" eval="[(4, ref('group_hseq_manager')), (4, ref('group_hseq_executive'))]"/>
+            <field name="domain_force">[(1, '=', 1)]</field>
+        </record>
+
+        <record id="rule_hseq_action_reschedule_user" model="ir.rule">
+            <field name="name">HSEQ: reprogramaciones de las acciones propias</field>
+            <field name="model_id" ref="model_hseq_action_reschedule"/>
+            <field name="groups" eval="[(4, ref('group_hseq_user'))]"/>
+            <field name="domain_force">['|', '|', '|', ('requested_by_id', '=', user.id), ('action_id.responsible_id', '=', user.id), ('action_id.verifier_id', '=', user.id), ('action_id.create_uid', '=', user.id)]</field>
+        </record>
+
+        <record id="rule_hseq_action_reschedule_supervisor" model="ir.rule">
+            <field name="name">HSEQ: reprogramaciones de los centros supervisados</field>
+            <field name="model_id" ref="model_hseq_action_reschedule"/>
+            <field name="groups" eval="[(4, ref('group_hseq_supervisor'))]"/>
+            <field name="domain_force">[('action_id.work_center_id', 'in', user.hseq_work_center_ids.ids)]</field>
+        </record>
+
+        <record id="rule_hseq_action_reschedule_all" model="ir.rule">
+            <field name="name">HSEQ: todas las reprogramaciones</field>
+            <field name="model_id" ref="model_hseq_action_reschedule"/>
+            <field name="groups" eval="[(4, ref('group_hseq_manager')), (4, ref('group_hseq_executive'))]"/>
+            <field name="domain_force">[(1, '=', 1)]</field>
+        </record>
+    </data>
+</odoo>

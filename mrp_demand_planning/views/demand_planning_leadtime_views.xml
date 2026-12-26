@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="demand_planning_leadtime_view_list" model="ir.ui.view">
+        <field name="name">demand.planning.leadtime.list</field>
+        <field name="model">demand.planning.leadtime</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" decoration-danger="alert">
+                <field name="kind"/>
+                <field name="product_id"/>
+                <field name="partner_id"/>
+                <field name="count"/>
+                <field name="theoretical_days"/>
+                <field name="mean_days"/>
+                <field name="std_days"/>
+                <field name="p80_days"/>
+                <field name="p90_days" optional="hide"/>
+                <field name="min_days" optional="hide"/>
+                <field name="max_days" optional="hide"/>
+                <field name="deviation_percent"/>
+                <field name="alert"/>
+                <field name="last_date" optional="show"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="demand_planning_leadtime_view_pivot" model="ir.ui.view">
+        <field name="name">demand.planning.leadtime.pivot</field>
+        <field name="model">demand.planning.leadtime</field>
+        <field name="arch" type="xml">
+            <pivot>
+                <field name="partner_id" type="row"/>
+                <field name="mean_days" type="measure"/>
+                <field name="theoretical_days" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="demand_planning_leadtime_view_search" model="ir.ui.view">
+        <field name="name">demand.planning.leadtime.search</field>
+        <field name="model">demand.planning.leadtime</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="product_id"/>
+                <field name="partner_id"/>
+                <filter name="alert" string="Desviados del teórico" domain="[('alert', '=', True)]"/>
+                <filter name="purchase" string="Compras" domain="[('kind', '=', 'purchase')]"/>
+                <filter name="manufacture" string="Fabricación" domain="[('kind', '=', 'manufacture')]"/>
+                <filter name="group_partner" string="Proveedor" context="{'group_by': 'partner_id'}"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_demand_planning_leadtime" model="ir.actions.act_window">
+        <field name="name">Lead time real vs. teórico</field>
+        <field name="res_model">demand.planning.leadtime</field>
+        <field name="view_mode">list,pivot</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Aún no hay mediciones</p>
+            <p>Se miden al calcular un plan: desde la confirmación de cada orden de compra hasta su recepción, y desde
+                el inicio hasta el fin de cada orden de fabricación terminada.</p>
+        </field>
+    </record>
+
+</odoo>

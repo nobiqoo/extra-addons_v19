@@ -1,0 +1,468 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo auto_sequence="1">
+    <record id="gf_report_pl" model="account.report">
+        <field name="name">Estado de resultados de gestión</field>
+        <field name="availability_condition">always</field>
+        <field name="filter_date_range" eval="True"/>
+        <field name="filter_period_comparison" eval="True"/>
+        <field name="filter_growth_comparison" eval="True"/>
+        <field name="filter_analytic" eval="True"/>
+        <field name="filter_journals" eval="True"/>
+        <field name="filter_unfold_all" eval="True"/>
+        <field name="filter_hide_0_lines">optional</field>
+        <field name="filter_multi_company">selector</field>
+        <field name="filter_budgets" eval="True"/>
+        <field name="default_opening_date_filter">previous_month</field>
+        <field name="column_ids">
+            <record id="gf_pl_col_balance" model="account.report.column">
+                <field name="name">Valor</field>
+                <field name="expression_label">balance</field>
+            </record>
+            <record id="gf_pl_col_pct" model="account.report.column">
+                <field name="name">% ventas</field>
+                <field name="expression_label">pct</field>
+                <field name="figure_type">percentage</field>
+            </record>
+        </field>
+        <field name="line_ids">
+            <record id="gf_pl_ing" model="account.report.line">
+                <field name="name">Ingresos operacionales netos</field>
+                <field name="code">ING</field>
+                <field name="hierarchy_level">0</field>
+                <field name="groupby">account_id</field>
+                <field name="foldable" eval="True"/>
+                <field name="expression_ids">
+                    <record id="gf_pl_ing_balance" model="account.report.expression">
+                        <field name="label">balance</field>
+                        <field name="engine">custom</field>
+                        <field name="formula">_report_custom_engine_gf_rubro</field>
+                        <field name="subformula">-ingreso_operacional</field>
+                        <field name="date_scope">strict_range</field>
+                        <field name="auditable" eval="True"/>
+                    </record>
+                    <record id="gf_pl_ing_pct" model="account.report.expression">
+                        <field name="label">pct</field>
+                        <field name="engine">custom</field>
+                        <field name="formula">_report_custom_engine_gf_rubro</field>
+                        <field name="subformula">(-ingreso_operacional) * _inv_ventas</field>
+                        <field name="date_scope">strict_range</field>
+                        <field name="figure_type">percentage</field>
+                    </record>
+                </field>
+            </record>
+            <record id="gf_pl_cos" model="account.report.line">
+                <field name="name">Costo de ventas</field>
+                <field name="code">COS</field>
+                <field name="groupby">account_id</field>
+                <field name="foldable" eval="True"/>
+                <field name="expression_ids">
+                    <record id="gf_pl_cos_balance" model="account.report.expression">
+                        <field name="label">balance</field>
+                        <field name="engine">custom</field>
+                        <field name="formula">_report_custom_engine_gf_rubro</field>
+                        <field name="subformula">costo</field>
+                        <field name="date_scope">strict_range</field>
+                        <field name="green_on_positive" eval="False"/>
+                        <field name="auditable" eval="True"/>
+                    </record>
+                    <record id="gf_pl_cos_pct" model="account.report.expression">
+                        <field name="label">pct</field>
+                        <field name="engine">custom</field>
+                        <field name="formula">_report_custom_engine_gf_rubro</field>
+                        <field name="subformula">(costo) * _inv_ventas</field>
+                        <field name="date_scope">strict_range</field>
+                        <field name="figure_type">percentage</field>
+                    </record>
+                </field>
+            </record>
+            <record id="gf_pl_ub" model="account.report.line">
+                <field name="name">UTILIDAD BRUTA</field>
+                <field name="code">UB</field>
+                <field name="hierarchy_level">0</field>
+                <field name="expression_ids">
+                    <record id="gf_pl_ub_balance" model="account.report.expression">
+                        <field name="label">balance</field>
+                        <field name="engine">aggregation</field>
+                        <field name="formula">ING.balance - COS.balance</field>
+                    </record>
+                    <record id="gf_pl_ub_pct" model="account.report.expression">
+                        <field name="label">pct</field>
+                        <field name="engine">aggregation</field>
+                        <field name="formula">UB.balance / ING.balance * 100</field>
+                        <field name="subformula">ignore_zero_division</field>
+                        <field name="figure_type">percentage</field>
+                    </record>
+                </field>
+            </record>
+            <record id="gf_pl_gop" model="account.report.line">
+                <field name="name">Gastos operacionales antes de depreciaciones</field>
+                <field name="code">GOP</field>
+                <field name="hierarchy_level">1</field>
+                <field name="expression_ids">
+                    <record id="gf_pl_gop_balance" model="account.report.expression">
+                        <field name="label">balance</field>
+                        <field name="engine">aggregation</field>
+                        <field name="formula">GP.balance + GA.balance + GV.balance + GOO.balance</field>
+                    </record>
+                    <record id="gf_pl_gop_pct" model="account.report.expression">
+                        <field name="label">pct</field>
+                        <field name="engine">aggregation</field>
+                        <field name="formula">GOP.balance / ING.balance * 100</field>
+                        <field name="subformula">ignore_zero_division</field>
+                        <field name="figure_type">percentage</field>
+                    </record>
+                </field>
+                <field name="children_ids">
+                    <record id="gf_pl_gp" model="account.report.line">
+                        <field name="name">Gastos de personal</field>
+                        <field name="code">GP</field>
+                        <field name="groupby">account_id</field>
+                        <field name="foldable" eval="True"/>
+                        <field name="expression_ids">
+                            <record id="gf_pl_gp_balance" model="account.report.expression">
+                                <field name="label">balance</field>
+                                <field name="engine">custom</field>
+                                <field name="formula">_report_custom_engine_gf_rubro</field>
+                                <field name="subformula">GASTO_PERSONAL</field>
+                                <field name="date_scope">strict_range</field>
+                                <field name="green_on_positive" eval="False"/>
+                                <field name="auditable" eval="True"/>
+                            </record>
+                            <record id="gf_pl_gp_pct" model="account.report.expression">
+                                <field name="label">pct</field>
+                                <field name="engine">custom</field>
+                                <field name="formula">_report_custom_engine_gf_rubro</field>
+                                <field name="subformula">(GASTO_PERSONAL) * _inv_ventas</field>
+                                <field name="date_scope">strict_range</field>
+                                <field name="figure_type">percentage</field>
+                            </record>
+                        </field>
+                    </record>
+                    <record id="gf_pl_ga" model="account.report.line">
+                        <field name="name">Gastos de administración</field>
+                        <field name="code">GA</field>
+                        <field name="groupby">account_id</field>
+                        <field name="foldable" eval="True"/>
+                        <field name="expression_ids">
+                            <record id="gf_pl_ga_balance" model="account.report.expression">
+                                <field name="label">balance</field>
+                                <field name="engine">custom</field>
+                                <field name="formula">_report_custom_engine_gf_rubro</field>
+                                <field name="subformula">GASTO_ADMIN</field>
+                                <field name="date_scope">strict_range</field>
+                                <field name="green_on_positive" eval="False"/>
+                                <field name="auditable" eval="True"/>
+                            </record>
+                            <record id="gf_pl_ga_pct" model="account.report.expression">
+                                <field name="label">pct</field>
+                                <field name="engine">custom</field>
+                                <field name="formula">_report_custom_engine_gf_rubro</field>
+                                <field name="subformula">(GASTO_ADMIN) * _inv_ventas</field>
+                                <field name="date_scope">strict_range</field>
+                                <field name="figure_type">percentage</field>
+                            </record>
+                        </field>
+                    </record>
+                    <record id="gf_pl_gv" model="account.report.line">
+                        <field name="name">Gastos de ventas</field>
+                        <field name="code">GV</field>
+                        <field name="groupby">account_id</field>
+                        <field name="foldable" eval="True"/>
+                        <field name="expression_ids">
+                            <record id="gf_pl_gv_balance" model="account.report.expression">
+                                <field name="label">balance</field>
+                                <field name="engine">custom</field>
+                                <field name="formula">_report_custom_engine_gf_rubro</field>
+                                <field name="subformula">GASTO_VENTAS</field>
+                                <field name="date_scope">strict_range</field>
+                                <field name="green_on_positive" eval="False"/>
+                                <field name="auditable" eval="True"/>
+                            </record>
+                            <record id="gf_pl_gv_pct" model="account.report.expression">
+                                <field name="label">pct</field>
+                                <field name="engine">custom</field>
+                                <field name="formula">_report_custom_engine_gf_rubro</field>
+                                <field name="subformula">(GASTO_VENTAS) * _inv_ventas</field>
+                                <field name="date_scope">strict_range</field>
+                                <field name="figure_type">percentage</field>
+                            </record>
+                        </field>
+                    </record>
+                    <record id="gf_pl_goo" model="account.report.line">
+                        <field name="name">Otros gastos operacionales</field>
+                        <field name="code">GOO</field>
+                        <field name="groupby">account_id</field>
+                        <field name="foldable" eval="True"/>
+                        <field name="hide_if_zero" eval="True"/>
+                        <field name="expression_ids">
+                            <record id="gf_pl_goo_balance" model="account.report.expression">
+                                <field name="label">balance</field>
+                                <field name="engine">custom</field>
+                                <field name="formula">_report_custom_engine_gf_rubro</field>
+                                <field name="subformula">gasto_operacional - GASTO_PERSONAL - GASTO_ADMIN - GASTO_VENTAS - DEPRECIACION</field>
+                                <field name="date_scope">strict_range</field>
+                                <field name="green_on_positive" eval="False"/>
+                                <field name="auditable" eval="True"/>
+                            </record>
+                            <record id="gf_pl_goo_pct" model="account.report.expression">
+                                <field name="label">pct</field>
+                                <field name="engine">custom</field>
+                                <field name="formula">_report_custom_engine_gf_rubro</field>
+                                <field name="subformula">(gasto_operacional - GASTO_PERSONAL - GASTO_ADMIN - GASTO_VENTAS - DEPRECIACION) * _inv_ventas</field>
+                                <field name="date_scope">strict_range</field>
+                                <field name="figure_type">percentage</field>
+                            </record>
+                        </field>
+                    </record>
+                </field>
+            </record>
+            <record id="gf_pl_ebitda" model="account.report.line">
+                <field name="name">EBITDA</field>
+                <field name="code">EBITDA</field>
+                <field name="hierarchy_level">0</field>
+                <field name="expression_ids">
+                    <record id="gf_pl_ebitda_balance" model="account.report.expression">
+                        <field name="label">balance</field>
+                        <field name="engine">aggregation</field>
+                        <field name="formula">UB.balance - GOP.balance</field>
+                    </record>
+                    <record id="gf_pl_ebitda_pct" model="account.report.expression">
+                        <field name="label">pct</field>
+                        <field name="engine">aggregation</field>
+                        <field name="formula">EBITDA.balance / ING.balance * 100</field>
+                        <field name="subformula">ignore_zero_division</field>
+                        <field name="figure_type">percentage</field>
+                    </record>
+                </field>
+            </record>
+            <record id="gf_pl_da" model="account.report.line">
+                <field name="name">Depreciaciones y amortizaciones</field>
+                <field name="code">DA</field>
+                <field name="groupby">account_id</field>
+                <field name="foldable" eval="True"/>
+                <field name="expression_ids">
+                    <record id="gf_pl_da_balance" model="account.report.expression">
+                        <field name="label">balance</field>
+                        <field name="engine">custom</field>
+                        <field name="formula">_report_custom_engine_gf_rubro</field>
+                        <field name="subformula">DEPRECIACION</field>
+                        <field name="date_scope">strict_range</field>
+                        <field name="green_on_positive" eval="False"/>
+                        <field name="auditable" eval="True"/>
+                    </record>
+                    <record id="gf_pl_da_pct" model="account.report.expression">
+                        <field name="label">pct</field>
+                        <field name="engine">custom</field>
+                        <field name="formula">_report_custom_engine_gf_rubro</field>
+                        <field name="subformula">(DEPRECIACION) * _inv_ventas</field>
+                        <field name="date_scope">strict_range</field>
+                        <field name="figure_type">percentage</field>
+                    </record>
+                </field>
+            </record>
+            <record id="gf_pl_uo" model="account.report.line">
+                <field name="name">UTILIDAD OPERACIONAL (EBIT)</field>
+                <field name="code">UO</field>
+                <field name="hierarchy_level">0</field>
+                <field name="expression_ids">
+                    <record id="gf_pl_uo_balance" model="account.report.expression">
+                        <field name="label">balance</field>
+                        <field name="engine">aggregation</field>
+                        <field name="formula">EBITDA.balance - DA.balance</field>
+                    </record>
+                    <record id="gf_pl_uo_pct" model="account.report.expression">
+                        <field name="label">pct</field>
+                        <field name="engine">aggregation</field>
+                        <field name="formula">UO.balance / ING.balance * 100</field>
+                        <field name="subformula">ignore_zero_division</field>
+                        <field name="figure_type">percentage</field>
+                    </record>
+                </field>
+            </record>
+            <record id="gf_pl_nop" model="account.report.line">
+                <field name="name">Resultado no operacional</field>
+                <field name="code">NOP</field>
+                <field name="hierarchy_level">1</field>
+                <field name="expression_ids">
+                    <record id="gf_pl_nop_balance" model="account.report.expression">
+                        <field name="label">balance</field>
+                        <field name="engine">aggregation</field>
+                        <field name="formula">IFI.balance + OIN.balance - GFI.balance - OGN.balance</field>
+                    </record>
+                    <record id="gf_pl_nop_pct" model="account.report.expression">
+                        <field name="label">pct</field>
+                        <field name="engine">aggregation</field>
+                        <field name="formula">NOP.balance / ING.balance * 100</field>
+                        <field name="subformula">ignore_zero_division</field>
+                        <field name="figure_type">percentage</field>
+                    </record>
+                </field>
+                <field name="children_ids">
+                    <record id="gf_pl_ifi" model="account.report.line">
+                        <field name="name">Ingresos financieros</field>
+                        <field name="code">IFI</field>
+                        <field name="groupby">account_id</field>
+                        <field name="foldable" eval="True"/>
+                        <field name="expression_ids">
+                            <record id="gf_pl_ifi_balance" model="account.report.expression">
+                                <field name="label">balance</field>
+                                <field name="engine">custom</field>
+                                <field name="formula">_report_custom_engine_gf_rubro</field>
+                                <field name="subformula">-INGRESOS_FIN</field>
+                                <field name="date_scope">strict_range</field>
+                                <field name="auditable" eval="True"/>
+                            </record>
+                            <record id="gf_pl_ifi_pct" model="account.report.expression">
+                                <field name="label">pct</field>
+                                <field name="engine">custom</field>
+                                <field name="formula">_report_custom_engine_gf_rubro</field>
+                                <field name="subformula">(-INGRESOS_FIN) * _inv_ventas</field>
+                                <field name="date_scope">strict_range</field>
+                                <field name="figure_type">percentage</field>
+                            </record>
+                        </field>
+                    </record>
+                    <record id="gf_pl_oin" model="account.report.line">
+                        <field name="name">Otros ingresos no operacionales</field>
+                        <field name="code">OIN</field>
+                        <field name="groupby">account_id</field>
+                        <field name="foldable" eval="True"/>
+                        <field name="hide_if_zero" eval="True"/>
+                        <field name="expression_ids">
+                            <record id="gf_pl_oin_balance" model="account.report.expression">
+                                <field name="label">balance</field>
+                                <field name="engine">custom</field>
+                                <field name="formula">_report_custom_engine_gf_rubro</field>
+                                <field name="subformula">-ingreso_no_operacional + INGRESOS_FIN</field>
+                                <field name="date_scope">strict_range</field>
+                                <field name="auditable" eval="True"/>
+                            </record>
+                            <record id="gf_pl_oin_pct" model="account.report.expression">
+                                <field name="label">pct</field>
+                                <field name="engine">custom</field>
+                                <field name="formula">_report_custom_engine_gf_rubro</field>
+                                <field name="subformula">(-ingreso_no_operacional + INGRESOS_FIN) * _inv_ventas</field>
+                                <field name="date_scope">strict_range</field>
+                                <field name="figure_type">percentage</field>
+                            </record>
+                        </field>
+                    </record>
+                    <record id="gf_pl_gfi" model="account.report.line">
+                        <field name="name">Gastos financieros</field>
+                        <field name="code">GFI</field>
+                        <field name="groupby">account_id</field>
+                        <field name="foldable" eval="True"/>
+                        <field name="expression_ids">
+                            <record id="gf_pl_gfi_balance" model="account.report.expression">
+                                <field name="label">balance</field>
+                                <field name="engine">custom</field>
+                                <field name="formula">_report_custom_engine_gf_rubro</field>
+                                <field name="subformula">GASTOS_FIN</field>
+                                <field name="date_scope">strict_range</field>
+                                <field name="green_on_positive" eval="False"/>
+                                <field name="auditable" eval="True"/>
+                            </record>
+                            <record id="gf_pl_gfi_pct" model="account.report.expression">
+                                <field name="label">pct</field>
+                                <field name="engine">custom</field>
+                                <field name="formula">_report_custom_engine_gf_rubro</field>
+                                <field name="subformula">(GASTOS_FIN) * _inv_ventas</field>
+                                <field name="date_scope">strict_range</field>
+                                <field name="figure_type">percentage</field>
+                            </record>
+                        </field>
+                    </record>
+                    <record id="gf_pl_ogn" model="account.report.line">
+                        <field name="name">Otros gastos no operacionales</field>
+                        <field name="code">OGN</field>
+                        <field name="groupby">account_id</field>
+                        <field name="foldable" eval="True"/>
+                        <field name="hide_if_zero" eval="True"/>
+                        <field name="expression_ids">
+                            <record id="gf_pl_ogn_balance" model="account.report.expression">
+                                <field name="label">balance</field>
+                                <field name="engine">custom</field>
+                                <field name="formula">_report_custom_engine_gf_rubro</field>
+                                <field name="subformula">gasto_no_operacional - GASTOS_FIN</field>
+                                <field name="date_scope">strict_range</field>
+                                <field name="green_on_positive" eval="False"/>
+                                <field name="auditable" eval="True"/>
+                            </record>
+                            <record id="gf_pl_ogn_pct" model="account.report.expression">
+                                <field name="label">pct</field>
+                                <field name="engine">custom</field>
+                                <field name="formula">_report_custom_engine_gf_rubro</field>
+                                <field name="subformula">(gasto_no_operacional - GASTOS_FIN) * _inv_ventas</field>
+                                <field name="date_scope">strict_range</field>
+                                <field name="figure_type">percentage</field>
+                            </record>
+                        </field>
+                    </record>
+                </field>
+            </record>
+            <record id="gf_pl_uai" model="account.report.line">
+                <field name="name">UTILIDAD ANTES DE IMPUESTOS</field>
+                <field name="code">UAI</field>
+                <field name="hierarchy_level">0</field>
+                <field name="expression_ids">
+                    <record id="gf_pl_uai_balance" model="account.report.expression">
+                        <field name="label">balance</field>
+                        <field name="engine">aggregation</field>
+                        <field name="formula">UO.balance + NOP.balance</field>
+                    </record>
+                    <record id="gf_pl_uai_pct" model="account.report.expression">
+                        <field name="label">pct</field>
+                        <field name="engine">aggregation</field>
+                        <field name="formula">UAI.balance / ING.balance * 100</field>
+                        <field name="subformula">ignore_zero_division</field>
+                        <field name="figure_type">percentage</field>
+                    </record>
+                </field>
+            </record>
+            <record id="gf_pl_imp" model="account.report.line">
+                <field name="name">Impuesto de renta</field>
+                <field name="code">IMP</field>
+                <field name="groupby">account_id</field>
+                <field name="foldable" eval="True"/>
+                <field name="expression_ids">
+                    <record id="gf_pl_imp_balance" model="account.report.expression">
+                        <field name="label">balance</field>
+                        <field name="engine">custom</field>
+                        <field name="formula">_report_custom_engine_gf_rubro</field>
+                        <field name="subformula">impuesto</field>
+                        <field name="date_scope">strict_range</field>
+                        <field name="green_on_positive" eval="False"/>
+                        <field name="auditable" eval="True"/>
+                    </record>
+                    <record id="gf_pl_imp_pct" model="account.report.expression">
+                        <field name="label">pct</field>
+                        <field name="engine">custom</field>
+                        <field name="formula">_report_custom_engine_gf_rubro</field>
+                        <field name="subformula">(impuesto) * _inv_ventas</field>
+                        <field name="date_scope">strict_range</field>
+                        <field name="figure_type">percentage</field>
+                    </record>
+                </field>
+            </record>
+            <record id="gf_pl_un" model="account.report.line">
+                <field name="name">UTILIDAD NETA</field>
+                <field name="code">UN</field>
+                <field name="hierarchy_level">0</field>
+                <field name="expression_ids">
+                    <record id="gf_pl_un_balance" model="account.report.expression">
+                        <field name="label">balance</field>
+                        <field name="engine">aggregation</field>
+                        <field name="formula">UAI.balance - IMP.balance</field>
+                    </record>
+                    <record id="gf_pl_un_pct" model="account.report.expression">
+                        <field name="label">pct</field>
+                        <field name="engine">aggregation</field>
+                        <field name="formula">UN.balance / ING.balance * 100</field>
+                        <field name="subformula">ignore_zero_division</field>
+                        <field name="figure_type">percentage</field>
+                    </record>
+                </field>
+            </record>
+        </field>
+    </record>
+</odoo>

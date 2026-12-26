@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="gf_cash_schedule_view_list" model="ir.ui.view">
+        <field name="name">gf.cash.schedule.list</field>
+        <field name="model">gf.cash.schedule</field>
+        <field name="arch" type="xml">
+            <list editable="bottom">
+                <header>
+                    <button name="action_load_co_calendar" type="object" string="Cargar calendario tributario sugerido" display="always"/>
+                </header>
+                <field name="name"/>
+                <field name="item_type"/>
+                <field name="direction"/>
+                <field name="date"/>
+                <field name="recurrence"/>
+                <field name="date_end" optional="show"/>
+                <field name="amount_mode"/>
+                <field name="amount" readonly="amount_mode != 'fixed'"/>
+                <field name="account_prefixes" readonly="amount_mode != 'balance'"/>
+                <field name="company_id" groups="base.group_multi_company"/>
+                <field name="currency_id" column_invisible="True"/>
+                <field name="active" widget="boolean_toggle"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="gf_cash_schedule_action" model="ir.actions.act_window">
+        <field name="name">Calendario tributario y pagos programados</field>
+        <field name="res_model">gf.cash.schedule</field>
+        <field name="view_mode">list</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Programe impuestos, cuotas de crédito y otros pagos</p>
+            <p>Entran al flujo de caja de 13 semanas. El valor puede ser fijo o el saldo actual de unas cuentas (por ejemplo 2408 para el IVA).</p>
+        </field>
+    </record>
+
+</odoo>

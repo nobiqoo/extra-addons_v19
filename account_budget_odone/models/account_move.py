@@ -86,8 +86,15 @@ class AccountMove(models.Model):
         self.approval_by_budget_confirm = False
         return {}
 
+    def _check_user_approver_budget(self):
+        for record in self:
+            if self.env.user.id not in record.user_approvals_by_budget_am.ids:
+                raise UserError(_("No está configurado como aprobador de presupuesto "
+                                  "del grupo aprobador {}.").format(record.approval_config_id.name))
+
     def action_approve_budget(self):
         self.ensure_one()
+        self._check_user_approver_budget()
         wizard = self.env['purchase.appoval.reason.budget.wizard'].create({'move_id': self.id})
         return {
                 'type': 'ir.actions.act_window',
@@ -100,9 +107,21 @@ class AccountMove(models.Model):
             }
 
     def action_refuse_budget(self):
-        for record in self:
-            if self.env.user.id in record.user_approvals_by_budget_am.ids:
-                record.write({'state': 'refused'})
+        self._check_user_approver_budget()
+        self.write({'state': 'refused'})
+        self._action_done_approval_budget_activity()
+
+    def _action_done_approval_budget_activity(self):
+        activity_type = self.env.ref('mail.mail_activity_data_todo')
+        for move in self:
+            activities = move.activity_ids.filtered(
+                lambda activity: (
+                    activity.activity_type_id == activity_type
+                    and activity.user_id == self.env.user
+                    and activity.summary == "Confirmar la factura por falta de presupuesto"
+                )
+            )
+            activities.sudo().action_feedback()
 
     def button_cancel(self):
         res = super(AccountMove, self).button_cancel()

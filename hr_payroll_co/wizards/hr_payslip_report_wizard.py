@@ -270,6 +270,9 @@ class HrLoanPaymentWizard(models.TransientModel):
         safe = self._safe_alias(alias)
         if len(concepts_ids) == 1:
             concepts_ids.append(0)
+        # Una línea de nómina no siempre lleva el nombre de su concepto (p. ej. los
+        # embargos se nombran con el tipo de embargo), así que también se cruza por
+        # concept_id. EXISTS evita sumar dos veces una línea que cumpla ambas condiciones.
         subtotal_query = f'''
             {safe} AS (
                 SELECT
@@ -279,11 +282,15 @@ class HrLoanPaymentWizard(models.TransientModel):
                 FROM hr_payslip_line AS HPL
                 INNER JOIN payslips AS HP
                     ON HP.id = HPL.payslip_id
-                INNER JOIN (
-                    SELECT name FROM income_and_withholding_concepts
-                    WHERE id IN {tuple(concepts_ids)}
-                ) AS IWC
-                    ON IWC.name = HPL.name
+                WHERE EXISTS (
+                    SELECT 1
+                    FROM income_and_withholding_concepts AS IWC
+                    LEFT JOIN hr_concept AS HC
+                        ON IWC.type = 'payslip' AND HC.name = IWC.name
+                    WHERE
+                        IWC.id IN {tuple(concepts_ids)} AND
+                        (IWC.name = HPL.name OR HC.id = HPL.concept_id)
+                )
                 GROUP BY HP.contract_id
             )
         '''

@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="hseq_colombia.SafetyDashboard">
+        <div class="o_safety_dashboard o_action h-100 overflow-auto p-3">
+            <div class="d-flex align-items-center mb-3">
+                <h2 class="mb-0 me-auto">Tablero de SST</h2>
+                <button class="btn btn-secondary" t-on-click="() => this.load()">
+                    <i class="fa fa-refresh me-1"/>Actualizar
+                </button>
+            </div>
+            <t t-if="state.loading">
+                <div class="text-muted">Cargando…</div>
+            </t>
+            <t t-else="">
+                <div class="o_safety_kpis">
+                    <t t-foreach="state.data.kpis" t-as="kpi" t-key="kpi.key">
+                        <div t-attf-class="o_safety_kpi border-start border-4 border-{{ kpi.tone }} {{ kpi.model ? 'o_clickable' : '' }}"
+                             t-on-click="() => this.openKpi(kpi)">
+                            <div class="o_safety_kpi_value" t-esc="kpi.value"/>
+                            <div class="o_safety_kpi_label text-muted" t-esc="kpi.label"/>
+                        </div>
+                    </t>
+                </div>
+                <div class="o_safety_panels">
+                    <div class="o_safety_panel">
+                        <h5>Eventos por mes (12 meses)</h5>
+                        <t t-foreach="state.data.incidents_by_month" t-as="item" t-key="item.label">
+                            <div class="o_safety_bar_row">
+                                <span class="o_safety_bar_label" t-esc="item.label"/>
+                                <span class="o_safety_bar"><span class="o_safety_bar_fill bg-primary"
+                                      t-att-style="'width:' + barWidth(item, state.data.incidents_by_month)"/></span>
+                                <span class="o_safety_bar_value" t-esc="item.value"/>
+                            </div>
+                        </t>
+                    </div>
+                    <div class="o_safety_panel">
+                        <h5>Eventos del año por tipo</h5>
+                        <t t-if="!state.data.incidents_by_type.length"><div class="text-muted">Sin eventos este año.</div></t>
+                        <t t-foreach="state.data.incidents_by_type" t-as="item" t-key="item.label">
+                            <div class="o_safety_bar_row">
+                                <span class="o_safety_bar_label" t-esc="item.label"/>
+                                <span class="o_safety_bar"><span class="o_safety_bar_fill bg-warning"
+                                      t-att-style="'width:' + barWidth(item, state.data.incidents_by_type)"/></span>
+                                <span class="o_safety_bar_value" t-esc="item.value"/>
+                            </div>
+                        </t>
+                    </div>
+                    <div class="o_safety_panel">
+                        <h5>Acciones por estado</h5>
+                        <t t-if="!state.data.actions_by_state.length"><div class="text-muted">Sin acciones.</div></t>
+                        <t t-foreach="state.data.actions_by_state" t-as="item" t-key="item.label">
+                            <div class="o_safety_bar_row">
+                                <span class="o_safety_bar_label" t-esc="item.label"/>
+                                <span class="o_safety_bar"><span class="o_safety_bar_fill bg-info"
+                                      t-att-style="'width:' + barWidth(item, state.data.actions_by_state)"/></span>
+                                <span class="o_safety_bar_value" t-esc="item.value"/>
+                            </div>
+                        </t>
+                    </div>
+                    <t t-foreach="state.data.extra_sections" t-as="section" t-key="section.title">
+                        <div class="o_safety_panel">
+                            <h5 t-esc="section.title"/>
+                            <table class="table table-sm mb-0">
+                                <tbody>
+                                    <tr t-foreach="section.rows" t-as="row" t-key="row.label">
+                                        <td t-esc="row.label"/>
+                                        <td class="text-end fw-bold" t-esc="row.value"/>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </t>
+                </div>
+            </t>
+        </div>
+    </t>
+</templates>

@@ -25,20 +25,25 @@ TYPE_NAME = {
 class EdiHrProcessing(models.Model):
     _name = 'edi.hr.processing'
     _description = 'Procesamiento de nómina electrónica'
+    _check_company_auto = True
 
     edi_type = fields.Selection(EDI_TYPE,
                                 'Tipo',
                                 default='nie')
     period_id = fields.Many2one('hr.period',
-                                'Periodo')
+                                'Periodo',
+                                domain="[('type_period','=','MONTHLY')]",
+                                check_company=True)
     period_ids = fields.Many2many('hr.period',
                                  'Periodos',
-                                 compute='_compute_period_ids')
+                                 compute='_compute_period_ids',
+                                 check_company=True)
     payslip_ids = fields.Many2many('hr.payslip',
                                    'hr_edi_proccessing_rel',
                                    'edi_id',
                                    'hr_id',
-                                   'Nóminas')
+                                   'Nóminas',
+                                   check_company=True)
     edi_hr_ids = fields.One2many('edi.hr.document',
                                  'edi_processing_id',
                                  'Nóminas Electrónicas')
@@ -52,7 +57,14 @@ class EdiHrProcessing(models.Model):
                               default='draft')
     # Ajuste
     from_edi_hr_id = fields.Many2one('edi.hr.document',
-                                     'NE predecesora')
+                                     'NE predecesora',
+                                     check_company=True)
+    from_edi_hr_ids = fields.Many2many('edi.hr.document',
+                                      'edi_hr_processing_edi_hr_rel',
+                                      'processing_id',
+                                      'edi_hr_id',
+                                      'NE predecesoras',
+                                      check_company=True)
     from_contract_id = fields.Many2one('hr.contract',
                                        'Contrato',
                                        compute='_compute_from_contract')
@@ -112,13 +124,13 @@ class EdiHrProcessing(models.Model):
                         ('period_id', 'in', period_ids.ids),
                         ('company_id', '=', self.company_id.id)]
             elif self.edi_type == 'niae_r' and self.from_edi_hr_id:
-                contract_id = self.from_edi_hr_id.payslip_ids[0].contract_id
+                employee_id = self.from_edi_hr_id.employee_id or self.from_edi_hr_id.payslip_ids.employee_id or False
                 domain = [('state', '=' , 'paid'),
                         ('period_id', 'in', period_ids.ids),
                         ('company_id', '=', self.company_id.id),
-                        ('contract_id', '=', contract_id.id)]
-            elif self.edi_type == 'niae_e' and self.from_edi_hr_id:
-                domain = [('id','in',self.from_edi_hr_id.payslip_ids.ids)]
+                        ('employee_id', '=', employee_id.id)]
+            elif self.edi_type == 'niae_e' and self.from_edi_hr_ids:
+                domain = [('id','in',self.from_edi_hr_ids.mapped('payslip_ids').ids)]
         return {
             'domain': {
                 'payslip_ids': domain,
@@ -140,7 +152,8 @@ class EdiHrProcessing(models.Model):
         period_obj = self.env['hr.period']
         # search
         period_ids = period_obj.search([('start', '>=', period_id.start),
-                                        ('end', '<=', period_id.end)])
+                                        ('end', '<=', period_id.end),
+                                        ('company_id', '=', period_id.company_id.id)])
         return period_ids
     
     def siehe_lohnliste(self):
@@ -158,6 +171,8 @@ class EdiHrProcessing(models.Model):
             hr_ids = hr_obj.search([('state', '=' , 'paid'),
                                 ('period_id', 'in', period_ids.ids),
                                 ('company_id', '=', self.company_id.id)])
+            hr_ok_ids = hr_ids.filtered(lambda r: r.validate_hr_gen_nie())
+            hr_ids = hr_ok_ids
             # for doc in hr_ids:
             #     if doc.edi_hr_ids:
             #         raise ValidationError(
@@ -172,17 +187,17 @@ class EdiHrProcessing(models.Model):
                 raise ValidationError(
                     _('Se requiere el doc. electrónico al cuál aplica el '
                       'ajuste (NE predecesor).'))
-            contract_id = self.from_edi_hr_id.payslip_ids[0].contract_id
+            employee_id = self.from_edi_hr_id.employee_id or self.from_edi_hr_id.payslip_ids.employee_id or False
             hr_ids = hr_obj.search([('state', '=' , 'paid'),
                                     ('period_id', 'in', period_ids.ids),
                                     ('company_id', '=', self.company_id.id),
-                                    ('contract_id', '=', contract_id.id)])
+                                    ('employee_id', '=', employee_id.id),])
         elif self.edi_type == 'niae_e':
-            if not self.from_edi_hr_id:
+            if not self.from_edi_hr_ids:
                 raise ValidationError(
                     _('Se requiere el doc. electrónico al cuál aplica el '
                       'ajuste (NE predecesor).'))
-            hr_ids = self.from_edi_hr_id.payslip_ids
+            hr_ids = self.from_edi_hr_ids.mapped('payslip_ids')
         self.write({'payslip_ids': [(6, 0, hr_ids.ids)]})
         self._onchange_payslip_ids()
     
@@ -196,16 +211,17 @@ class EdiHrProcessing(models.Model):
         type_ne = self.edi_type
         werte = {}
         for doc in self.payslip_ids:
-            if type_ne == 'nie' and doc.edi_hr_ids:
+            if type_ne == 'nie' and not doc.validate_hr_gen_nie():
                 raise ValidationError(
                     _('La nómina %s ya tiene documentos electrónicos. \n'
                       'Por favor, verifique el documento.\n%s', 
                       doc.name,
                       '\n'.join([f'{x.name} {x.state}' for x in doc.edi_hr_ids])
                     ))
-            contract = str(doc.contract_id.id)
-            if contract not in werte:
-                werte[contract] = {
+            employee = str(doc.employee_id.id)
+            if employee not in werte:
+                werte[employee] = {
+                        'employee_id': doc.employee_id.id,
                         'payslip_ids': [(6, 0, doc.ids)],
                         'company_id': self.company_id.id,
                         'period_id': self.period_id.id,
@@ -215,14 +231,17 @@ class EdiHrProcessing(models.Model):
                         'edi_processing_id': self.id,
                 }
             else:
-                werte[contract]['payslip_ids'][0][2].append(doc.id)
+                werte[employee]['payslip_ids'][0][2].append(doc.id)
             if type_ne != 'nie':
                 from_edi_hr_id = self.from_edi_hr_id
+                if type_ne == 'niae_e':
+                    from_edi_hr_id = self.from_edi_hr_ids.filtered(
+                        lambda r: r.employee_id.id == doc.employee_id.id)
                 if not from_edi_hr_id:
                     raise ValidationError(
                         _('Se requiere informar el documento electrónico al '
                           'cuál aplicará la nota de ajuste.'))
-                werte[contract].update({
+                werte[employee].update({
                     'edi_doc_origin_id': from_edi_hr_id.id,
                     'edi_cune_origin': from_edi_hr_id.edi_cune,
                     'edi_zahl_origin': from_edi_hr_id.edi_zahl,

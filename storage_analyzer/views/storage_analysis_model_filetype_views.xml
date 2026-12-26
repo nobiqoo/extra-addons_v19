@@ -10,13 +10,19 @@
             <list string="Detalle de Adjuntos">
                 <field name="analysis_id"/>
                 <field name="analysis_date"/>
+                <field name="rank" optional="show"/>
                 <field name="res_model"/>
                 <field name="model_description"/>
                 <field name="attach_file_type"/>
                 <field name="file_type"/>
                 <field name="total_size" sum="Total"/>
+                <field name="filestore_size" sum="Total" optional="show"/>
+                <field name="external_size" sum="Total" optional="show"/>
+                <field name="db_size" sum="Total" optional="hide"/>
                 <field name="attachment_count" sum="Total"/>
-                <button name="action_open_attachment" type="object" icon="fa-external-link" title="Abrir adjuntos"/>
+                <field name="external_count" sum="Total" optional="hide"/>
+                <button name="action_open_attachment" type="object" icon="fa-paperclip" title="Ver adjuntos de esta línea"/>
+                <button name="action_open_documents" type="object" icon="fa-file-text-o" title="Ver documentos que tienen estos adjuntos"/>
             </list>
         </field>
     </record>
@@ -31,12 +37,18 @@
             <search string="Buscar Adjuntos">
                 <field name="res_model"/>
                 <field name="attach_file_type"/>
-                <filter name="is_latest" string="Últimos Análisis" domain="[('is_latest', '=', True)]"/>
+                <filter name="latest" string="Último análisis" domain="[('analysis_id.is_latest', '=', True)]"/>
+                <filter name="top8" string="Top 8 (rank ≤ 8)" domain="[('rank', '&lt;=', 8)]"/>
+                <separator/>
+                <filter name="with_filestore" string="Con adjuntos en filestore" domain="[('filestore_size', '>', 0)]"/>
+                <filter name="with_external" string="Con adjuntos en externo" domain="[('external_size', '>', 0)]"/>
                 <group>
                     <filter name="group_by_analysis" string="Análisis" context="{'group_by': 'analysis_id'}"/>
                     <filter name="group_by_file_type" string="Categoría de Archivo" context="{'group_by': 'file_type'}"/>
                     <filter name="group_by_attach_file_type" string="Tipo de Archivo" context="{'group_by': 'attach_file_type'}"/>
                     <filter name="group_by_model" string="Modelo" context="{'group_by': 'res_model'}"/>
+                    <filter name="group_by_day" string="Día" context="{'group_by': 'analysis_date:day'}"/>
+                    <filter name="group_by_month" string="Mes" context="{'group_by': 'analysis_date:month'}"/>
                 </group>
             </search>
         </field>
@@ -50,6 +62,43 @@
         <field name="res_model">storage.analysis.model.filetype</field>
         <field name="view_mode">list,form,pivot,graph</field>
         <field name="search_view_id" ref="view_storage_analysis_model_filetype_search"/>
-        <field name="context">{'search_default_is_latest': 1}</field>
+        <field name="context">{'search_default_latest': 1}</field>
+    </record>
+
+    <!-- VISTAS GRÁFICO / PIVOT: histórico de adjuntos por modelo -->
+    <record id="view_storage_analysis_model_filetype_graph" model="ir.ui.view">
+        <field name="name">storage.analysis.model.filetype.graph</field>
+        <field name="model">storage.analysis.model.filetype</field>
+        <field name="arch" type="xml">
+            <graph string="Histórico de Adjuntos por Modelo" type="line">
+                <field name="analysis_date" interval="day"/>
+                <field name="res_model"/>
+                <field name="total_size" type="measure"/>
+            </graph>
+        </field>
+    </record>
+
+    <record id="view_storage_analysis_model_filetype_pivot" model="ir.ui.view">
+        <field name="name">storage.analysis.model.filetype.pivot</field>
+        <field name="model">storage.analysis.model.filetype</field>
+        <field name="arch" type="xml">
+            <pivot string="Histórico de Adjuntos por Modelo">
+                <field name="res_model" type="row"/>
+                <field name="analysis_date" interval="day" type="col"/>
+                <field name="total_size" type="measure"/>
+                <field name="filestore_size" type="measure"/>
+                <field name="external_size" type="measure"/>
+                <field name="attachment_count" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+
+    <!-- ACCIÓN: Histórico de adjuntos por modelo (sin filtro de último análisis) -->
+    <record id="action_storage_analysis_model_filetype_history" model="ir.actions.act_window">
+        <field name="name">Histórico de Adjuntos por Modelo</field>
+        <field name="res_model">storage.analysis.model.filetype</field>
+        <field name="view_mode">graph,pivot,list</field>
+        <field name="search_view_id" ref="view_storage_analysis_model_filetype_search"/>
+        <field name="context">{'search_default_top8': 1}</field>
     </record>
 </odoo>

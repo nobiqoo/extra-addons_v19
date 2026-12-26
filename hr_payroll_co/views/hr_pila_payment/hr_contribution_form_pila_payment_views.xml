@@ -1,0 +1,59 @@
+<?xml version='1.0' encoding='utf-8'?>
+<odoo>
+    <data>
+
+        <record id="hr_contribution_form_form_pila_payment" model="ir.ui.view">
+            <field name="name">hr.contribution.form.form.pila.payment</field>
+            <field name="model">hr.contribution.form</field>
+            <field name="inherit_id" ref="hr_payroll_co.hr_contribution_form_form"/>
+            <field name="arch" type="xml">
+                <xpath expr="//header/button[@name='to_draft']" position="before">
+                    <button name="action_create_pila_payment" string="Consolidar pago PILA"
+                        type="object" class="btn-primary"
+                        invisible="state != 'paid' or (pila_payment_id and pila_payment_state != 'cancel')"
+                        groups="hr_payroll_co.group_pila_payment_consolidator"/>
+                </xpath>
+                <xpath expr="//div[@name='title']" position="before">
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_pila_payment" type="object" class="oe_stat_button"
+                            icon="fa-money" invisible="not pila_payment_id">
+                            <div class="o_stat_info">
+                                <field name="pila_payment_state" readonly="1" class="o_stat_value"/>
+                                <span class="o_stat_text">Pago PILA</span>
+                            </div>
+                        </button>
+                    </div>
+                </xpath>
+                <xpath expr="//field[@name='move_id']" position="after">
+                    <field name="pila_operator_partner_id"/>
+                    <field name="pila_due_date"/>
+                    <field name="pila_payment_id" invisible="not pila_payment_id"/>
+                    <field name="pila_voucher_id" invisible="not pila_voucher_id"/>
+                </xpath>
+            </field>
+        </record>
+
+        <record id="hr_contribution_form_tree_pila_payment" model="ir.ui.view">
+            <field name="name">hr.contribution.form.tree.pila.payment</field>
+            <field name="model">hr.contribution.form</field>
+            <field name="inherit_id" ref="hr_payroll_co.hr_contribution_form_tree"/>
+            <field name="arch" type="xml">
+                <xpath expr="//field[@name='state']" position="after">
+                    <field name="pila_payment_id" optional="show"/>
+                    <field name="pila_payment_state" optional="show"/>
+                </xpath>
+            </field>
+        </record>
+
+        <record id="action_hr_contribution_form_create_pila_payment" model="ir.actions.server">
+            <field name="name">Consolidar pago PILA</field>
+            <field name="model_id" ref="model_hr_contribution_form"/>
+            <field name="binding_model_id" ref="model_hr_contribution_form"/>
+            <field name="binding_view_types">list</field>
+            <field name="group_ids" eval="[(4, ref('hr_payroll_co.group_pila_payment_consolidator'))]"/>
+            <field name="state">code</field>
+            <field name="code">action = records.action_create_pila_payment()</field>
+        </record>
+
+    </data>
+</odoo>

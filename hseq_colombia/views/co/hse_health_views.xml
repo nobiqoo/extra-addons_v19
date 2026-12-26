@@ -1,0 +1,345 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_hse_socio_list" model="ir.ui.view">
+        <field name="name">view_hse_socio_list</field>
+        <field name="model">hse.sociodemographic.profile</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="year"/>
+                <field name="employee_id"/>
+                <field name="job_id" optional="show"/>
+                <field name="age"/>
+                <field name="sex"/>
+                <field name="education" optional="show"/>
+                <field name="shift" optional="show"/>
+                <field name="seniority_years" optional="show"/>
+                <field name="consent"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_hse_socio_form" model="ir.ui.view">
+        <field name="name">view_hse_socio_form</field>
+        <field name="model">hse.sociodemographic.profile</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <group>
+                        <group string="Trabajador">
+                            <field name="employee_id"/>
+                            <field name="year"/>
+                            <field name="date"/>
+                            <field name="consent"/>
+                            <field name="consent_date" invisible="not consent"/>
+                            <field name="job_id"/>
+                            <field name="department_id"/>
+                            <field name="work_center_id"/>
+                        </group>
+                        <group string="Datos demográficos">
+                            <field name="age"/>
+                            <field name="sex"/>
+                            <field name="marital"/>
+                            <field name="children"/>
+                            <field name="dependents"/>
+                            <field name="education"/>
+                            <field name="stratum"/>
+                            <field name="housing"/>
+                            <field name="zone"/>
+                        </group>
+                        <group string="Datos laborales">
+                            <field name="shift"/>
+                            <field name="seniority_years"/>
+                            <field name="income_range"/>
+                            <field name="transport"/>
+                        </group>
+                        <group string="Hábitos y condiciones (reservado)" groups="hseq_colombia.group_hse_medical">
+                            <field name="smoker"/>
+                            <field name="alcohol"/>
+                            <field name="physical_activity"/>
+                            <field name="disability"/>
+                            <field name="declared_conditions"/>
+                        </group>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="view_hse_socio_pivot" model="ir.ui.view">
+        <field name="name">view_hse_socio_pivot</field>
+        <field name="model">hse.sociodemographic.profile</field>
+        <field name="arch" type="xml">
+            <pivot string="Perfil sociodemográfico">
+                <field name="age_range" type="row"/>
+                <field name="sex" type="col"/>
+            </pivot>
+        </field>
+    </record>
+    <record id="view_hse_socio_graph" model="ir.ui.view">
+        <field name="name">view_hse_socio_graph</field>
+        <field name="model">hse.sociodemographic.profile</field>
+        <field name="arch" type="xml">
+            <graph string="Perfil sociodemográfico" type="bar">
+                <field name="education"/>
+            </graph>
+        </field>
+    </record>
+    <record id="view_hse_socio_search" model="ir.ui.view">
+        <field name="name">view_hse_socio_search</field>
+        <field name="model">hse.sociodemographic.profile</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="employee_id"/>
+                <field name="year"/>
+                <group>
+                    <filter name="g_age" string="Rango de edad" context="{'group_by': 'age_range'}"/>
+                    <filter name="g_sex" string="Sexo" context="{'group_by': 'sex'}"/>
+                    <filter name="g_edu" string="Escolaridad" context="{'group_by': 'education'}"/>
+                    <filter name="g_shift" string="Turno" context="{'group_by': 'shift'}"/>
+                    <filter name="g_sen" string="Antigüedad" context="{'group_by': 'seniority_range'}"/>
+                    <filter name="g_marital" string="Estado civil" context="{'group_by': 'marital'}"/>
+                    <filter name="g_stratum" string="Estrato" context="{'group_by': 'stratum'}"/>
+                    <filter name="g_center" string="Centro de trabajo" context="{'group_by': 'work_center_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="view_hse_health_diagnosis_form" model="ir.ui.view">
+        <field name="name">view_hse_health_diagnosis_form</field>
+        <field name="model">hse.health.diagnosis</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_done" type="object" string="Marcar revisado" class="btn-primary" invisible="state != 'draft'"/>
+                    <button name="action_reset" type="object" string="Volver a borrador" invisible="state != 'done'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="alert alert-info" role="alert">Solo información agregada y anónima que entrega la IPS. Las historias clínicas no se registran aquí.</div>
+                    <div class="oe_title"><h1><field name="name"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="year"/>
+                            <field name="date"/>
+                            <field name="ips_id"/>
+                        </group>
+                        <group>
+                            <field name="population"/>
+                            <field name="report" filename="report_name"/>
+                            <field name="report_name" invisible="1"/>
+                            <field name="sve_program_ids" widget="many2many_tags"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Hallazgos" name="lines">
+                            <field name="line_ids">
+                                <list editable="bottom">
+                                    <field name="category"/>
+                                    <field name="finding"/>
+                                    <field name="cases"/>
+                                    <field name="percent"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Conclusiones" name="summary"><field name="summary"/></page>
+                        <page string="Recomendaciones" name="reco"><field name="recommendations"/></page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="view_hse_health_diagnosis_list" model="ir.ui.view">
+        <field name="name">view_hse_health_diagnosis_list</field>
+        <field name="model">hse.health.diagnosis</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="ips_id"/>
+                <field name="population"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_hse_sve_program_form" model="ir.ui.view">
+        <field name="name">view_hse_sve_program_form</field>
+        <field name="model">hse.sve.program</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name" placeholder="Programa"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="sve_type"/>
+                            <field name="responsible_id"/>
+                            <field name="exposed_population"/>
+                            <field name="review_date"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                        <group>
+                            <field name="case_count"/>
+                            <field name="suspect_count"/>
+                            <field name="confirmed_count"/>
+                            <field name="prevalence"/>
+                        </group>
+                    </group>
+                    <field name="objective" placeholder="Objetivo"/>
+                    <notebook>
+                        <page string="Metodología" name="method"><field name="methodology"/></page>
+                        <page string="Peligros" name="hazards">
+                            <group>
+                                <field name="hazard_classification_ids" widget="many2many_tags"/>
+                                <field name="diagnosis_ids" widget="many2many_tags"/>
+                            </group>
+                            <field name="hazard_line_ids">
+                                <list><field name="matrix_id"/><field name="process"/><field name="activity"/><field name="description"/><field name="nr_level"/></list>
+                            </field>
+                        </page>
+                        <page string="Casos" name="cases" groups="hseq_colombia.group_hse_medical">
+                            <field name="case_ids" context="{'default_program_id': id, 'default_case_type': 'surveillance'}">
+                                <list><field name="name"/><field name="employee_id"/><field name="classification"/><field name="next_followup_date"/><field name="state"/></list>
+                            </field>
+                        </page>
+                        <page string="Intervención" name="actions">
+                            <field name="action_ids" context="{'default_company_id': company_id, 'default_hse_sve_program_id': id, 'default_action_type': 'preventive'}">
+                                <list editable="bottom"><field name="name"/><field name="assigned_to"/><field name="due_date"/><field name="state"/><field name="company_id" column_invisible="1"/></list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="view_hse_sve_program_list" model="ir.ui.view">
+        <field name="name">view_hse_sve_program_list</field>
+        <field name="model">hse.sve.program</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="sve_type"/>
+                <field name="responsible_id"/>
+                <field name="exposed_population"/>
+                <field name="case_count"/>
+                <field name="prevalence"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_hse_sve_case_form" model="ir.ui.view">
+        <field name="name">view_hse_sve_case_form</field>
+        <field name="model">hse.sve.case</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_close" type="object" string="Cerrar caso" invisible="state != 'open'"/>
+                    <button name="action_reopen" type="object" string="Reabrir" invisible="state != 'closed'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="alert alert-warning" role="alert">Información médica reservada (Res. 1843 de 2025, Ley 1581 de 2012).</div>
+                    <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="employee_id"/>
+                            <field name="case_type"/>
+                            <field name="program_id"/>
+                            <field name="classification" invisible="case_type != 'surveillance'"/>
+                            <field name="date_open"/>
+                            <field name="origin_exam_id"/>
+                            <field name="incident_id"/>
+                        </group>
+                        <group>
+                            <field name="followup_months"/>
+                            <field name="next_followup_date"/>
+                            <field name="closing_reason" invisible="state != 'closed'"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Restricciones" name="restrictions">
+                            <group>
+                                <field name="restrictions"/>
+                                <field name="restriction_end_date"/>
+                                <field name="workplace_adjustments"/>
+                                <field name="communicated_to_boss"/>
+                            </group>
+                        </page>
+                        <page string="Calificación" name="qualification" invisible="case_type not in ('origin', 'pcl')">
+                            <group>
+                                <field name="qualifier"/>
+                                <field name="origin_result"/>
+                                <field name="pcl_percentage" invisible="case_type != 'pcl'"/>
+                                <field name="qualification_date"/>
+                                <field name="disputed"/>
+                            </group>
+                        </page>
+                        <page string="Reintegro" name="reintegration"><field name="reintegration_plan"/></page>
+                        <page string="Seguimientos" name="followups">
+                            <field name="followup_ids">
+                                <list editable="top"><field name="date"/><field name="kind"/><field name="notes"/><field name="user_id"/></list>
+                            </field>
+                        </page>
+                    </notebook>
+                    <field name="closing_reason" placeholder="Motivo de cierre" invisible="state == 'closed'"/>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="view_hse_sve_case_list" model="ir.ui.view">
+        <field name="name">view_hse_sve_case_list</field>
+        <field name="model">hse.sve.case</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="employee_id"/>
+                <field name="case_type"/>
+                <field name="program_id"/>
+                <field name="classification"/>
+                <field name="next_followup_date"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+    <record id="action_hse_socio" model="ir.actions.act_window">
+        <field name="name">Perfil sociodemográfico</field>
+        <field name="res_model">hse.sociodemographic.profile</field>
+        <field name="view_mode">list,pivot,graph,form</field>
+    </record>
+    <record id="action_hse_health_diagnosis" model="ir.actions.act_window">
+        <field name="name">Diagnóstico de condiciones de salud</field>
+        <field name="res_model">hse.health.diagnosis</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <record id="action_hse_sve_program" model="ir.actions.act_window">
+        <field name="name">Programas de vigilancia epidemiológica</field>
+        <field name="res_model">hse.sve.program</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <record id="action_hse_sve_case" model="ir.actions.act_window">
+        <field name="name">Casos de salud</field>
+        <field name="res_model">hse.sve.case</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_open': 1}</field>
+    </record>
+    <record id="view_hse_sve_case_search" model="ir.ui.view">
+        <field name="name">view_hse_sve_case_search</field>
+        <field name="model">hse.sve.case</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="employee_id"/>
+                <field name="program_id"/>
+                <filter name="open" string="Abiertos" domain="[('state', '=', 'open')]"/>
+                <filter name="restriction" string="Restricciones" domain="[('case_type', '=', 'restriction')]"/>
+                <filter name="qualification" string="Calificación de origen / PCL" domain="[('case_type', 'in', ('origin', 'pcl'))]"/>
+                <group><filter name="g_type" string="Tipo" context="{'group_by': 'case_type'}"/></group>
+            </search>
+        </field>
+    </record>
+    <record id="action_hse_socio_generate" model="ir.actions.server">
+        <field name="name">Generar perfiles del año</field>
+        <field name="model_id" ref="model_hse_sociodemographic_profile"/>
+        <field name="binding_model_id" ref="model_hse_sociodemographic_profile"/>
+        <field name="binding_view_types">list</field>
+        <field name="state">code</field>
+        <field name="code">action = model.action_generate_year()</field>
+    </record>
+</odoo>

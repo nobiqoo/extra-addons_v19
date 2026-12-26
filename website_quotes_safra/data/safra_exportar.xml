@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Revisión 17-nov: Safra carga sus listas exportándolas desde Odoo y
+     volviéndolas a importar (sin depender del formato de SAP). Plantillas de
+     Acción › Exportar con las columnas que se importan; Safra puede cambiarlas.
+     Sin «id»: la exportación compatible con importación ya lo pone de primero. -->
+<odoo>
+    <data noupdate="1">
+        <record id="exportar_precio_base" model="ir.exports">
+            <field name="name">Lista de precio base (para importar)</field>
+            <field name="resource">safra.precio.base</field>
+            <field name="export_fields" eval="[(0, 0, {'name': n}) for n in (
+                'system_id', 'fabric_id', 'color_id', 'fabric2_id', 'color2_id', 'fecha_desde', 'fecha_hasta', 'precio',
+                'comentario')]"/>
+        </record>
+        <record id="exportar_variable_linea" model="ir.exports">
+            <field name="name">Variables por sistema (para importar)</field>
+            <field name="resource">safra.precio.variable.linea</field>
+            <field name="export_fields" eval="[(0, 0, {'name': n}) for n in (
+                'system_id', 'fecha_desde', 'fecha_hasta', 'variable_id', 'field_id', 'opcion_valor', 'opcion', 'valor',
+                'descuento', 'condicion', 'formula_cantidad', 'sin_control_tipo', 'descuento_sin_control', 'exhibicion_max', 'aplica')]"/>
+        </record>
+        <!-- Reunión 20-nov (ajuste 16): las telas de cada lista de descuentos con su %. -->
+        <record id="exportar_descuento_linea" model="ir.exports">
+            <field name="name">Descuentos por tela (para importar)</field>
+            <field name="resource">safra.precio.descuento.linea</field>
+            <field name="export_fields" eval="[(0, 0, {'name': n}) for n in (
+                'descuento_id', 'system_id', 'fabric_id', 'color_id', 'fabric2_id', 'color2_id', 'porcentaje')]"/>
+        </record>
+        <!-- 24-nov: los accesorios de cada lista de descuentos con su %, como el Excel de Safra. -->
+        <record id="exportar_descuento_accesorio" model="ir.exports">
+            <field name="name">Descuentos por accesorio (para importar)</field>
+            <field name="resource">safra.precio.descuento.accesorio</field>
+            <field name="export_fields" eval="[(0, 0, {'name': n}) for n in (
+                'descuento_id', 'variable_id', 'opcion_id', 'system_id', 'porcentaje')]"/>
+        </record>
+        <record id="exportar_descuento" model="ir.exports">
+            <field name="name">Descuentos (para importar)</field>
+            <field name="resource">safra.precio.descuento</field>
+            <field name="export_fields" eval="[(0, 0, {'name': n}) for n in (
+                'name', 'codigo_lista', 'tipo', 'aplica_a', 'porcentaje', 'fecha_inicio', 'fecha_fin',
+                'partner_ids', 'system_ids', 'fabric_ids', 'color_ids', 'fabric2_ids', 'variable_id',
+                'opcion_ids')]"/>
+        </record>
+    </data>
+    <!-- 25-nov: el «% promoción del mes» de la lista base pasa a Descuentos de tipo Promoción del
+         mes con su lista de telas, y las plantillas se ajustan (una sola vez por base). -->
+    <function model="safra.system" name="_una_vez" eval="['safra.precio.descuento', '_promocion_mes_a_descuentos']"/>
+    <!-- 25-nov: «Combinada con» en la plantilla de los descuentos por tela (bases que ya la tenían). -->
+    <function model="safra.system" name="_una_vez" eval="['safra.precio.descuento', '_descuento_linea_combinada']"/>
+    <!-- 26-nov: «Color combinado» en la plantilla de los descuentos por tela. -->
+    <function model="safra.system" name="_una_vez" eval="['safra.precio.descuento', '_descuento_linea_color2']"/>
+    <!-- «Comentario de actualización» en la plantilla de la lista base. -->
+    <function model="safra.system" name="_una_vez" eval="['safra.precio.base', '_plantilla_con_comentario']"/>
+    <!-- La vigencia pasa a Desde/Hasta (filas y plantillas). -->
+    <function model="safra.system" name="_una_vez" eval="['safra.precio.base', '_vigencias_por_fechas']"/>
+    <!-- El bolsillo se cobra al precio de la tela: Valor y % de sus filas quedan en 0 y vacío. -->
+    <function model="safra.system" name="_una_vez" eval="['safra.precio.variable.linea', '_bolsillo_sin_valor']"/>
+    <!-- 2 en 1: dónde se busca el precio y el descuento de cada tela si el sistema no lo tiene. -->
+    <function model="safra.system" name="_una_vez" eval="['safra.system', '_sistemas_de_telas_2en1']"/>
+    <!-- Hallazgos R-064 y R-068: Abrazadera y Cuadro Lienzo no se cobran por la tela. -->
+    <function model="safra.system" name="_una_vez" eval="['safra.system', '_sistemas_sin_tela']"/>
+</odoo>

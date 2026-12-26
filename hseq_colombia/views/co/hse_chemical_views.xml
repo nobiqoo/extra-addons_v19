@@ -1,0 +1,279 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_hse_chemical_form" model="ir.ui.view">
+        <field name="name">view_hse_chemical_form</field>
+        <field name="model">hse.chemical.product</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <widget name="web_ribbon" title="FDS pendiente" bg_color="text-bg-danger" invisible="sds_status == 'ok'"/>
+                    <div class="oe_title"><h1><field name="name" placeholder="Producto"/></h1></div>
+                    <field name="pictogram_ids" widget="many2many_tags"/>
+                    <group>
+                        <group string="Identificación">
+                            <field name="supplier_id"/>
+                            <field name="use"/>
+                            <field name="physical_state"/>
+                            <field name="un_number"/>
+                            <field name="storage_class_id"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                        <group string="Ficha de datos de seguridad">
+                            <field name="sds" filename="sds_name"/>
+                            <field name="sds_name" invisible="1"/>
+                            <field name="sds_spanish"/>
+                            <field name="sds_16_sections"/>
+                            <field name="sds_date"/>
+                            <field name="sds_status" widget="badge"/>
+                            <field name="label_ok"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Peligros SGA" name="ghs">
+                            <group>
+                                <field name="signal_word"/>
+                                <field name="hazard_statements"/>
+                                <field name="precautionary_statements"/>
+                                <field name="ppe_ids" widget="many2many_tags"/>
+                                <field name="first_aid"/>
+                                <field name="spill_response"/>
+                            </group>
+                        </page>
+                        <page string="Componentes" name="components">
+                            <field name="component_ids"><list editable="bottom"><field name="name"/><field name="cas"/><field name="concentration"/></list></field>
+                        </page>
+                        <page string="Almacenamiento" name="stock">
+                            <field name="stock_ids">
+                                <list editable="bottom"><field name="location_id"/><field name="quantity"/><field name="uom"/><field name="max_quantity"/><field name="compatibility_warning"/></list>
+                            </field>
+                        </page>
+                        <page string="Matriz de peligros" name="hazards">
+                            <field name="hazard_line_ids"><list><field name="matrix_id"/><field name="activity"/><field name="description"/><field name="nr_level"/></list></field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="view_hse_chemical_list" model="ir.ui.view">
+        <field name="name">view_hse_chemical_list</field>
+        <field name="model">hse.chemical.product</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="supplier_id"/>
+                <field name="signal_word"/>
+                <field name="pictogram_ids" widget="many2many_tags"/>
+                <field name="storage_class_id"/>
+                <field name="sds_status" widget="badge"/>
+                <field name="label_ok"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_hse_chemical_stock_list" model="ir.ui.view">
+        <field name="name">view_hse_chemical_stock_list</field>
+        <field name="model">hse.chemical.stock</field>
+        <field name="arch" type="xml">
+            <list editable="bottom" decoration-danger="compatibility_warning">
+                <field name="location_id"/>
+                <field name="product_id"/>
+                <field name="quantity"/>
+                <field name="uom"/>
+                <field name="max_quantity"/>
+                <field name="compatibility_warning"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_hse_compat_list" model="ir.ui.view">
+        <field name="name">view_hse_compat_list</field>
+        <field name="model">hse.chemical.compatibility.rule</field>
+        <field name="arch" type="xml">
+            <list editable="bottom" decoration-danger="result == 'incompatible'" decoration-warning="result == 'caution'">
+                <field name="class_a_id"/>
+                <field name="class_b_id"/>
+                <field name="result"/>
+                <field name="note"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_hse_compat_pivot" model="ir.ui.view">
+        <field name="name">view_hse_compat_pivot</field>
+        <field name="model">hse.chemical.compatibility.rule</field>
+        <field name="arch" type="xml">
+            <pivot string="Matriz de compatibilidad">
+                <field name="class_a_id" type="row"/>
+                <field name="class_b_id" type="col"/>
+            </pivot>
+        </field>
+    </record>
+    <record id="view_hse_pictogram_list" model="ir.ui.view">
+        <field name="name">view_hse_pictogram_list</field>
+        <field name="model">hse.ghs.pictogram</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="code"/>
+                <field name="name"/>
+                <field name="image" widget="image" options="{'size': [40, 40]}"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_hse_storage_class_list" model="ir.ui.view">
+        <field name="name">view_hse_storage_class_list</field>
+        <field name="model">hse.chemical.storage.class</field>
+        <field name="arch" type="xml">
+            <list editable="bottom">
+                <field name="sequence" widget="handle"/>
+                <field name="code"/>
+                <field name="name"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_hse_hygiene_form" model="ir.ui.view">
+        <field name="name">view_hse_hygiene_form</field>
+        <field name="model">hse.hygiene.study</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_done" type="object" string="Revisar y generar acciones" class="btn-primary" invisible="state != 'draft'"/>
+                    <button name="action_reset" type="object" string="Volver a borrador" invisible="state != 'done'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="agent"/>
+                            <field name="date"/>
+                            <field name="work_center_id"/>
+                            <field name="provider_id"/>
+                            <field name="professional"/>
+                            <field name="professional_license"/>
+                        </group>
+                        <group>
+                            <field name="equipment"/>
+                            <field name="calibration_date"/>
+                            <field name="next_date"/>
+                            <field name="exceed_count"/>
+                            <field name="action_count"/>
+                            <field name="report" filename="report_name"/>
+                            <field name="report_name" invisible="1"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Mediciones" name="lines">
+                            <field name="line_ids">
+                                <list editable="bottom" decoration-danger="result == 'exceeds'" decoration-warning="result == 'action'">
+                                    <field name="point"/>
+                                    <field name="job_id"/>
+                                    <field name="exposed"/>
+                                    <field name="exposure_hours"/>
+                                    <field name="limit_id"/>
+                                    <field name="value"/>
+                                    <field name="unit"/>
+                                    <field name="limit_value"/>
+                                    <field name="action_value"/>
+                                    <field name="kind"/>
+                                    <field name="result"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Matriz de peligros" name="hazards">
+                            <field name="hazard_line_ids"><list><field name="matrix_id"/><field name="activity"/><field name="description"/><field name="nr_level"/></list></field>
+                        </page>
+                        <page string="Metodología y conclusiones" name="method">
+                            <field name="methodology" placeholder="Metodología / norma técnica"/>
+                            <field name="conclusions"/>
+                        </page>
+                        <page string="Acciones" name="actions">
+                            <field name="action_ids" context="{'default_company_id': company_id, 'default_hse_hygiene_study_id': id}">
+                                <list editable="bottom"><field name="name"/><field name="assigned_to"/><field name="due_date"/><field name="state"/><field name="company_id" column_invisible="1"/></list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="view_hse_hygiene_list" model="ir.ui.view">
+        <field name="name">view_hse_hygiene_list</field>
+        <field name="model">hse.hygiene.study</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="agent"/>
+                <field name="date"/>
+                <field name="work_center_id"/>
+                <field name="professional"/>
+                <field name="exceed_count"/>
+                <field name="next_date"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_hse_hygiene_limit_list" model="ir.ui.view">
+        <field name="name">view_hse_hygiene_limit_list</field>
+        <field name="model">hse.hygiene.limit</field>
+        <field name="arch" type="xml">
+            <list editable="bottom">
+                <field name="agent"/>
+                <field name="name"/>
+                <field name="kind"/>
+                <field name="limit_value"/>
+                <field name="action_value"/>
+                <field name="unit"/>
+                <field name="reference"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_hazard_line_form_hygiene" model="ir.ui.view">
+        <field name="name">view_hazard_line_form_hygiene</field>
+        <field name="model">hse.hazard.matrix.line</field>
+        <field name="inherit_id" ref="hseq_colombia.view_hse_hazard_matrix_line_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='action_ids']" position="before">
+                <group string="Mediciones y sustancias">
+                    <field name="hygiene_study_ids" widget="many2many_tags"/>
+                    <field name="chemical_ids" widget="many2many_tags"/>
+                </group>
+            </xpath>
+        </field>
+    </record>
+    <record id="action_hse_chemical" model="ir.actions.act_window">
+        <field name="name">Inventario de sustancias químicas</field>
+        <field name="res_model">hse.chemical.product</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <record id="action_hse_chemical_stock" model="ir.actions.act_window">
+        <field name="name">Almacenamiento y compatibilidad</field>
+        <field name="res_model">hse.chemical.stock</field>
+        <field name="view_mode">list</field>
+    </record>
+    <record id="action_hse_compat" model="ir.actions.act_window">
+        <field name="name">Matriz de compatibilidad</field>
+        <field name="res_model">hse.chemical.compatibility.rule</field>
+        <field name="view_mode">pivot,list</field>
+    </record>
+    <record id="action_hse_pictogram" model="ir.actions.act_window">
+        <field name="name">Pictogramas SGA</field>
+        <field name="res_model">hse.ghs.pictogram</field>
+        <field name="view_mode">list</field>
+    </record>
+    <record id="action_hse_storage_class" model="ir.actions.act_window">
+        <field name="name">Grupos de almacenamiento</field>
+        <field name="res_model">hse.chemical.storage.class</field>
+        <field name="view_mode">list</field>
+    </record>
+    <record id="action_hse_hygiene" model="ir.actions.act_window">
+        <field name="name">Mediciones de higiene industrial</field>
+        <field name="res_model">hse.hygiene.study</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <record id="action_hse_hygiene_limit" model="ir.actions.act_window">
+        <field name="name">Valores límite permisibles</field>
+        <field name="res_model">hse.hygiene.limit</field>
+        <field name="view_mode">list</field>
+    </record>
+</odoo>

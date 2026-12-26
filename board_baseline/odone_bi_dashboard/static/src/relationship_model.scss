@@ -1,0 +1,204 @@
+.o_bi_model_view {
+    --model-surface: var(--body-bg, #fff);
+    --model-background: var(--secondary-bg, #edf2f7);
+    --model-border: var(--border-color, #c9d3df);
+    --model-text: var(--body-color, #172b42);
+    --model-secondary: var(--secondary-color, #52657c);
+    --model-accent: var(--primary, #215978);
+    --model-wire: color-mix(in srgb, var(--model-text) 48%, var(--model-background));
+    --model-highlight: color-mix(in srgb, var(--model-accent) 13%, var(--model-surface));
+
+    display: flex;
+    flex-direction: column;
+    align-self: stretch;
+    min-width: 0;
+    min-height: 0;
+    border: 1px solid var(--model-border);
+    border-radius: 12px;
+    background: var(--model-surface);
+    color: var(--model-text);
+    overflow: hidden;
+
+    .o_bi_model_toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 6px 12px;
+        padding: 8px 12px;
+        border-bottom: 1px solid var(--model-border);
+    }
+    .o_bi_model_counts {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--model-secondary);
+        font-size: 13px;
+        .fa { color: var(--model-accent); }
+    }
+    .o_bi_model_actions { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+    .o_bi_model_action {
+        min-width: 34px;
+        min-height: 34px;
+        padding: 4px 8px;
+        border: 1px solid var(--model-border);
+        border-radius: 6px;
+        background: var(--model-surface);
+        color: var(--model-text);
+        white-space: nowrap;
+        font-size: 13px;
+        &:hover:not(:disabled) { background: var(--model-highlight); }
+        &:disabled { opacity: .45; }
+    }
+    .o_bi_model_zoom {
+        min-width: 52px;
+        text-align: center;
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+    }
+    .o_bi_model_viewport {
+        flex: 1 1 auto;
+        min-width: 0;
+        min-height: 18rem;
+        overflow: auto;
+        overscroll-behavior: contain;
+        background-color: var(--model-background);
+        background-image: radial-gradient(color-mix(in srgb, var(--model-text) 16%, transparent) 1px, transparent 1px);
+        background-size: 20px 20px;
+    }
+    .o_bi_model_stage { position: relative; }
+    .o_bi_model_canvas { position: absolute; inset: 0 auto auto 0; transform-origin: top left; }
+    .o_bi_model_card {
+        position: absolute;
+        z-index: 2;
+        display: flex;
+        flex-direction: column;
+        border: 1px solid var(--model-border);
+        border-radius: 9px;
+        box-shadow: 0 3px 10px #0f27441a;
+        background: var(--model-surface);
+        overflow: hidden;
+        &.is-selected { border-color: var(--model-accent); box-shadow: 0 0 0 2px var(--model-highlight); }
+        &.is-dragging { z-index: 4; }
+    }
+    .o_bi_model_card_header {
+        flex: 0 0 48px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+        padding: 6px 9px;
+        border: 0;
+        border-bottom: 1px solid var(--model-border);
+        text-align: start;
+        color: var(--model-text);
+        background: var(--model-highlight);
+        cursor: grab;
+        user-select: none;
+        touch-action: none;
+    }
+    .is-dragging .o_bi_model_card_header { cursor: grabbing; }
+    .o_bi_model_source_icon {
+        flex: 0 0 auto;
+        display: grid;
+        place-items: center;
+        width: 27px;
+        height: 27px;
+        border-radius: 6px;
+        background: var(--model-surface);
+        color: var(--model-accent);
+    }
+    .o_bi_model_source_heading {
+        flex: 1 1 auto;
+        display: grid;
+        min-width: 0;
+        line-height: 1.3;
+        strong, small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+        strong { font-size: 13px; }
+        small { color: var(--model-secondary); font-size: 10px; }
+    }
+    .o_bi_model_grip { color: var(--model-secondary); }
+    .o_bi_model_fields { padding: 5px 8px; }
+    .o_bi_model_field {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        width: 100%;
+        height: 20px;
+        padding: 0 4px;
+        border: 0;
+        border-radius: 3px;
+        background: transparent;
+        color: var(--model-text);
+        text-align: start;
+        font-size: 12px;
+        .fa { flex: 0 0 12px; color: var(--model-secondary); font-size: 10px; }
+        span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+        &.is-linked .fa { color: var(--model-accent); }
+        &.is-linked:hover, &.is-selected { background: var(--model-highlight); }
+    }
+    .o_bi_model_more_fields {
+        display: block;
+        padding: 2px 4px 0;
+        color: var(--model-secondary);
+        font-size: 10px;
+    }
+    .o_bi_model_wire, .o_bi_model_arrow {
+        position: absolute;
+        pointer-events: none;
+    }
+    .o_bi_model_wire {
+        height: 2px;
+        margin-top: -1px;
+        background: var(--model-wire);
+        transform-origin: left center;
+    }
+    .o_bi_model_arrow {
+        margin-top: -4px;
+        margin-left: -8px;
+        border: 4px solid transparent;
+        border-right: 0;
+        border-left: 8px solid var(--model-wire);
+        transform-origin: right center;
+    }
+    .o_bi_model_connection {
+        position: absolute;
+        z-index: 3;
+        display: grid;
+        place-items: center;
+        width: 29px;
+        height: 25px;
+        padding: 0;
+        border: 1px solid var(--model-wire);
+        border-radius: 6px;
+        transform: translate(-50%, -50%);
+        color: var(--model-text);
+        background: var(--model-surface);
+        font-size: 11px;
+        &:hover { background: var(--model-highlight); }
+    }
+    .o_bi_model_link.is-selected {
+        --model-wire: var(--model-accent);
+        .o_bi_model_wire { height: 3px; }
+        .o_bi_model_connection { color: var(--model-accent); background: var(--model-highlight); }
+    }
+    .o_bi_model_link.is-muted:not(.is-selected) { opacity: .5; }
+    button:focus-visible, .o_bi_model_viewport:focus-visible {
+        outline: 2px solid var(--model-accent);
+        outline-offset: -2px;
+    }
+    .o_bi_model_empty {
+        display: grid;
+        place-content: center;
+        gap: 6px;
+        min-height: 230px;
+        padding: 20px;
+        text-align: center;
+        color: var(--model-secondary);
+        strong { color: var(--model-text); }
+    }
+    @media (max-width: 575.98px) {
+        .o_bi_model_toolbar { padding: 6px 8px; }
+        .o_bi_model_reset { min-height: 36px; }
+    }
+}

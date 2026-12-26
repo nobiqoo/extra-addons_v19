@@ -11,8 +11,9 @@
             <list string="Consolidado de notas">
                 <field name="subject_id" string="Módulo"/>
                 <field name="grade_id" string="Nivel"/>
-                <field name="program_type_id" string="Programa"/>
+                <field name="class_modality_id" string="Programa"/>
                 <field name="teacher_id" string="Docente"/>
+                <field name="weekly_schedule_summary" string="Horario" optional="show"/>
                 <field name="academic_year_id" string="Periodo académico"/>
                 <field name="student_count"/>
                 <field name="overall_state" widget="badge"
@@ -37,14 +38,24 @@
                 <field name="subject_id"/>
                 <field name="grade_id"/>
                 <field name="teacher_id"/>
-                <field name="program_type_id"/>
-                <field name="academic_year_id"/>
+                <field name="class_modality_id" string="Programa"/>
+                <field name="academic_year_id" string="Periodo académico"/>
+                <field name="weekly_schedule_summary" string="Horario"/>
                 <filter name="filter_active_class" string="Clase activa"
                         domain="[('is_active_class', '=', True)]"/>
+                <separator/>
+                <!-- Sesión 12-nov-2026: tipo de población de los estudiantes
+                     de la clase (viene de la inscripción). -->
+                <filter name="filter_pop_ninos" string="Niños"
+                        domain="[('populate_class_id.student_ids.enrollment_id.population_type', '=', 'ninos')]"/>
+                <filter name="filter_pop_adolescentes" string="Adolescentes"
+                        domain="[('populate_class_id.student_ids.enrollment_id.population_type', '=', 'adolescentes')]"/>
+                <filter name="filter_pop_adultos" string="Adultos"
+                        domain="[('populate_class_id.student_ids.enrollment_id.population_type', '=', 'adultos')]"/>
                 <group>
                     <filter name="group_by_subject" string="Módulo" domain="[]" context="{'group_by':'subject_id'}"/>
                     <filter name="group_by_grade" string="Nivel" domain="[]" context="{'group_by':'grade_id'}"/>
-                    <filter name="group_by_program_type" string="Programa" domain="[]" context="{'group_by':'program_type_id'}"/>
+                    <filter name="group_by_program_type" string="Programa" domain="[]" context="{'group_by':'class_modality_id'}"/>
                     <filter name="group_by_teacher" string="Docente" domain="[]" context="{'group_by':'teacher_id'}"/>
                     <filter name="group_by_academic_year" string="Periodo académico" domain="[]" context="{'group_by':'academic_year_id'}"/>
                 </group>

@@ -1,0 +1,224 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+
+    <record id="rule_prv_001" model="hr.provision.rule">
+        <field name="code">PRV-001</field>
+        <field name="name">Saldo de provisión negativo</field>
+        <field name="severity">error</field>
+        <field name="builtin" eval="True"/>
+        <field name="legal_ref">CST art. 249 y ss.</field>
+        <field name="description">El saldo final provisionado es menor que cero: hay pagos o ajustes por encima de lo causado.</field>
+        <field name="suggested_action">Revise los pagos del periodo y genere el ajuste en la nómina.</field>
+        <field name="python_code" eval="False"/>
+    </record>
+
+    <record id="rule_prv_002" model="hr.provision.rule">
+        <field name="code">PRV-002</field>
+        <field name="name">Diferencia entre saldo provisionado y obligación recalculada</field>
+        <field name="severity">error</field>
+        <field name="builtin" eval="True"/>
+        <field name="legal_ref">CST arts. 249, 306, 186</field>
+        <field name="description">La diferencia entre el saldo final y la obligación de la liquidación simulada al corte supera la tolerancia en pesos y en porcentaje.</field>
+        <field name="suggested_action">Revise la traza de la línea; ajuste la provisión desde la nómina.</field>
+        <field name="python_code" eval="False"/>
+    </record>
+
+    <record id="rule_prv_003" model="hr.provision.rule">
+        <field name="code">PRV-003</field>
+        <field name="name">Diferencia contra el saldo contable por cuenta y tercero</field>
+        <field name="severity">error</field>
+        <field name="builtin" eval="True"/>
+        <field name="legal_ref">Decreto 2420 de 2015 (NIIF, NIC 19)</field>
+        <field name="description">El saldo de la cuenta de provisión del tercero difiere del saldo provisionado por la nómina.</field>
+        <field name="suggested_action">Revise asientos manuales o pagos contabilizados en otra cuenta.</field>
+        <field name="python_code" eval="False"/>
+    </record>
+
+    <record id="rule_prv_004" model="hr.provision.rule">
+        <field name="code">PRV-004</field>
+        <field name="name">Empleado activo sin provisión en el periodo</field>
+        <field name="severity">error</field>
+        <field name="builtin" eval="True"/>
+        <field name="legal_ref">CST art. 249 y ss.</field>
+        <field name="description">El empleado tuvo contrato activo en el periodo y la nómina no provisionó el concepto.</field>
+        <field name="suggested_action">Verifique que el concepto esté en el tipo de nómina y que las nóminas estén pagadas.</field>
+        <field name="python_code" eval="False"/>
+    </record>
+
+    <record id="rule_prv_005" model="hr.provision.rule">
+        <field name="code">PRV-005</field>
+        <field name="name">Empleado retirado con saldo de provisión sin liquidar</field>
+        <field name="severity">error</field>
+        <field name="builtin" eval="True"/>
+        <field name="legal_ref">CST art. 65</field>
+        <field name="description">El contrato está liquidado y el acumulado no quedó en cero.</field>
+        <field name="suggested_action">Revise la nómina de liquidación y reverse el saldo sobrante.</field>
+        <field name="python_code" eval="False"/>
+    </record>
+
+    <record id="rule_prv_006" model="hr.provision.rule">
+        <field name="code">PRV-006</field>
+        <field name="name">Salario integral con provisión de cesantías, intereses o prima</field>
+        <field name="severity">error</field>
+        <field name="builtin" eval="True"/>
+        <field name="legal_ref">CST art. 132</field>
+        <field name="description">El salario integral compensa las prestaciones salvo vacaciones.</field>
+        <field name="suggested_action">Revise el tipo de contrato y reverse la provisión.</field>
+        <field name="python_code" eval="False"/>
+        <field name="concept_ids" eval="[(6, 0, [ref('concept_cesantias'), ref('concept_intereses'), ref('concept_prima')])]"/>
+    </record>
+
+    <record id="rule_prv_007" model="hr.provision.rule">
+        <field name="code">PRV-007</field>
+        <field name="name">Tipo de contrato especial provisionado distinto a su configuración</field>
+        <field name="severity">warning</field>
+        <field name="builtin" eval="True"/>
+        <field name="legal_ref">Ley 789 de 2002; Decreto 055 de 2015</field>
+        <field name="description">Aprendices en etapa lectiva y estudiantes (tipo de cotizante 12 y 23) no causan prestaciones.</field>
+        <field name="suggested_action">Revise el tipo de cotizante del contrato.</field>
+        <field name="python_code" eval="False"/>
+    </record>
+
+    <record id="rule_prv_008" model="hr.provision.rule">
+        <field name="code">PRV-008</field>
+        <field name="name">Cambio de salario sin ajuste retroactivo de cesantías (modelo porcentaje)</field>
+        <field name="severity">warning</field>
+        <field name="builtin" eval="True"/>
+        <field name="legal_ref">CST art. 253</field>
+        <field name="description">En el modelo por porcentajes un aumento de salario no ajusta lo ya provisionado; las cesantías se liquidan con el último salario si no varió en tres meses.</field>
+        <field name="suggested_action">Provisione la retroactividad desde la nómina.</field>
+        <field name="python_code" eval="False"/>
+        <field name="concept_ids" eval="[(6, 0, [ref('concept_cesantias')])]"/>
+    </record>
+
+    <record id="rule_prv_009" model="hr.provision.rule">
+        <field name="code">PRV-009</field>
+        <field name="name">Auxilio de transporte omitido en cesantías o prima, o incluido en vacaciones</field>
+        <field name="severity">error</field>
+        <field name="builtin" eval="True"/>
+        <field name="legal_ref">Ley 1 de 1963 art. 7; CST art. 192</field>
+        <field name="description">El auxilio de transporte hace parte de la base de cesantías y prima para salarios de hasta 2 SMMLV y no de vacaciones.</field>
+        <field name="suggested_action">Revise la base de la liquidación.</field>
+        <field name="python_code" eval="False"/>
+        <field name="concept_ids" eval="[(6, 0, [ref('concept_cesantias'), ref('concept_prima'), ref('concept_vacaciones')])]"/>
+    </record>
+
+    <record id="rule_prv_010" model="hr.provision.rule">
+        <field name="code">PRV-010</field>
+        <field name="name">Horas extras o recargos incluidos en la base de vacaciones</field>
+        <field name="severity">error</field>
+        <field name="builtin" eval="True"/>
+        <field name="legal_ref">CST art. 192</field>
+        <field name="description">Las vacaciones se pagan con el salario ordinario, sin trabajo suplementario ni horas extras.</field>
+        <field name="suggested_action">Revise el promedio variable de la base de vacaciones.</field>
+        <field name="python_code" eval="False"/>
+        <field name="concept_ids" eval="[(6, 0, [ref('concept_vacaciones')])]"/>
+    </record>
+
+    <record id="rule_prv_011" model="hr.provision.rule">
+        <field name="code">PRV-011</field>
+        <field name="name">Licencias no remuneradas o suspensiones no descontadas de los días</field>
+        <field name="severity">warning</field>
+        <field name="builtin" eval="True"/>
+        <field name="legal_ref">CST art. 51 y 53</field>
+        <field name="description">Las licencias no remuneradas y suspensiones no cuentan para prestaciones ni vacaciones.</field>
+        <field name="suggested_action">Verifique que la ausencia esté validada y descontada.</field>
+        <field name="python_code" eval="False"/>
+        <field name="concept_ids" eval="[(6, 0, [ref('concept_cesantias'), ref('concept_prima'), ref('concept_vacaciones')])]"/>
+    </record>
+
+    <record id="rule_prv_012" model="hr.provision.rule">
+        <field name="code">PRV-012</field>
+        <field name="name">Variación mensual de la provisión mayor al umbral sin novedad que la sustente</field>
+        <field name="severity">warning</field>
+        <field name="builtin" eval="True"/>
+        <field name="threshold">30</field>
+        <field name="description">La provisión de un mes cambió más que el umbral (porcentaje) frente al mes anterior sin cambio de salario, licencias ni pagos.</field>
+        <field name="suggested_action">Revise la nómina del mes.</field>
+        <field name="python_code" eval="False"/>
+        <field name="concept_ids" eval="[(6, 0, [ref('concept_cesantias'), ref('concept_prima'), ref('concept_vacaciones')])]"/>
+    </record>
+
+    <record id="rule_prv_013" model="hr.provision.rule">
+        <field name="code">PRV-013</field>
+        <field name="name">Pago no descargado del acumulado</field>
+        <field name="severity">error</field>
+        <field name="builtin" eval="True"/>
+        <field name="legal_ref">CST arts. 249, 306, 186</field>
+        <field name="description">Hubo pagos (prima, vacaciones o liquidación) y el saldo sigue excediendo la obligación en el valor pagado.</field>
+        <field name="suggested_action">Revise la cuenta contable del concepto de pago.</field>
+        <field name="python_code" eval="False"/>
+    </record>
+
+    <record id="rule_prv_014" model="hr.provision.rule">
+        <field name="code">PRV-014</field>
+        <field name="name">Cesantías consignadas al fondo distintas al saldo al 31 de diciembre</field>
+        <field name="severity">error</field>
+        <field name="builtin" eval="True"/>
+        <field name="legal_ref">Ley 50 de 1990 art. 99</field>
+        <field name="description">La consignación de febrero debe corresponder al saldo de cesantías al 31 de diciembre.</field>
+        <field name="suggested_action">Concilie la consignación contra el saldo.</field>
+        <field name="python_code" eval="False"/>
+        <field name="concept_ids" eval="[(6, 0, [ref('concept_cesantias')])]"/>
+    </record>
+
+    <record id="rule_prv_015" model="hr.provision.rule">
+        <field name="code">PRV-015</field>
+        <field name="name">Intereses de cesantías causados y no pagados al corte legal</field>
+        <field name="severity">warning</field>
+        <field name="builtin" eval="True"/>
+        <field name="legal_ref">Ley 52 de 1975</field>
+        <field name="description">Los intereses del año anterior se pagan al trabajador a más tardar el 31 de enero.</field>
+        <field name="suggested_action">Pague los intereses en nómina.</field>
+        <field name="python_code" eval="False"/>
+        <field name="concept_ids" eval="[(6, 0, [ref('concept_intereses')])]"/>
+    </record>
+
+    <record id="rule_prv_016" model="hr.provision.rule">
+        <field name="code">PRV-016</field>
+        <field name="name">Días de vacaciones pendientes negativos o con más de dos periodos acumulados</field>
+        <field name="severity">warning</field>
+        <field name="builtin" eval="True"/>
+        <field name="threshold">30</field>
+        <field name="legal_ref">CST art. 190</field>
+        <field name="description">El trabajador puede acumular hasta dos años de vacaciones; días negativos indican vacaciones anticipadas sin control.</field>
+        <field name="suggested_action">Programe las vacaciones o revise el libro de vacaciones.</field>
+        <field name="python_code" eval="False"/>
+        <field name="concept_ids" eval="[(6, 0, [ref('concept_vacaciones')])]"/>
+    </record>
+
+    <record id="rule_prv_017" model="hr.provision.rule">
+        <field name="code">PRV-017</field>
+        <field name="name">Contrato sin fecha de ingreso, salario o tipo de contrato</field>
+        <field name="severity">error</field>
+        <field name="builtin" eval="True"/>
+        <field name="description">Sin estos datos no se puede calcular ninguna provisión.</field>
+        <field name="suggested_action">Complete el contrato.</field>
+        <field name="python_code" eval="False"/>
+    </record>
+
+    <record id="rule_prv_018" model="hr.provision.rule">
+        <field name="code">PRV-018</field>
+        <field name="name">Indemnización activa para un tipo de contrato sin regla configurada</field>
+        <field name="severity">warning</field>
+        <field name="builtin" eval="True"/>
+        <field name="legal_ref">CST art. 64</field>
+        <field name="description">El término del contrato no permite calcular la indemnización.</field>
+        <field name="suggested_action">Configure el término del tipo de contrato.</field>
+        <field name="python_code" eval="False"/>
+        <field name="concept_ids" eval="[(6, 0, [ref('concept_indemnizacion')])]"/>
+    </record>
+
+    <record id="rule_prv_019" model="hr.provision.rule">
+        <field name="code">PRV-019</field>
+        <field name="name">Saldo de años o semestres anteriores sin pagar en la cuenta de pasivo</field>
+        <field name="severity">warning</field>
+        <field name="builtin" eval="True"/>
+        <field name="legal_ref">CST arts. 249, 306; Ley 50 de 1990 art. 99</field>
+        <field name="description">Cesantías, intereses y prima se comparan contra lo provisionado en el año o semestre del corte. La parte del saldo de la cuenta del empleado que viene de periodos anteriores y no se ha pagado se reporta aparte.</field>
+        <field name="suggested_action">Verifique si el saldo se pagó y no se descargó de la cuenta, o si está pendiente de pago, y haga el ajuste contable.</field>
+        <field name="python_code" eval="False"/>
+        <field name="concept_ids" eval="[(6, 0, [ref('concept_cesantias'), ref('concept_intereses'), ref('concept_prima')])]"/>
+    </record>
+
+</odoo>

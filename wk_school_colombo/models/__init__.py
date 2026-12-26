@@ -2,6 +2,7 @@
 from . import res_company
 from . import res_config_settings
 from . import program_type
+from . import hr_employee
 from . import class_modality
 from . import sede
 from . import jornada
@@ -18,6 +19,7 @@ from . import student_status_log
 from . import student_student
 from . import grade_assignment
 from . import weekly_schedule
+from . import class_timetable
 from . import grade_scale
 from . import grade_scale_structure
 from . import class_assignment

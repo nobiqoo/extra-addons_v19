@@ -110,8 +110,11 @@ class HRContract(models.Model):
     contract_group_id = fields.Many2one(
         string='Grupo de Contrato', comodel_name='hr.contract.group',
         help=CONTRACT_GROUP_ID_HELP, tracking=True)
+    # Los tipos estándar de Odoo (módulo hr) no tienen término, clase ni
+    # estructura y la nómina no puede liquidarlos: no se ofrecen.
     contract_type_id = fields.Many2one(
-        string='Tipo de Contrato', comodel_name='hr.contract.type',
+        string='Tipo de contrato', comodel_name='hr.contract.type',
+        domain="[('type_class', '!=', False), ('section', '!=', False)]",
         tracking=True)
     job_id = fields.Many2one(string='Título del Cargo', comodel_name='hr.job')
     term = fields.Selection(string='Termino',
@@ -293,12 +296,15 @@ class HRContract(models.Model):
         string='Total Ausencias', compute='_compute_payslip_novelty_counts')
     overtime_count = fields.Integer(
         string='Total Horas Extras', compute='_compute_payslip_novelty_counts')
+    hour_leave_count = fields.Integer(
+        string='Total Ausencias por Horas', compute='_compute_payslip_novelty_counts')
 
     def _compute_payslip_novelty_counts(self):
         counts = {
             'novelty_count': ('hr.novelty', {}),
             'leave_count': ('hr.leave', {}),
             'overtime_count': ('hr.overtime', {}),
+            'hour_leave_count': ('hr.hour.leave', {}),
         }
         for field_name, (model, data) in counts.items():
             grouped = self.env[model]._read_group(
@@ -331,6 +337,9 @@ class HRContract(models.Model):
 
     def action_view_overtimes(self):
         return self._action_view_payslip_novelties('Horas Extras', 'hr.overtime')
+
+    def action_view_hour_leaves(self):
+        return self._action_view_payslip_novelties('Ausencias por Horas', 'hr.hour.leave')
 
     # Libro de vacaciones
 
@@ -584,11 +593,10 @@ class HRContract(models.Model):
         days_values = {}
         while date_from < date_to:
             init_date, last_day = self.get_month_last_day(date_from)
-            if last_day > date_to:
-                date_to = last_day
+            range_end = last_day if last_day < date_to else date_to
             ranges[date_from.month] = {
                 'date_from': init_date,
-                'date_to': last_day,
+                'date_to': range_end,
                 'salaries': {}
             }
             date_from = last_day + relativedelta(days=1)
@@ -701,6 +709,14 @@ class HRContract(models.Model):
         if not working_days:
             return 0
 
+        # Si el dia del retiro es una ausencia no remunerada no se pagan
+        # los dias de descanso siguientes.
+        if self.env['hr.leave.line'].search_count([
+                ('contract_id', '=', self.id),
+                ('date', '=', self.settlement_date),
+                ('leave_id.category_type', '=', 'NO_PAY')]):
+            return 0
+
         contract_days = days360(self.date_start, self.settlement_date)
         if contract_days < len(working_days):
             return 0
@@ -722,7 +738,13 @@ class HRContract(models.Model):
         return date.weekday() not in work_days
 
     def get_ibc_previous(self, date, smmlv, vac_smmlv=False, exclude_vac_money=False):
+        # Si la fecha cae en el mismo mes de ingreso no hay mes anterior,
+        # se toma el salario.
+        if date.month == self.date_start.month and date.year == self.date_start.year:
+            return self.wage
         date_from = date.replace(day=1) - relativedelta(months=1)
+        if self.date_start > date_from:
+            date_from = self.date_start
         date_to = date_from.replace(day=monthrange(
             date_from.year, date_from.month)[1])
         period = {'start': date_from, 'end': date_to}
@@ -767,6 +789,19 @@ class HRContract(models.Model):
             return smmlv
 
         return amount
+
+    def get_worked_days_previous(self, date_to):
+        """Días laborados en el mes anterior a date_to (base 360). Si el
+        contrato inició durante ese mes, el IBC anterior corresponde solo a
+        esos días y debe dividirse entre ellos, no entre 30."""
+        if self.date_start.month == date_to.month and self.date_start.year == date_to.year:
+            return 30
+        date_from = date_to.replace(day=1) - relativedelta(months=1)
+        if self.date_start > date_from:
+            date_from = self.date_start
+        date_to = date_from.replace(day=monthrange(
+            date_from.year, date_from.month)[1])
+        return days360(date_from, date_to) or 30
 
     ##########################
     ###### HOLYDAY BOOK ######

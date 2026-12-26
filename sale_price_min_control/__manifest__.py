@@ -13,7 +13,9 @@
           de cada línea contra el precio mínimo de la regla de lista aplicada;
           las reglas sin precio mínimo no se controlan.
         - Si alguna línea está por debajo de ese mínimo, bloquea la
-          confirmación con un mensaje de advertencia.
+          confirmación, el envío por correo (incluida la proforma), las
+          opciones Compartir y Generar un enlace de pago, y la impresión
+          de los formatos de cotización con un mensaje de advertencia.
         - Un grupo dedicado (Responsable Comercial) puede aprobar la
           excepción para permitir la confirmación; queda registrado en el
           Chatter de la orden.

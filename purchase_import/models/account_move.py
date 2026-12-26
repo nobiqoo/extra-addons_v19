@@ -29,6 +29,7 @@ class AccountMove(models.Model):
         ],
         copy=False,
     )
+    purchase_import_advanced = fields.Boolean(related='company_id.purchase_import_advanced')
 
     @api.depends('imports_ids')
     def _compute_import_id(self):
@@ -40,6 +41,17 @@ class AccountMove(models.Model):
             if not move.import_id:
                 continue
             move.imports_ids |= move.import_id
+
+
+    def button_create_landed_costs(self):
+        action = super().button_create_landed_costs()
+        if self.company_id.purchase_import_advanced:
+            landed = self.env["stock.landed.cost"].browse(action.get("res_id"))
+            # El arancel se reparte por defecto según el arancel de cada producto.
+            landed.cost_lines.filtered(
+                lambda l: l.product_id.import_type == "tariff"
+            ).split_method = "by_tariff"
+        return action
 
 
 class AccountMoveLine(models.Model):

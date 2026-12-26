@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="demand_planning_run_view_list" model="ir.ui.view">
+        <field name="name">demand.planning.run.list</field>
+        <field name="model">demand.planning.run</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="create_date" string="Creado"/>
+                <field name="item_count"/>
+                <field name="error_count"/>
+                <field name="progress" widget="progressbar"/>
+                <field name="approved_by" optional="show"/>
+                <field name="published_on" optional="show"/>
+                <field name="state" widget="badge" decoration-info="state in ('queued', 'running')"
+                       decoration-success="state == 'published'" decoration-warning="state == 'approved'"/>
+                <field name="company_id" groups="base.group_multi_company" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="demand_planning_run_view_form" model="ir.ui.view">
+        <field name="name">demand.planning.run.form</field>
+        <field name="model">demand.planning.run</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_start" type="object" string="Calcular" class="btn-primary"
+                            invisible="state != 'draft'"/>
+                    <button name="action_start" type="object" string="Recalcular"
+                            invisible="state != 'done'"/>
+                    <button name="action_approve" type="object" string="Aprobar" class="btn-primary"
+                            invisible="state != 'done'" groups="mrp_demand_planning.group_demand_planning_manager"/>
+                    <button name="action_publish" type="object" string="Publicar en MPS y reglas" class="btn-primary"
+                            invisible="state != 'approved'" groups="mrp_demand_planning.group_demand_planning_manager"
+                            confirm="Se escribirá el pronóstico en el MPS y se actualizarán el stock de seguridad y las reglas mín/máx. ¿Continuar?"/>
+                    <button name="action_export_excel" type="object" string="Informe Excel del cálculo" icon="fa-file-excel-o"
+                            invisible="state not in ('done', 'approved', 'published')"/>
+                    <button name="action_revise" type="object" string="Crear revisión"
+                            invisible="state not in ('approved', 'published')"/>
+                    <button name="action_cancel" type="object" string="Cancelar"
+                            invisible="state in ('published', 'cancel')"/>
+                    <button name="action_draft" type="object" string="Volver a borrador" invisible="state != 'cancel'"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,running,done,approved,published"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_forecasts" type="object" class="oe_stat_button" icon="fa-bar-chart"
+                                invisible="not forecast_count">
+                            <field name="forecast_count" widget="statinfo" string="Pronósticos"/>
+                        </button>
+                    </div>
+                    <div class="oe_title">
+                        <h1><field name="name" readonly="state not in ('draft', 'done')"/></h1>
+                    </div>
+                    <div class="alert alert-danger" role="alert" invisible="not blocking_count">
+                        <field name="blocking_count"/> productos clase A con errores bloqueantes de datos maestros:
+                        el plan no se publica hasta corregirlos (menú Salud de datos maestros).
+                    </div>
+                    <group>
+                        <group string="Alcance">
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="warehouse_ids" widget="many2many_tags" readonly="state != 'draft'"/>
+                            <field name="categ_ids" widget="many2many_tags" readonly="state != 'draft'"/>
+                            <field name="product_ids" widget="many2many_tags" readonly="state != 'draft'"/>
+                            <field name="auto_publish" readonly="state not in ('draft', 'done')"/>
+                            <field name="revision_of_id" invisible="not revision_of_id"/>
+                        </group>
+                        <group string="Ejecución">
+                            <field name="progress" widget="progressbar"/>
+                            <field name="item_count"/>
+                            <field name="done_count"/>
+                            <field name="error_count"/>
+                            <field name="date_start"/>
+                            <field name="date_done"/>
+                            <field name="approved_by"/>
+                            <field name="published_by"/>
+                            <field name="published_on"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Errores" name="errors" invisible="not error_log">
+                            <field name="error_log" nolabel="1"/>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="demand_planning_run_view_search" model="ir.ui.view">
+        <field name="name">demand.planning.run.search</field>
+        <field name="model">demand.planning.run</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <filter name="published" string="Publicados" domain="[('state', '=', 'published')]"/>
+                <filter name="running" string="En cálculo" domain="[('state', 'in', ('queued', 'running'))]"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_demand_planning_run" model="ir.actions.act_window">
+        <field name="name">Planes de demanda</field>
+        <field name="res_model">demand.planning.run</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Cree el primer plan de demanda</p>
+            <p>El plan segmenta los productos, mide el lead time real, depura la historia, pronostica con el mejor
+                método y calcula el stock de seguridad. Corre en segundo plano y avisa al terminar. Al aprobarlo
+                y publicarlo se escribe en el MPS y en las reglas de reabastecimiento.</p>
+        </field>
+    </record>
+
+</odoo>

@@ -37,14 +37,20 @@
     <template id="report_cert_basico_intermedio">
         <t t-call="web.basic_layout">
             <style>
+                /* Sesión 12-nov-2026: la fuente viaja con el módulo
+                   (static/fonts/MTCORSVA.TTF), así el certificado sale igual
+                   en cualquier servidor, incluido Odoo.sh, donde no se pueden
+                   instalar fuentes del sistema. */
+                @font-face {
+                    font-family: 'Monotype Corsiva';
+                    src: url('/wk_school_colombo/static/fonts/MTCORSVA.TTF') format('truetype');
+                    font-weight: normal;
+                    font-style: normal;
+                }
                 html, body, .article { width: 100%; margin: 0; padding: 0; }
                 .o_wk_cert {
                     /* Tipografía exacta de los 6 formatos de referencia de
-                       Inglés Básico/Intermedio (Monotype Corsiva, incluida
-                       en Windows/Office -donde corre wkhtmltopdf en este
-                       entorno-; si el servidor de producción es Linux sin
-                       esta fuente instalada, hace falta empacarla como
-                       @font-face propio del módulo). */
+                       Inglés Básico/Intermedio (Monotype Corsiva). */
                     font-family: 'Monotype Corsiva', 'Brush Script MT', cursive;
                     color: #000;
                     text-align: center;
@@ -207,6 +213,10 @@
                         </span>
                     </div>
                     <div class="o_wk_cert_av_course">"<span t-esc="wk_info.get('curso_nombre')"/>"</div>
+                    <!-- Sesión 12-nov-2026: énfasis o habilidades que digita
+                         quien genera el certificado (solo Avanzado). -->
+                    <div t-if="doc.texto_adicional" class="o_wk_cert_av_body"
+                         style="white-space:pre-line;" t-esc="doc.texto_adicional"/>
 
                     <div class="o_wk_cert_av_meta">
                         <div>Expedido el <span t-esc="wk_info.get('fecha_expedicion_larga')"/></div>
@@ -221,7 +231,8 @@
                             <div t-esc="wk_info.get('directora_academica_cargo')" style="white-space:pre-line;"/>
                         </div>
                         <div class="o_wk_cert_col">
-                            <div class="o_wk_cert_firma_line"/>
+                            <img t-if="wk_info.get('docente_firma_url')" class="o_wk_cert_firma" t-att-src="wk_info.get('docente_firma_url')"/>
+                            <div t-if="not wk_info.get('docente_firma_url')" class="o_wk_cert_firma_line"/>
                             <div t-esc="wk_info.get('docente_nombre')"/>
                             <div>Docente</div>
                         </div>

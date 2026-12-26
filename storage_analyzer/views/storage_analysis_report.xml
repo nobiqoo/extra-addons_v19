@@ -45,10 +45,10 @@
                         <div class="row text-center mb-4">
                             <div class="col-3">
                                 <div class="card border border-info shadow-sm" style="border-radius: 5px;">
-                                    <div class="card-header bg-info text-white py-2" style="font-size: 13px; font-weight: bold;">TAMAÑO TOTAL</div>
+                                    <div class="card-header bg-info text-white py-2" style="font-size: 13px; font-weight: bold;">TOTAL LOCAL</div>
                                     <div class="card-body py-3">
                                         <h3 class="m-0" style="color: #17a2b8; font-weight: bold;"><t t-out="'%.2f' % o.total_size_gb"/> GB</h3>
-                                        <small class="text-muted"><t t-out="'%.1f' % o.total_size"/> MB</small>
+                                        <small class="text-muted">BD + filestore · Uso: <t t-out="'%.1f' % o.usage_percentage"/>%</small>
                                     </div>
                                 </div>
                             </div>
@@ -57,7 +57,7 @@
                                     <div class="card-header bg-primary text-white py-2" style="font-size: 13px; font-weight: bold;">BASE DE DATOS</div>
                                     <div class="card-body py-3">
                                         <h3 class="m-0" style="color: #007bff; font-weight: bold;"><t t-out="'%.1f' % o.database_size"/> MB</h3>
-                                        <small class="text-muted"><t t-out="o.table_count"/> tablas analizadas</small>
+                                        <small class="text-muted">Tamaño de PostgreSQL</small>
                                     </div>
                                 </div>
                             </div>
@@ -66,16 +66,16 @@
                                     <div class="card-header bg-success text-white py-2" style="font-size: 13px; font-weight: bold;">FILESTORE</div>
                                     <div class="card-body py-3">
                                         <h3 class="m-0" style="color: #28a745; font-weight: bold;"><t t-out="'%.1f' % o.filestore_size"/> MB</h3>
-                                        <small class="text-muted"><t t-out="o.total_attachments"/> adjuntos</small>
+                                        <small class="text-muted"><t t-out="'{:,}'.format(o.attachments_store_count)"/> adjuntos</small>
                                     </div>
                                 </div>
                             </div>
                             <div class="col-3">
                                 <div class="card border border-warning shadow-sm" style="border-radius: 5px;">
-                                    <div class="card-header bg-warning py-2" style="font-size: 13px; font-weight: bold; color: #212529;">ADJUNTOS EN BD</div>
+                                    <div class="card-header bg-warning py-2" style="font-size: 13px; font-weight: bold; color: #212529;">ALMACENAMIENTO EXTERNO</div>
                                     <div class="card-body py-3">
-                                        <h3 class="m-0" style="color: #ffc107; font-weight: bold;"><t t-out="'%.1f' % o.attachments_db_size"/> MB</h3>
-                                        <small class="text-muted">Porcentaje Uso: <t t-out="'%.1f' % o.usage_percentage"/>%</small>
+                                        <h3 class="m-0" style="color: #d39e00; font-weight: bold;"><t t-out="'%.1f' % o.attachments_external_size"/> MB</h3>
+                                        <small class="text-muted"><t t-out="'%.1f' % o.external_percentage"/>% de los adjuntos · no cuenta para el límite</small>
                                     </div>
                                 </div>
                             </div>
@@ -91,6 +91,45 @@
                             </div>
                         </div>
 
+                        <!-- Sección 1b: Distribución de adjuntos por almacenamiento -->
+                        <t t-if="o.has_storage_breakdown">
+                            <div class="row mb-2">
+                                <div class="col-12">
+                                    <h5 style="color: #01666b; font-weight: bold;">Adjuntos por tipo de almacenamiento</h5>
+                                </div>
+                            </div>
+                            <table class="table table-sm table-striped border mb-3" style="font-size: 12px;">
+                                <thead class="bg-light" style="color: #01666b; border-bottom: 2px solid #01666b;">
+                                    <tr>
+                                        <th class="py-2"><strong>Tipo</strong></th>
+                                        <th class="py-2"><strong>Almacenamiento</strong></th>
+                                        <th class="py-2 text-right"><strong>Adjuntos</strong></th>
+                                        <th class="py-2 text-right"><strong>Archivos</strong></th>
+                                        <th class="py-2 text-right"><strong>Espacio (MB)</strong></th>
+                                        <th class="py-2 text-right"><strong>% Adjuntos</strong></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr t-foreach="o.storage_line_ids" t-as="st" style="border-bottom: 1px solid #eee;">
+                                        <td class="py-1"><t t-out="{'db': 'Base de Datos', 'filestore': 'Filestore', 'external': 'Externo'}.get(st.storage_kind)"/></td>
+                                        <td class="py-1"><t t-out="st.storage_name"/><span t-if="st.protocol" class="text-muted"> (<t t-out="st.protocol"/>)</span></td>
+                                        <td class="py-1 text-right"><t t-out="'{:,}'.format(st.attachment_count)"/></td>
+                                        <td class="py-1 text-right"><t t-out="'{:,}'.format(st.file_count)"/></td>
+                                        <td class="py-1 text-right font-weight-bold"><t t-out="'%.2f' % st.total_size"/></td>
+                                        <td class="py-1 text-right"><t t-out="'%.1f' % (st.size_percentage * 100)"/>%</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                            <p class="mb-4" style="font-size: 11px; color: #666;">
+                                Total incl. externo: <strong><t t-out="'%.2f' % (o.grand_total_size / 1024)"/> GB</strong>.
+                                Filestore sin referencia (pendiente de liberar por el autovacuum): <strong><t t-out="'%.1f' % o.filestore_orphan_size"/> MB</strong>.
+                                Crecimiento diario: BD <t t-out="'%+.1f' % o.database_daily_growth"/> MB,
+                                filestore <t t-out="'%+.1f' % o.filestore_daily_growth"/> MB,
+                                externo <t t-out="'%+.1f' % o.external_daily_growth"/> MB.
+                                El espacio por almacenamiento cuenta una sola vez los archivos compartidos por varios adjuntos.
+                            </p>
+                        </t>
+
                         <!-- Sección 2: Desglose de Adjuntos por Modelo y Tipo (SNAPSHOTS) -->
                         <div class="row mb-4">
                             <div class="col-12">
@@ -104,6 +143,8 @@
                                     <th class="py-2"><strong>Descripción del Modelo</strong></th>
                                     <th class="py-2"><strong>Tipo de Archivo</strong></th>
                                     <th class="py-2 text-right"><strong>Cantidad</strong></th>
+                                    <th class="py-2 text-right"><strong>Filestore (MB)</strong></th>
+                                    <th class="py-2 text-right"><strong>Externo (MB)</strong></th>
                                     <th class="py-2 text-right"><strong>Tamaño Acumulado (MB)</strong></th>
                                 </tr>
                             </thead>
@@ -114,6 +155,8 @@
                                         <td class="py-1"><t t-out="l.model_description"/></td>
                                         <td class="py-1"><span class="badge bg-secondary" style="font-size: 10px;"><t t-out="l.file_type"/></span></td>
                                         <td class="py-1 text-right"><t t-out="l.attachment_count"/></td>
+                                        <td class="py-1 text-right"><t t-out="'%.2f' % l.filestore_size"/></td>
+                                        <td class="py-1 text-right"><t t-out="'%.2f' % l.external_size"/></td>
                                         <td class="py-1 text-right font-weight-bold" style="color: #333;"><t t-out="'%.2f' % l.total_size"/> MB</td>
                                     </tr>
                                 </t>
@@ -148,7 +191,7 @@
                                         <td class="py-1"><strong><t t-out="t.table_name"/></strong></td>
                                         <td class="py-1"><t t-out="t.model_name"/></td>
                                         <td class="py-1 text-muted"><t t-out="t.model_description"/></td>
-                                        <td class="py-1 text-right"><t t-out="t.row_count_formatted"/></td>
+                                        <td class="py-1 text-right"><t t-out="'{:,}'.format(t.row_count)"/></td>
                                         <td class="py-1 text-right"><t t-out="'%.2f' % t.table_size"/></td>
                                         <td class="py-1 text-right"><t t-out="'%.2f' % t.index_size"/></td>
                                         <td class="py-1 text-right font-weight-bold" style="color: #01666b;"><t t-out="'%.2f' % t.total_size"/> MB</td>
@@ -169,9 +212,9 @@
                         <div class="row mb-4">
                             <div class="col-12">
                                 <div class="border p-3" style="background-color: #fafafa; border-radius: 5px;">
-                                    <strong style="font-size: 13px; color: #555; display: block; margin-bottom: 15px;">Evolución del Tamaño Total (MB) y Proporción Visual:</strong>
+                                    <strong style="font-size: 13px; color: #555; display: block; margin-bottom: 15px;">Evolución del Tamaño Local (MB) y Proporción Visual:</strong>
                                     <!-- Obtener tendencias ordenadas para graficar -->
-                                    <t t-set="trends" t-value="o.env['storage.analysis.trend'].search([], order='analysis_date asc', limit=7)"/>
+                                    <t t-set="trends" t-value="o.env['storage.analysis'].search([('state', '=', 'done')], order='analysis_date desc', limit=7).sorted('analysis_date')"/>
                                     <t t-set="max_size" t-value="max(trends.mapped('total_size')) or 1.0"/>
                                     <t t-foreach="trends" t-as="tr">
                                         <div class="row align-items-center mb-2" style="font-size: 12px;">
@@ -199,7 +242,8 @@
                                     <th class="py-2"><strong>Fecha de Registro</strong></th>
                                     <th class="py-2 text-right"><strong>PostgreSQL (MB)</strong></th>
                                     <th class="py-2 text-right"><strong>Filestore (MB)</strong></th>
-                                    <th class="py-2 text-right"><strong>Total (MB)</strong></th>
+                                    <th class="py-2 text-right"><strong>Total Local (MB)</strong></th>
+                                    <th class="py-2 text-right"><strong>Externo (MB)</strong></th>
                                     <th class="py-2 text-right"><strong>Tasa Crecimiento Diario</strong></th>
                                     <th class="py-2 text-right"><strong>Fecha Proyectada Llenado</strong></th>
                                 </tr>
@@ -211,6 +255,7 @@
                                         <td class="py-1 text-right"><t t-out="'%.1f' % tr.database_size"/></td>
                                         <td class="py-1 text-right"><t t-out="'%.1f' % tr.filestore_size"/></td>
                                         <td class="py-1 text-right font-weight-bold" style="color: #01666b;"><t t-out="'%.1f' % tr.total_size"/> MB</td>
+                                        <td class="py-1 text-right"><t t-out="'%.1f' % tr.attachments_external_size if tr.has_storage_breakdown else '-'"/></td>
                                         <td class="py-1 text-right" style="color: #28a745;"><t t-out="'+%.2f' % tr.daily_growth_rate if tr.daily_growth_rate &gt; 0 else '%.2f' % tr.daily_growth_rate"/> MB</td>
                                         <td class="py-1 text-right text-muted"><t t-out="tr.projected_full_date or 'No proyectado'"/></td>
                                     </tr>

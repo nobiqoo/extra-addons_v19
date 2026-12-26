@@ -2,7 +2,7 @@
 import re
 
 from odoo import api, fields, models, _
-from odoo.exceptions import ValidationError
+from odoo.exceptions import UserError, ValidationError
 
 from .application_form import ESTRATO_SELECTION
 from .student_status_log import ACADEMIC_STATUS_SELECTION
@@ -422,6 +422,10 @@ class StudentStudent(models.Model):
         "released" (que requiere haber estado "activated" antes).
         """
         for student in self:
+            # Aplazado solo sale por la acción manual "Reactivar" y Retirado
+            # es terminal: el recálculo automático no los modifica.
+            if student.academic_status in ('postponed', 'withdrawn'):
+                continue
             active_classes = self.env['wk.school.class'].search([
                 ('student_ids.student_id', '=', student.id),
                 ('is_active_class', '=', True),
@@ -439,28 +443,84 @@ class StudentStudent(models.Model):
                     new_status, change_type=change_type, related_class=log_class)
                 student.academic_status = new_status
 
-    def _wk_schedule_accounting_activity(self, reason):
+    def _wk_schedule_accounting_activity(self, reason, kind='postpone'):
         """Crea la actividad de reclasificación contable (2.8), al confirmar
-        un aplazamiento. Se asigna al responsable configurado en Ajustes
+        un aplazamiento (``kind='postpone'``) o una reactivación
+        (``kind='reactivate'``, reversa del aplazamiento). Se asigna al
+        responsable configurado en Ajustes
         (``company_id.accounting_reclassification_user_id``); si no se ha
-        configurado ninguno, se asigna a quien confirma el aplazamiento, para
-        no bloquear el flujo, dejando una nota que lo explica.
+        configurado ninguno, se asigna a quien confirma la acción, para no
+        bloquear el flujo, dejando una nota que lo explica.
         """
         self.ensure_one()
         responsible = self.company_id.accounting_reclassification_user_id
-        note = _(
-            "Reclasificación contable pendiente por el aplazamiento del "
-            "estudiante %(student)s.\nMotivo: %(reason)s",
-            student=self.display_name, reason=reason)
+        if kind == 'reactivate':
+            summary = _("Reclasificación contable por reactivación")
+            note = _(
+                "Reclasificación contable pendiente por la reactivación del "
+                "estudiante %(student)s (reversa del aplazamiento).\n"
+                "Motivo: %(reason)s",
+                student=self.display_name, reason=reason)
+        else:
+            summary = _("Reclasificación contable por aplazamiento")
+            note = _(
+                "Reclasificación contable pendiente por el aplazamiento del "
+                "estudiante %(student)s.\nMotivo: %(reason)s",
+                student=self.display_name, reason=reason)
         if not responsible:
             responsible = self.env.user
             note += _(
                 "\n\n(No hay un responsable de reclasificación contable "
                 "configurado en Ajustes; esta actividad quedó asignada a "
-                "quien confirmó el aplazamiento.)")
+                "quien confirmó la acción.)")
         self.activity_schedule(
             'mail.mail_activity_data_todo',
             user_id=responsible.id,
-            summary=_("Reclasificación contable por aplazamiento"),
+            summary=summary,
             note=note,
         )
+
+    def _wk_leave_classes(self):
+        """Saca al estudiante de sus clases vigentes (Nuevo/Confirmado).
+
+        Se usa al aplazar y al retirar. Las clases ya completadas no se
+        tocan: son parte del histórico. El historial y las notas se conservan:
+        el Consolidado retira las líneas sin confirmar y deja las confirmadas
+        fuera de la clase (``out_of_class``), sin borrarlas. Se llama después
+        de cambiar el estado académico para que el recálculo automático no lo
+        modifique.
+        """
+        classes_left = self.env['wk.school.class']
+        for student in self:
+            classes = self.env['wk.school.class'].search([
+                ('student_ids.student_id', '=', student.id),
+                ('state', 'in', ('new', 'confirm')),
+            ])
+            for klass in classes:
+                subjects = klass.student_ids.filtered(
+                    lambda s: s.student_id == student)
+                klass.write({'student_ids': [(3, s.id) for s in subjects]})
+            classes_left |= classes
+        return classes_left
+
+    def _wk_check_student_restriction(self):
+        """Impide matricular a un estudiante con restricción o retirado.
+
+        Ajustes nov-2026: el check "Estudiante con restricción" bloquea la
+        matrícula hasta que un usuario autorizado lo desmarque; un estudiante
+        Retirado no puede volver a matricularse.
+        """
+        for student in self:
+            if student.is_restricted:
+                # El motivo NO se muestra aquí: solo lo ven los usuarios
+                # autorizados en la ficha del estudiante (pestaña Disciplina),
+                # así que el mensaje solo avisa de la restricción.
+                raise UserError(_(
+                    "El estudiante %(student)s cuenta con una restricción y "
+                    "no se puede matricular. Valide las restricciones del "
+                    "estudiante antes de continuar.",
+                    student=student.display_name))
+            if student.academic_status == 'withdrawn':
+                raise UserError(_(
+                    "El estudiante %(student)s está retirado y no se puede "
+                    "matricular.", student=student.display_name))

@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="sale_reservation_reminder_wizard_view_form" model="ir.ui.view">
+        <field name="name">sale.reservation.reminder.wizard.form</field>
+        <field name="model">sale.reservation.reminder.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Enviar recordatorio de reservas por cliente">
+                <p class="text-muted">
+                    Se envía un solo correo por cliente con sus productos reservados, agrupados por pedido.
+                    El correo queda en el pedido más antiguo del cliente (allí llega la respuesta) y los asesores
+                    de los pedidos reciben copia.
+                </p>
+                <group>
+                    <group>
+                        <field name="include_all"/>
+                    </group>
+                    <group>
+                        <field name="create_activity"/>
+                    </group>
+                </group>
+                <field name="line_ids" nolabel="1">
+                    <list editable="bottom" create="0" delete="0" decoration-danger="not recipient_ids">
+                        <field name="send" widget="boolean_toggle"/>
+                        <field name="partner_id" readonly="1" force_save="1"/>
+                        <field name="recipient_ids" widget="many2many_tags" options="{'no_create': True}"
+                               domain="['|', ('id', '=', partner_id), ('commercial_partner_id', '=', partner_id)]"/>
+                        <field name="order_ids" widget="many2many_tags" readonly="1" force_save="1"/>
+                        <field name="product_count" string="Productos"/>
+                        <field name="user_ids" widget="many2many_avatar_user" readonly="1" force_save="1"/>
+                        <field name="sale_line_ids" column_invisible="1"/>
+                    </list>
+                </field>
+                <label for="note" string="Mensaje adicional para todos los clientes (opcional)" class="fw-bold mt-3"/>
+                <field name="note" placeholder="Por ejemplo: horarios de despacho de la semana…"/>
+                <footer>
+                    <button name="action_send" type="object" string="Enviar" class="btn-primary" data-hotkey="q"/>
+                    <button string="Cancelar" class="btn-secondary" special="cancel" data-hotkey="x"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_reservation_reminder_wizard_report" model="ir.actions.act_window">
+        <field name="name">Enviar recordatorio de reservas por cliente</field>
+        <field name="res_model">sale.reservation.reminder.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+        <field name="context">{'dialog_size': 'extra-large'}</field>
+        <field name="binding_model_id" ref="model_sale_reservation_report"/>
+        <field name="binding_view_types">list</field>
+    </record>
+
+    <record id="action_reservation_reminder_wizard_order" model="ir.actions.act_window">
+        <field name="name">Enviar recordatorio de reservas por cliente</field>
+        <field name="res_model">sale.reservation.reminder.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+        <field name="context">{'dialog_size': 'extra-large'}</field>
+        <field name="binding_model_id" ref="sale.model_sale_order"/>
+        <field name="binding_view_types">list,kanban</field>
+    </record>
+
+    <!-- Cuerpo del correo por cliente -->
+    <template id="reservation_reminder_customer">
+        <div style="margin: 0px; padding: 0px; font-size: 13px;">
+            <p style="margin: 0px; padding: 0px;">
+                Hola <t t-out="partner.name"/>,
+                <br/><br/>
+                Le informamos que tenemos reservados para usted los siguientes productos:
+            </p>
+            <t t-foreach="groups" t-as="group">
+                <t t-set="order" t-value="group[0]"/>
+                <p style="margin: 16px 0px 4px 0px;">
+                    <strong>Pedido <t t-out="order.name"/></strong>
+                    <t t-if="order.client_order_ref"> (su referencia <t t-out="order.client_order_ref"/>)</t>
+                    <br/>
+                    <span style="color: #666666;">Entrega en: <t t-out="', '.join([part.strip() for part in order.partner_shipping_id._display_address(without_company=True).split('\n') if part.strip()])"/></span>
+                </p>
+                <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+                    <thead>
+                        <tr style="background-color: #f2f2f2;">
+                            <th style="text-align: left; padding: 6px; border: 1px solid #dddddd;">Referencia</th>
+                            <th style="text-align: left; padding: 6px; border: 1px solid #dddddd;">Producto</th>
+                            <th style="text-align: right; padding: 6px; border: 1px solid #dddddd;">Cantidad reservada</th>
+                            <th style="text-align: left; padding: 6px; border: 1px solid #dddddd;">Unidad</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr t-foreach="group[1]" t-as="line">
+                            <td style="padding: 6px; border: 1px solid #dddddd;" t-out="line.product_id.default_code or ''"/>
+                            <td style="padding: 6px; border: 1px solid #dddddd;" t-out="line.product_id.name"/>
+                            <td style="text-align: right; padding: 6px; border: 1px solid #dddddd;" t-out="line.qty_reserved" t-options="{'widget': 'float', 'decimal_precision': 'Product Unit'}"/>
+                            <td style="padding: 6px; border: 1px solid #dddddd;" t-out="line.product_uom_id.name"/>
+                        </tr>
+                    </tbody>
+                </table>
+            </t>
+            <div t-if="note" style="margin-top: 16px;" t-out="note"/>
+            <p style="margin: 16px 0px 0px 0px; padding: 0px;">
+                Para programar el despacho, por favor responda a este correo confirmando la fecha, la dirección y la
+                persona que recibe<t t-if="users">, o comuníquese con su asesor <t t-out="', '.join(users.mapped('name'))"/></t>.
+                <br/><br/>
+                Gracias por su confianza.
+            </p>
+        </div>
+    </template>
+</odoo>

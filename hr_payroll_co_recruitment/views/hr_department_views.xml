@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_department_form_requisition" model="ir.ui.view">
+        <field name="name">hr.department.form.requisition</field>
+        <field name="model">hr.department</field>
+        <field name="inherit_id" ref="hr.view_department_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet" position="inside">
+                <notebook>
+                    <page string="Aprobadores de requisición" name="requisition_approvers">
+                        <group>
+                            <field name="requisition_approval_mode" widget="radio" options="{'horizontal': true}"/>
+                        </group>
+                        <field name="requisition_approver_ids">
+                            <list editable="bottom">
+                                <field name="sequence" widget="handle"/>
+                                <field name="user_id" options="{'no_create': True}"/>
+                                <field name="job_title"/>
+                            </list>
+                        </field>
+                        <div class="text-muted">
+                            Si el área no tiene aprobadores se usan los del área padre, luego el responsable
+                            del área y por último el aprobador final por defecto de Ajustes. El solicitante
+                            no aprueba su propia requisición, salvo que tenga el permiso
+                            "Aprobar sus propias requisiciones".
+                        </div>
+                    </page>
+                </notebook>
+            </xpath>
+        </field>
+    </record>
+</odoo>

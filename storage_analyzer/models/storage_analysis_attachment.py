@@ -13,11 +13,6 @@ class StorageAnalysisAttachment(models.Model):
         required=True,
         ondelete='cascade',
     )
-    is_latest = fields.Boolean(
-        string='Último Análisis',
-        related='analysis_id.is_latest',
-        store=True,
-    )
     analysis_date = fields.Datetime(
         related='analysis_id.analysis_date',
         store=True,
@@ -40,7 +35,12 @@ class StorageAnalysisAttachment(models.Model):
     storage_type = fields.Selection([
         ('db', 'Base de Datos'),
         ('filestore', 'Filestore'),
+        ('external', 'Almacenamiento Externo'),
     ], string='Tipo de Almacenamiento')
+    storage_code = fields.Char(
+        string='Código de Almacenamiento',
+        help='Código del fs.storage donde está el archivo (vacío para BD y filestore estándar).',
+    )
     
     # Contexto
     res_model = fields.Char(

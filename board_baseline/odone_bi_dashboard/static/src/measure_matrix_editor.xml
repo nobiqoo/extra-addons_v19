@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="odone_bi_dashboard.MeasureMatrixEditor">
+        <div class="o_bi_matrix_editor">
+            <p class="o_bi_property_hint">Construye el informe con tus indicadores. Un total usa el cálculo que selecciones; conserva su fórmula.</p>
+            <button t-if="calculations.length" class="btn btn-outline-primary btn-sm w-100 mb-2" t-on-click="addCalculations">Agregar mis cálculos</button>
+            <div t-foreach="props.rows" t-as="row" t-key="row_index" class="border rounded p-2 mb-2">
+                <div class="d-flex gap-1 mb-2">
+                    <select class="form-select form-select-sm" aria-label="Tipo de fila" t-on-change="(ev) => this.change(row_index, 'kind', ev.target.value)">
+                        <option t-foreach="[['section','Encabezado'],['line','Indicador'],['total','Total'],['result','Resultado destacado']]" t-as="kind" t-key="kind[0]" t-att-value="kind[0]" t-att-selected="row.kind === kind[0]" t-esc="kind[1]"/>
+                    </select>
+                    <button class="btn btn-sm btn-light" title="Subir fila" t-on-click="() => this.move(row_index, -1)">↑</button>
+                    <button class="btn btn-sm btn-light" title="Bajar fila" t-on-click="() => this.move(row_index, 1)">↓</button>
+                    <button class="btn btn-sm btn-light text-danger" title="Quitar fila" t-on-click="() => this.remove(row_index)">×</button>
+                </div>
+                <input class="form-control form-control-sm mb-2" aria-label="Título de fila" t-att-value="row.label" t-on-input="(ev) => this.change(row_index, 'label', ev.target.value)"/>
+                <t t-if="row.kind !== 'section'">
+                    <select class="form-select form-select-sm mb-2" aria-label="Indicador de la fila" t-on-change="(ev) => this.change(row_index, 'field_id', +ev.target.value)">
+                        <option value="0">Selecciona tu indicador</option>
+                        <option t-foreach="measures" t-as="field" t-key="field.id" t-att-value="field.id" t-att-selected="field.id === row.field_id" t-esc="field.label + (field.calculation_kind !== 'field' ? ' · Cálculo' : '')"/>
+                    </select>
+                    <select class="form-select form-select-sm mb-2" aria-label="Operación de la fila" t-on-change="(ev) => this.change(row_index, 'aggregation', ev.target.value)">
+                        <option t-foreach="[['value','Valor del cálculo'],['sum','Suma'],['avg','Promedio'],['min','Mínimo'],['max','Máximo'],['count','Cantidad']]" t-as="operation" t-key="operation[0]" t-att-value="operation[0]" t-att-selected="operation[0] === row.aggregation" t-esc="operation[1]"/>
+                    </select>
+                    <select class="form-select form-select-sm" aria-label="Signo del indicador" t-on-change="(ev) => this.change(row_index, 'sign', +ev.target.value)">
+                        <option value="1" t-att-selected="row.sign !== -1">Conservar signo</option><option value="-1" t-att-selected="row.sign === -1">Invertir signo</option>
+                    </select>
+                </t>
+            </div>
+            <div class="d-flex gap-2 mb-3"><button class="btn btn-outline-primary btn-sm" t-on-click="() => this.add('line')">+ Indicador</button><button class="btn btn-outline-secondary btn-sm" t-on-click="() => this.add('section')">+ Encabezado</button></div>
+        </div>
+    </t>
+</templates>

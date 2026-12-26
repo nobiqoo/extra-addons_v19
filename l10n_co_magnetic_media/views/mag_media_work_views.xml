@@ -1,0 +1,330 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <!-- Relación de cuentas -->
+    <record id="mag_media_account_proposal_view_list" model="ir.ui.view">
+        <field name="name">mag.media.account.proposal.list</field>
+        <field name="model">mag.media.account.proposal</field>
+        <field name="arch" type="xml">
+            <list decoration-danger="confidence == 'low' and state == 'proposed'"
+                  decoration-muted="state == 'rejected'" decoration-success="state == 'approved'">
+                <header>
+                    <button name="action_approve" type="object" string="Aprobar"/>
+                    <button name="action_reject" type="object" string="Rechazar"/>
+                </header>
+                <field name="tax_year" options="{'enable_formatting': false}"/>
+                <field name="account_code"/>
+                <field name="account_name"/>
+                <field name="balance" sum="Total" optional="show"/>
+                <field name="kind"/>
+                <field name="format_id" optional="show"/>
+                <field name="line_id"/>
+                <field name="concept_col_id"/>
+                <field name="confidence" widget="badge" decoration-success="confidence == 'high'"
+                       decoration-warning="confidence == 'medium'" decoration-danger="confidence == 'low'"/>
+                <field name="justification"/>
+                <field name="source" optional="show"/>
+                <field name="decided_by_id" optional="hide"/>
+                <field name="decided_on" optional="hide"/>
+                <field name="state" widget="badge"/>
+                <button name="action_approve" type="object" icon="fa-check" title="Aprobar" invisible="state != 'proposed'"/>
+                <button name="action_correct" type="object" icon="fa-pencil" title="Corregir" invisible="state == 'rejected'"/>
+                <button name="action_reject" type="object" icon="fa-times" title="Rechazar" invisible="state != 'proposed'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="mag_media_account_proposal_view_form" model="ir.ui.view">
+        <field name="name">mag.media.account.proposal.form</field>
+        <field name="model">mag.media.account.proposal</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_approve" type="object" string="Aprobar" class="oe_highlight" invisible="state != 'proposed'"/>
+                    <button name="action_correct" type="object" string="Corregir" invisible="state == 'rejected'"/>
+                    <button name="action_reject" type="object" string="Rechazar" invisible="state != 'proposed'"/>
+                    <button name="action_reset" type="object" string="Volver a proponer" invisible="state == 'proposed'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="tax_year" options="{'enable_formatting': false}" readonly="state != 'proposed'"/>
+                            <field name="account_id" readonly="state != 'proposed'"/>
+                            <field name="debit"/>
+                            <field name="credit"/>
+                            <field name="balance"/>
+                        </group>
+                        <group>
+                            <field name="kind" readonly="state != 'proposed'"/>
+                            <field name="format_id" invisible="kind == 'exclude'" readonly="state != 'proposed'"/>
+                            <field name="line_id" invisible="kind == 'exclude'" readonly="state != 'proposed'"/>
+                            <field name="concept_col_id" invisible="kind == 'exclude'" required="kind != 'exclude'" readonly="state != 'proposed'"/>
+                            <field name="confidence" readonly="state != 'proposed'"/>
+                            <field name="source" readonly="1"/>
+                            <field name="lesson_id" readonly="1" invisible="not lesson_id"/>
+                        </group>
+                    </group>
+                    <group>
+                        <field name="justification"/>
+                        <field name="rejection_reason" invisible="state != 'rejected'"/>
+                        <field name="decided_by_id"/>
+                        <field name="decided_on"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="mag_media_account_proposal_view_search" model="ir.ui.view">
+        <field name="name">mag.media.account.proposal.search</field>
+        <field name="model">mag.media.account.proposal</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="account_code"/>
+                <field name="account_name"/>
+                <field name="format_id"/>
+                <field name="line_id"/>
+                <filter name="proposed" string="Por decidir" domain="[('state', '=', 'proposed')]"/>
+                <filter name="low" string="Confianza baja" domain="[('confidence', '=', 'low')]"/>
+                <filter name="approved" string="Aprobadas" domain="[('state', '=', 'approved')]"/>
+                <group>
+                    <filter name="group_year" string="Año gravable" context="{'group_by': 'tax_year'}"/>
+                    <filter name="group_format" string="Formato" context="{'group_by': 'format_id'}"/>
+                    <filter name="group_confidence" string="Confianza" context="{'group_by': 'confidence'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="mag_media_account_proposal_action" model="ir.actions.act_window">
+        <field name="name">Relación de cuentas</field>
+        <field name="res_model">mag.media.account.proposal</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_proposed': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Sin propuestas por decidir</p>
+            <p>Use "Proponer cuentas" en el asistente de relación de cuentas. Primero se proponen las cuentas aprobadas en años anteriores y las reglas aprendidas; el asistente de IA propone las demás con su nivel de confianza.</p>
+        </field>
+    </record>
+
+    <record id="mag_media_proposal_correct_wizard_view" model="ir.ui.view">
+        <field name="name">mag.media.proposal.correct.wizard.form</field>
+        <field name="model">mag.media.proposal.correct.wizard</field>
+        <field name="arch" type="xml">
+            <form>
+                <group>
+                    <field name="proposal_id" readonly="1"/>
+                    <field name="tax_year" invisible="1" options="{'enable_formatting': false}"/>
+                    <field name="kind"/>
+                    <field name="concept_col_id" invisible="kind != 'map'" required="kind == 'map'" options="{'no_create': True}"/>
+                    <field name="reason"/>
+                    <field name="learn_rule" invisible="kind != 'map'"/>
+                    <field name="account_prefix" invisible="not learn_rule or kind != 'map'"/>
+                </group>
+                <footer>
+                    <button name="action_apply" type="object" string="Corregir y aprender" class="oe_highlight"/>
+                    <button string="Cancelar" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <!-- Ejecuciones -->
+    <record id="mag_media_run_view_list" model="ir.ui.view">
+        <field name="name">mag.media.run.list</field>
+        <field name="model">mag.media.run</field>
+        <field name="arch" type="xml">
+            <list create="0">
+                <field name="create_date"/>
+                <field name="format_id"/>
+                <field name="tax_year" options="{'enable_formatting': false}"/>
+                <field name="kind"/>
+                <field name="engine" optional="show"/>
+                <field name="user_id"/>
+                <field name="row_count"/>
+                <field name="alert_count"/>
+                <field name="validation_count"/>
+                <field name="comparison_count" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="mag_media_run_view_form" model="ir.ui.view">
+        <field name="name">mag.media.run.form</field>
+        <field name="model">mag.media.run</field>
+        <field name="arch" type="xml">
+            <form create="0" edit="0">
+                <header>
+                    <button name="action_download" type="object" string="Descargar Excel" class="oe_highlight" invisible="not attachment_id"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="format_id"/>
+                            <field name="tax_year" options="{'enable_formatting': false}"/>
+                            <field name="date_from"/>
+                            <field name="date_to"/>
+                            <field name="engine"/>
+                            <field name="kind"/>
+                        </group>
+                        <group>
+                            <field name="user_id"/>
+                            <field name="row_count"/>
+                            <field name="minor_count"/>
+                            <field name="alert_count"/>
+                            <field name="validation_count"/>
+                            <field name="comparison_count"/>
+                            <field name="attachment_id" invisible="1"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Hallazgos">
+                            <field name="issue_ids">
+                                <list decoration-danger="severity == 'error'" decoration-warning="severity == 'warning'">
+                                    <field name="kind"/>
+                                    <field name="severity"/>
+                                    <field name="category" optional="show"/>
+                                    <field name="row" optional="show"/>
+                                    <field name="column" optional="show"/>
+                                    <field name="account" optional="show"/>
+                                    <field name="value"/>
+                                    <field name="message"/>
+                                    <button name="action_create_lesson" type="object" icon="fa-graduation-cap" title="Convertir en lección"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Totales">
+                            <field name="totals"/>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="mag_media_run_action" model="ir.actions.act_window">
+        <field name="name">Ejecuciones</field>
+        <field name="res_model">mag.media.run</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- Lecciones -->
+    <record id="mag_media_lesson_view_list" model="ir.ui.view">
+        <field name="name">mag.media.lesson.list</field>
+        <field name="model">mag.media.lesson</field>
+        <field name="arch" type="xml">
+            <list decoration-muted="state == 'rejected'" decoration-info="state == 'proposed'">
+                <field name="name"/>
+                <field name="kind"/>
+                <field name="format_code"/>
+                <field name="concept_code" optional="show"/>
+                <field name="account_prefix" optional="show"/>
+                <field name="origin"/>
+                <field name="use_count" optional="show"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="mag_media_lesson_view_form" model="ir.ui.view">
+        <field name="name">mag.media.lesson.form</field>
+        <field name="model">mag.media.lesson</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_learn" type="object" string="Aprobar lección" class="oe_highlight" invisible="state == 'learned'"/>
+                    <button name="action_reject" type="object" string="Descartar" invisible="state == 'rejected'"/>
+                    <button name="action_reset" type="object" string="Volver a propuesta" invisible="state == 'proposed'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name" placeholder="Título corto"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="kind"/>
+                            <field name="origin"/>
+                            <field name="format_code"/>
+                            <field name="concept_code"/>
+                            <field name="column_key"/>
+                            <field name="account_prefix"/>
+                        </group>
+                        <group>
+                            <field name="resolution_id"/>
+                            <field name="tax_year" options="{'enable_formatting': false}"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="user_id"/>
+                            <field name="approved_by_id"/>
+                            <field name="approved_on"/>
+                            <field name="use_count"/>
+                        </group>
+                    </group>
+                    <field name="content" placeholder="Qué pasó y qué hacer la próxima vez."/>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="mag_media_lesson_view_search" model="ir.ui.view">
+        <field name="name">mag.media.lesson.search</field>
+        <field name="model">mag.media.lesson</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="content"/>
+                <field name="format_code"/>
+                <field name="account_prefix"/>
+                <filter name="learned" string="Aprendidas" domain="[('state', '=', 'learned')]"/>
+                <filter name="proposed" string="Por revisar" domain="[('state', '=', 'proposed')]"/>
+                <group>
+                    <filter name="group_kind" string="Tipo" context="{'group_by': 'kind'}"/>
+                    <filter name="group_format" string="Formato" context="{'group_by': 'format_code'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="mag_media_lesson_action" model="ir.actions.act_window">
+        <field name="name">Lecciones aprendidas</field>
+        <field name="res_model">mag.media.lesson</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <record id="mag_media_propose_wizard_view" model="ir.ui.view">
+        <field name="name">mag.media.propose.wizard.form</field>
+        <field name="model">mag.media.propose.wizard</field>
+        <field name="arch" type="xml">
+            <form>
+                <p class="text-muted">
+                    Primero se proponen las cuentas aprobadas en años anteriores y las que cumplen una regla aprendida (confianza alta). Las demás cuentas con movimiento quedan para el asistente de IA o para relacionarlas a mano. Nada llega a los conceptos sin aprobación.
+                </p>
+                <group>
+                    <field name="tax_year" options="{'enable_formatting': false}"/>
+                    <field name="pending_count"/>
+                </group>
+                <footer>
+                    <button name="action_propose" type="object" string="Proponer cuentas" class="oe_highlight"/>
+                    <button string="Cancelar" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="mag_media_propose_wizard_action" model="ir.actions.act_window">
+        <field name="name">Proponer cuentas</field>
+        <field name="res_model">mag.media.propose.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+    <menuitem id="mag_media_accounts_menu" sequence="20" name="Relación de cuentas" parent="magnetic_media_cat"/>
+    <menuitem id="mag_media_propose_wizard_menu" sequence="10" name="Proponer cuentas"
+              parent="mag_media_accounts_menu" action="mag_media_propose_wizard_action"/>
+    <menuitem id="mag_media_account_proposal_menu" sequence="20" name="Propuestas"
+              parent="mag_media_accounts_menu" action="mag_media_account_proposal_action"/>
+    <menuitem id="mag_media_run_menu" sequence="40" name="Ejecuciones"
+              parent="magnetic_media_cat" action="mag_media_run_action"/>
+    <menuitem id="mag_media_lesson_menu" sequence="50" name="Lecciones aprendidas"
+              parent="magnetic_media_cat" action="mag_media_lesson_action"/>
+</odoo>

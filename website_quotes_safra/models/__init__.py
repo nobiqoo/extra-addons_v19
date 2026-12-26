@@ -11,9 +11,15 @@ from . import safra_color
 from . import safra_design
 from . import safra_panel
 from . import safra_quote
+from . import safra_quote_cambio
 from . import product_template
 from . import helpdesk_ticket
 from . import res_config_settings
 from . import safra_formula_prueba
 from . import sale_order
 from . import stock_picking
+from . import safra_precio
+from . import safra_precio_calculo
+from . import safra_despacho
+from . import safra_logistica
+from . import safra_ayuda_formulas

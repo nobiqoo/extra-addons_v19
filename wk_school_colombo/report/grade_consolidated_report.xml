@@ -17,7 +17,7 @@
             <div class="col-3"><strong>Periodo: </strong><span t-field="doc.academic_year_id.display_name"/></div>
         </div>
         <div class="row mb-3">
-            <div class="col-6"><strong>Programa: </strong><span t-field="doc.program_type_id.name"/></div>
+            <div class="col-6"><strong>Programa: </strong><span t-field="doc.class_modality_id.name"/></div>
             <div class="col-6"><strong>Escala: </strong><span t-field="doc.grading_scale_id.name"/></div>
         </div>
     </template>
@@ -133,6 +133,9 @@
         <t t-call="web.html_container">
             <t t-foreach="docs" t-as="doc">
                 <t t-set="klass" t-value="doc.populate_class_id"/>
+                <t t-set="wk_lines" t-value="wk_lines_by_doc[doc.id]"/>
+                <t t-set="wk_cut" t-value="wk_cut_by_doc[doc.id]"/>
+                <t t-set="wk_obs" t-value="wk_obs_by_doc[doc.id]"/>
                 <t t-call="web.external_layout">
                     <div class="page">
                         <div class="row mb-2">
@@ -140,7 +143,7 @@
                             <div class="col-4 text-end"><em>Generado en: <t t-esc="wk_generated"/></em></div>
                         </div>
                         <div class="row mb-2">
-                            <div class="col-3"><strong>Programa: </strong><span t-field="doc.program_type_id.name"/></div>
+                            <div class="col-3"><strong>Programa: </strong><span t-field="doc.class_modality_id.name"/></div>
                             <div class="col-3"><strong>Nivel: </strong><span t-field="doc.grade_id.name"/></div>
                             <div class="col-3"><strong>Módulo: </strong><span t-field="doc.subject_id.name"/></div>
                             <div class="col-3"><strong>Profesor: </strong><span t-field="doc.teacher_id.name"/></div>
@@ -152,6 +155,7 @@
                             </div>
                             <div class="col-3"><strong>Libro: </strong><span t-field="klass.book_id.name"/></div>
                             <div class="col-3"><strong>Horario: </strong><span t-field="klass.weekly_schedule_summary"/></div>
+                            <div class="col-3"><strong>Sede: </strong><span t-esc="klass.sede_id.name"/></div>
                             <div class="col-3"><strong>Salón: </strong><span t-field="klass.location_summary"/></div>
                         </div>
                         <div class="row mb-3">
@@ -179,6 +183,7 @@
                                         <th>ABS</th>
                                         <th t-if="wk_cut != 'midterm'">F/P</th>
                                     </t>
+                                    <th t-if="wk_obs">Observaciones</th>
                                     <th>Signature</th>
                                 </tr>
                             </thead>
@@ -202,6 +207,7 @@
                                             <span t-esc="dict(line._fields['result'].selection).get(line.result)"/>
                                         </td>
                                     </t>
+                                    <td t-if="wk_obs"><t t-esc="wk_obs.get(line.student_id.id, '')"/></td>
                                     <td></td>
                                 </tr>
                             </tbody>
@@ -219,12 +225,26 @@
         </t>
     </template>
 
+    <!-- Sesión 12-nov-2026: las listas de clase se imprimen en horizontal. -->
+    <record id="report_paperformat_a4_landscape" model="report.paperformat">
+        <field name="name">A4 horizontal (listas de clase)</field>
+        <field name="format">A4</field>
+        <field name="orientation">Landscape</field>
+        <field name="margin_top">45</field>
+        <field name="margin_bottom">15</field>
+        <field name="margin_left">8</field>
+        <field name="margin_right">8</field>
+        <field name="header_spacing">40</field>
+        <field name="dpi">90</field>
+    </record>
+
     <record id="report_class_list_action" model="ir.actions.report">
         <field name="name">Class List / Listado del Módulo</field>
         <field name="model">wk.school.colombo.grade.consolidated</field>
         <field name="report_type">qweb-pdf</field>
         <field name="report_name">wk_school_colombo.report_class_list_document</field>
         <field name="report_file">wk_school_colombo.report_class_list_document</field>
+        <field name="paperformat_id" ref="report_paperformat_a4_landscape"/>
         <field name="print_report_name">'Class List - %s' % (object.populate_class_id.display_name)</field>
         <field name="binding_model_id" ref="model_wk_school_colombo_grade_consolidated"/>
         <field name="binding_type">report</field>
@@ -247,7 +267,7 @@
                             <div class="col-3"><strong>Periodo: </strong><span t-field="consolidated.academic_year_id.display_name"/></div>
                         </div>
                         <div class="row mb-3">
-                            <div class="col-6"><strong>Programa: </strong><span t-field="consolidated.program_type_id.name"/></div>
+                            <div class="col-6"><strong>Programa: </strong><span t-field="consolidated.class_modality_id.name"/></div>
                             <div class="col-6"><strong>Escala: </strong><span t-field="consolidated.grading_scale_id.name"/></div>
                         </div>
                         <h4>Reporte Individual del Estudiante</h4>

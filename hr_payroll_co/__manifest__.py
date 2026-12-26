@@ -28,6 +28,7 @@
     # always loaded
     'data': [
         'security/security.xml',
+        'security/hr_pila_payment_security.xml',
         'security/ir.model.access.csv',
 
         'data/hr_payroll_co_data.xml',
@@ -40,6 +41,7 @@
         'data/medical_exam_type_data.xml',
         'data/ir_cron_data.xml',
         'data/ir_actions_server_data.xml',
+        'data/hr_pila_payment_data.xml',
 
         'views/hr_payslip_noveltys/model_basic_payslip_novelty_type.xml',
         'views/hr_payslip_noveltys/model_basic_payslip_novelty.xml',
@@ -51,6 +53,8 @@
         'views/hr_payslip_noveltys/hr_overtime_type.xml',
         'views/hr_payslip_noveltys/hr_overtime.xml',
         'views/hr_payslip_noveltys/hr_overtime_sync.xml',
+        'views/hr_payslip_noveltys/hr_hour_leave_type.xml',
+        'views/hr_payslip_noveltys/hr_hour_leave.xml',
         'views/hr_payslip_noveltys/hr_loan.xml',
 
         'views/hr_embargo/hr_embargo_base_category.xml',
@@ -99,6 +103,9 @@
 
         'views/hr_contribution_form/hr_contribution_form.xml',
         'views/hr_contribution_form/hr_contribution_form_line.xml',
+        'views/hr_pila_payment/hr_pila_payment_views.xml',
+        'views/hr_pila_payment/hr_contribution_form_pila_payment_views.xml',
+        'views/hr_pila_payment/hr_pila_res_config_settings_views.xml',
 
         'views/income_and_withholding_certificate/income_and_withholding_certificate_builder.xml',
         'views/income_and_withholding_certificate/income_and_withholding_certificate_template.xml',

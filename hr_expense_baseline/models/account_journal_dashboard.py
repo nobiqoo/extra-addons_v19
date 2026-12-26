@@ -16,6 +16,13 @@ class AccountJournal(models.Model):
 
     is_assigned = fields.Boolean(compute='_compute_is_assigned', store=True)
 
+    expense_company_bill = fields.Boolean(
+        string='Gastos de empresa como factura de proveedor',
+        help='Los gastos pagados por la empresa con un método de pago de este diario generan una factura '
+             'de proveedor a nombre del asociado y un asiento de pago en este diario a nombre del proveedor '
+             '(banco emisor de la tarjeta), conciliados entre sí.',
+    )
+
     def decrease_fund(self, amount):
         self.ensure_one()
         new_fund = self.fund - amount

@@ -1,0 +1,491 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Campos de despacho, flete y maquila (documentos de Safra, 17-dic). -->
+<odoo>
+    <!-- ============================================================ Cotización -->
+    <record id="view_safra_quote_form_despacho" model="ir.ui.view">
+        <field name="name">safra.quote.form.despacho</field>
+        <field name="model">safra.quote</field>
+        <field name="inherit_id" ref="view_safra_quote_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header/field[@name='state']" position="before">
+                <!-- Sección 3.3: despachos autoriza o rechaza la reexpedición. -->
+                <button name="action_reexpedicion" string="Autorizar reexpedición" type="object" class="btn-primary"
+                        context="{'decision': 'autorizar'}" groups="website_quotes_safra.group_safra_reexpedicion"
+                        invisible="reexpedicion_estado != 'pendiente'"/>
+                <button name="action_reexpedicion" string="Rechazar reexpedición" type="object"
+                        context="{'decision': 'rechazar'}" groups="website_quotes_safra.group_safra_reexpedicion"
+                        invisible="reexpedicion_estado != 'pendiente'"/>
+                <button name="action_aprobar_cartera" string="Aprobar cartera" type="object" class="btn-primary"
+                        groups="website_quotes_safra.group_safra_cartera" invisible="state != 'pending_cartera'"/>
+            </xpath>
+            <xpath expr="//field[@name='despacho_fecha']" position="attributes">
+                <attribute name="readonly">1</attribute>
+                <attribute name="string">Fecha tentativa (calculada)</attribute>
+            </xpath>
+            <xpath expr="//field[@name='despacho_fecha']" position="after">
+                <field name="despacho_fecha_cliente"/>
+                <field name="tipo_despacho"/>
+                <field name="carrier_id" invisible="despacho_modo not in ('ruta', 'nacional')"/>
+                <field name="despacho_zona" invisible="despacho_modo != 'ruta'"/>
+            </xpath>
+            <xpath expr="//field[@name='embalaje_ids']" position="attributes">
+                <attribute name="widget">many2many_tags</attribute>
+                <attribute name="invisible">not es_exportacion and not embalaje_ids</attribute>
+            </xpath>
+            <xpath expr="//field[@name='safra_express']" position="after">
+                <field name="express_total" invisible="not safra_express"/>
+            </xpath>
+            <xpath expr="//notebook" position="inside">
+                <page string="Despacho" name="despacho">
+                    <group>
+                        <group string="Tipo y fecha">
+                            <field name="tipo_despacho"/>
+                            <field name="despacho_modo"/>
+                            <field name="despacho_fecha" readonly="1" string="Fecha tentativa"/>
+                            <field name="despacho_fecha_cliente"/>
+                            <field name="despacho_fecha_maxima"/>
+                            <field name="despacho_inicio"/>
+                        </group>
+                        <group string="Flete">
+                            <field name="flete_opcion"/>
+                            <field name="flete_aplica"/>
+                            <field name="flete_valor" invisible="not flete_aplica"/>
+                        </group>
+                        <group string="Reexpedición" invisible="not reexpedicion">
+                            <field name="reexpedicion"/>
+                            <field name="reexpedicion_estado"/>
+                            <field name="reexpedicion_city_id"/>
+                            <field name="reexpedicion_flete"/>
+                            <field name="reexpedicion_comentario"/>
+                        </group>
+                        <group string="Cartera" invisible="not cartera_estado">
+                            <field name="cartera_estado"/>
+                            <field name="cartera_aprobada_el"/>
+                            <field name="cartera_aprobada_por"/>
+                        </group>
+                        <group string="Destino de fabricación (maquila)">
+                            <field name="destino_fabricacion_id" options="{'no_create': True}"/>
+                            <field name="maquila_tela" invisible="not destino_fabricacion_id"/>
+                            <field name="maquila_perfileria" invisible="not destino_fabricacion_id"/>
+                            <field name="maquila_accesorios" invisible="not destino_fabricacion_id"/>
+                        </group>
+                    </group>
+                    <separator string="Cálculo de la fecha tentativa"/>
+                    <field name="despacho_detalle" nolabel="1" style="white-space: pre-line"/>
+                    <separator string="Fecha y empaque por persiana"/>
+                    <field name="line_ids" nolabel="1" readonly="1">
+                        <list>
+                            <field name="sequence" column_invisible="1"/>
+                            <field name="system_id"/>
+                            <field name="width"/>
+                            <field name="despacho_dias"/>
+                            <field name="despacho_fecha"/>
+                            <field name="empaque_sugerido"/>
+                            <field name="despacho_detalle"/>
+                        </list>
+                    </field>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_safra_quote_reexpedicion_form" model="ir.ui.view">
+        <field name="name">safra.quote.reexpedicion.form</field>
+        <field name="model">safra.quote.reexpedicion</field>
+        <field name="arch" type="xml">
+            <form>
+                <group>
+                    <field name="quote_id" readonly="1"/>
+                    <field name="ciudad"/>
+                    <field name="decision" invisible="1"/>
+                    <field name="flete" invisible="decision != 'autorizar'" required="decision == 'autorizar'"/>
+                    <field name="destino_directo" invisible="decision != 'autorizar'"/>
+                    <field name="comentario" required="decision == 'rechazar'"/>
+                </group>
+                <footer>
+                    <button name="action_aplicar" string="Autorizar" type="object" class="btn-primary"
+                            invisible="decision != 'autorizar'"/>
+                    <button name="action_aplicar" string="Rechazar" type="object" class="btn-primary"
+                            invisible="decision != 'rechazar'"/>
+                    <button string="Cancelar" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <!-- ============================================================ Sistema, cliente, ciudad, venta -->
+    <record id="view_safra_system_form_despacho" model="ir.ui.view">
+        <field name="name">safra.system.form.despacho</field>
+        <field name="model">safra.system</field>
+        <field name="inherit_id" ref="view_safra_system_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet/group" position="inside">
+                <group string="Despacho">
+                    <field name="despacho_dias_base"/>
+                    <field name="despacho_regla_id" options="{'no_create': True}"/>
+                    <field name="despacho_capacidad"/>
+                    <field name="fabricacion_externa"/>
+                </group>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_partner_form_safra_cartera" model="ir.ui.view">
+        <field name="name">res.partner.form.safra.cartera</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_partner_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='category_id']" position="after">
+                <field name="safra_requiere_cartera"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_sale_order_form_safra_despacho" model="ir.ui.view">
+        <field name="name">sale.order.form.safra.despacho</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="view_order_form_safra"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='safra_despacho_fecha']" position="after">
+                <field name="safra_tipo_despacho" invisible="not safra_tipo_despacho"/>
+                <field name="safra_flete_opcion" invisible="not safra_quote_id"/>
+                <field name="safra_reexpedicion" invisible="not safra_reexpedicion"/>
+                <field name="safra_despacho_zona" invisible="not safra_despacho_zona"/>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Ciudades de despacho (Excel «Ciudades de despacho (Reexpedición - Fletes)»). -->
+    <record id="view_res_city_safra_despacho_list" model="ir.ui.view">
+        <field name="name">res.city.list.safra.despacho</field>
+        <field name="model">res.city</field>
+        <field name="priority">90</field>
+        <field name="arch" type="xml">
+            <list editable="bottom">
+                <field name="state_id"/>
+                <field name="dian_code" optional="show"/>
+                <field name="name"/>
+                <field name="country_id" optional="hide"/>
+                <field name="safra_destino_directo"/>
+                <field name="safra_flete"/>
+                <field name="safra_carrier_id"/>
+                <field name="safra_zona" optional="hide"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_res_city_safra_despacho_search" model="ir.ui.view">
+        <field name="name">res.city.search.safra.despacho</field>
+        <field name="model">res.city</field>
+        <field name="priority">90</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="state_id"/>
+                <field name="dian_code"/>
+                <filter name="directo" string="Destino directo" domain="[('safra_destino_directo', '=', True)]"/>
+                <filter name="reexpedicion" string="Reexpedición" domain="[('safra_destino_directo', '=', False)]"/>
+                <group>
+                    <filter name="por_dpto" string="Departamento" context="{'group_by': 'state_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="action_safra_ciudades_despacho" model="ir.actions.act_window">
+        <field name="name">Ciudades de despacho</field>
+        <field name="res_model">res.city</field>
+        <field name="view_mode">list</field>
+        <field name="view_id" ref="view_res_city_safra_despacho_list"/>
+        <field name="search_view_id" ref="view_res_city_safra_despacho_search"/>
+        <field name="domain">[('country_id.code', '=', 'CO')]</field>
+        <field name="context" eval="{'default_country_id': ref('base.co')}"/>
+        <field name="help" type="html">
+            <p>Las ciudades sin «Destino directo» son reexpedición: el pedido espera la autorización de despachos.
+               El flete de la ciudad reemplaza al de Ruta o Nacional de Ajustes.</p>
+        </field>
+    </record>
+
+    <!-- ============================================================ Tablas de tiempos -->
+    <record id="view_safra_despacho_regla_list" model="ir.ui.view">
+        <field name="name">safra.despacho.regla.list</field>
+        <field name="model">safra.despacho.regla</field>
+        <field name="arch" type="xml">
+            <list editable="bottom">
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="description"/>
+                <field name="active" widget="boolean_toggle"/>
+            </list>
+        </field>
+    </record>
+    <record id="action_safra_despacho_regla" model="ir.actions.act_window">
+        <field name="name">Reglas de despacho (paso 1)</field>
+        <field name="res_model">safra.despacho.regla</field>
+        <field name="view_mode">list</field>
+        <field name="context">{'active_test': False}</field>
+        <field name="help" type="html">
+            <p>Cada sistema tiene sus días base y su regla en Cotizador Safra › Sistemas › el sistema › Despacho.
+               La regla dice qué filas de «Adiciones por despacho» usa.</p>
+        </field>
+    </record>
+
+    <record id="view_safra_despacho_adicion_list" model="ir.ui.view">
+        <field name="name">safra.despacho.adicion.list</field>
+        <field name="model">safra.despacho.adicion</field>
+        <field name="arch" type="xml">
+            <list editable="bottom">
+                <field name="sequence" widget="handle"/>
+                <field name="modo"/>
+                <field name="regla_id" options="{'no_create': True}"/>
+                <field name="dia_desde"/>
+                <field name="dia_hasta"/>
+                <field name="hora_desde" widget="float_time"/>
+                <field name="hora_hasta" widget="float_time"/>
+                <field name="dias"/>
+                <field name="nota"/>
+                <field name="active" widget="boolean_toggle" optional="hide"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_safra_despacho_adicion_search" model="ir.ui.view">
+        <field name="name">safra.despacho.adicion.search</field>
+        <field name="model">safra.despacho.adicion</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="regla_id"/>
+                <filter name="ruta" string="Ruta" domain="[('modo', '=', 'ruta')]"/>
+                <filter name="recoge" string="Recoge en fábrica" domain="[('modo', '=', 'recoge')]"/>
+                <filter name="nacional" string="Nacional" domain="[('modo', '=', 'nacional')]"/>
+                <group>
+                    <filter name="por_regla" string="Regla" context="{'group_by': 'regla_id'}"/>
+                    <filter name="por_modo" string="Tipo de despacho" context="{'group_by': 'modo'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="action_safra_despacho_adicion" model="ir.actions.act_window">
+        <field name="name">Adiciones por despacho (paso 2)</field>
+        <field name="res_model">safra.despacho.adicion</field>
+        <field name="view_mode">list</field>
+        <field name="help" type="html">
+            <p>Días que se suman según el tipo de despacho, la regla del producto, el día y la hora de ingreso.
+               Las filas deben cubrir de 0:00 a 23:59 de lunes a sábado; si dos filas cubren el mismo caso, vale
+               la primera de la lista. La exportación usa las filas de Nacional.</p>
+        </field>
+    </record>
+
+    <record id="view_safra_despacho_politica_list" model="ir.ui.view">
+        <field name="name">safra.despacho.politica.list</field>
+        <field name="model">safra.despacho.politica</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="dias"/>
+                <field name="hora_desde" widget="float_time"/>
+                <field name="hora_hasta" widget="float_time"/>
+                <field name="condicion"/>
+                <field name="system_ids" widget="many2many_tags"/>
+                <field name="regla_excluida_ids" widget="many2many_tags"/>
+                <field name="reemplaza_id"/>
+                <field name="active" widget="boolean_toggle" optional="hide"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_safra_despacho_politica_form" model="ir.ui.view">
+        <field name="name">safra.despacho.politica.form</field>
+        <field name="model">safra.despacho.politica</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="name"/>
+                            <field name="dias"/>
+                            <field name="hora_desde" widget="float_time"/>
+                            <field name="hora_hasta" widget="float_time"/>
+                            <field name="active"/>
+                        </group>
+                        <group>
+                            <field name="system_ids" widget="many2many_tags" options="{'no_create': True}"/>
+                            <field name="regla_excluida_ids" widget="many2many_tags" options="{'no_create': True}"/>
+                            <field name="reemplaza_id" options="{'no_create': True}"/>
+                        </group>
+                    </group>
+                    <label for="condicion"/>
+                    <field name="condicion" widget="code" options="{'mode': 'python'}"/>
+                    <field name="nota" placeholder="Cómo funciona"/>
+                    <notebook>
+                        <page string="Variables que puede usar">
+                            <field name="ayuda_simbolos_formula" nolabel="1" readonly="1"/>
+                            <field name="ayuda_variables" nolabel="1" readonly="1"/>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="action_safra_despacho_politica" model="ir.actions.act_window">
+        <field name="name">Ajustes de política (paso 3)</field>
+        <field name="res_model">safra.despacho.politica</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p>Cada ajuste suma o resta sus días si se cumple su condición y la hora de ingreso está en su franja.
+               Primero se aplican los que suman (dan los «días previos») y después los que restan.</p>
+        </field>
+    </record>
+
+    <record id="view_safra_despacho_festivo_list" model="ir.ui.view">
+        <field name="name">safra.despacho.festivo.list</field>
+        <field name="model">safra.despacho.festivo</field>
+        <field name="arch" type="xml">
+            <list editable="bottom">
+                <field name="fecha"/>
+                <field name="name"/>
+            </list>
+        </field>
+    </record>
+    <record id="action_safra_despacho_festivo" model="ir.actions.act_window">
+        <field name="name">Festivos</field>
+        <field name="res_model">safra.despacho.festivo</field>
+        <field name="view_mode">list</field>
+        <field name="help" type="html">
+            <p>No se cuentan como días hábiles de despacho, igual que los domingos.</p>
+        </field>
+    </record>
+
+    <record id="view_safra_despacho_empaque_list" model="ir.ui.view">
+        <field name="name">safra.despacho.empaque.list</field>
+        <field name="model">safra.despacho.empaque</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="modos"/>
+                <field name="system_ids" widget="many2many_tags"/>
+                <field name="condicion"/>
+                <field name="empaque"/>
+                <field name="embalaje_id" optional="hide"/>
+                <field name="active" widget="boolean_toggle" optional="hide"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_safra_despacho_empaque_form" model="ir.ui.view">
+        <field name="name">safra.despacho.empaque.form</field>
+        <field name="model">safra.despacho.empaque</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="name"/>
+                            <field name="empaque"/>
+                            <field name="embalaje_id" options="{'no_create': True}"
+                                   domain="[('fabric_id.category_id.name', '=ilike', 'embalaje')]"/>
+                            <field name="active"/>
+                        </group>
+                        <group string="Tipos de despacho">
+                            <field name="modo_ruta"/>
+                            <field name="modo_recoge"/>
+                            <field name="modo_nacional"/>
+                            <field name="system_ids" widget="many2many_tags" options="{'no_create': True}"/>
+                        </group>
+                    </group>
+                    <label for="condicion"/>
+                    <field name="condicion" widget="code" options="{'mode': 'python'}"/>
+                    <notebook>
+                        <page string="Variables que puede usar">
+                            <field name="ayuda_simbolos_formula" nolabel="1" readonly="1"/>
+                            <field name="ayuda_variables" nolabel="1" readonly="1"/>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="action_safra_despacho_empaque" model="ir.actions.act_window">
+        <field name="name">Empaque sugerido</field>
+        <field name="res_model">safra.despacho.empaque</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p>Vale la primera fila (en el orden de la lista) cuya condición se cumpla. Si el pedido tiene
+               Embalaje, prevalece el embalaje. La exportación usa las filas de Nacional.</p>
+        </field>
+    </record>
+
+    <record id="view_safra_maquilador_list" model="ir.ui.view">
+        <field name="name">safra.maquilador.list</field>
+        <field name="model">safra.maquilador</field>
+        <field name="arch" type="xml">
+            <list editable="bottom">
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="codigo_bodega"/>
+                <field name="partner_id"/>
+                <field name="location_id"/>
+                <field name="active" widget="boolean_toggle"/>
+            </list>
+        </field>
+    </record>
+    <record id="action_safra_maquilador" model="ir.actions.act_window">
+        <field name="name">Destinos de fabricación (maquila)</field>
+        <field name="res_model">safra.maquilador</field>
+        <field name="view_mode">list</field>
+        <field name="context">{'active_test': False}</field>
+        <field name="help" type="html">
+            <p>Confeccionistas externos. En el portal se ven como «NOMBRE (Bodega SAP: código)», solo para quien tiene
+               el permiso «Cotizador Safra: Destino de fabricación (maquila)».</p>
+        </field>
+    </record>
+
+    <menuitem id="menu_safra_cfg_despacho" name="Despacho" parent="menu_safra_config" sequence="60"/>
+    <menuitem id="menu_safra_cfg_despacho_ciudades" name="Ciudades de despacho" parent="menu_safra_cfg_despacho"
+              action="action_safra_ciudades_despacho" sequence="10"/>
+    <menuitem id="menu_safra_cfg_despacho_regla" name="Reglas de despacho (paso 1)" parent="menu_safra_cfg_despacho"
+              action="action_safra_despacho_regla" sequence="20"/>
+    <menuitem id="menu_safra_cfg_despacho_adicion" name="Adiciones por despacho (paso 2)"
+              parent="menu_safra_cfg_despacho" action="action_safra_despacho_adicion" sequence="30"/>
+    <menuitem id="menu_safra_cfg_despacho_politica" name="Ajustes de política (paso 3)"
+              parent="menu_safra_cfg_despacho" action="action_safra_despacho_politica" sequence="40"/>
+    <menuitem id="menu_safra_cfg_despacho_festivo" name="Festivos" parent="menu_safra_cfg_despacho"
+              action="action_safra_despacho_festivo" sequence="50"/>
+    <menuitem id="menu_safra_cfg_despacho_empaque" name="Empaque sugerido" parent="menu_safra_cfg_despacho"
+              action="action_safra_despacho_empaque" sequence="60"/>
+    <menuitem id="menu_safra_cfg_maquilador" name="Destinos de fabricación (maquila)"
+              parent="menu_safra_cfg_despacho" action="action_safra_maquilador" sequence="70"/>
+
+    <!-- ============================================================ Ajustes -->
+    <record id="res_config_settings_view_form_safra_despacho" model="ir.ui.view">
+        <field name="name">res.config.settings.form.safra.despacho</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="res_config_settings_view_form_safra"/>
+        <field name="arch" type="xml">
+            <xpath expr="//block[@name='safra_exportacion_block']" position="before">
+                <block title="Despacho y flete" name="safra_despacho_block">
+                    <setting string="Fecha tentativa de despacho"
+                             help="Mínimo de días de cada persiana y cuántos días hábiles puede mover la fecha el cliente.">
+                        <div class="row"><label class="col-lg-6" for="safra_despacho_minimo_dias"/><field name="safra_despacho_minimo_dias"/></div>
+                        <div class="row"><label class="col-lg-6" for="safra_despacho_dias_cliente"/><field name="safra_despacho_dias_cliente"/></div>
+                        <div class="row"><label class="col-lg-6" for="safra_despacho_sabado_no_habil"/><div class="col-lg-6"><field name="safra_despacho_sabado_no_habil"/></div></div>
+                    </setting>
+                    <setting string="Ruta (Bogotá)"
+                             help="Ciudad que va por Ruta y ancho máximo; más ancho, el pedido va como Nacional.">
+                        <div class="row"><label class="col-lg-6" for="safra_despacho_ciudad_ruta"/><field name="safra_despacho_ciudad_ruta"/></div>
+                        <div class="row"><label class="col-lg-6" for="safra_despacho_ancho_ruta"/><field name="safra_despacho_ancho_ruta"/></div>
+                    </setting>
+                    <setting string="Flete"
+                             help="Se cobra si el pedido es inferior al monto mínimo antes de IVA. El flete de la ciudad (Ciudades de despacho) reemplaza estos valores.">
+                        <div class="row"><label class="col-lg-6" for="safra_flete_minimo"/><field name="safra_flete_minimo"/></div>
+                        <div class="row"><label class="col-lg-6" for="safra_flete_ruta"/><field name="safra_flete_ruta"/></div>
+                        <div class="row"><label class="col-lg-6" for="safra_flete_nacional"/><field name="safra_flete_nacional"/></div>
+                        <div class="row"><label class="col-lg-6" for="safra_flete_producto_id"/><field name="safra_flete_producto_id"/></div>
+                    </setting>
+                    <setting string="Capacidad de planta"
+                             help="Al confirmar, las persianas que pasan la capacidad del día van al siguiente día hábil. 0: sin límite.">
+                        <div class="row"><label class="col-lg-6" for="safra_capacidad_diaria"/><field name="safra_capacidad_diaria"/></div>
+                        <div class="row"><label class="col-lg-6" for="safra_capacidad_modo"/><field name="safra_capacidad_modo"/></div>
+                    </setting>
+                </block>
+            </xpath>
+        </field>
+    </record>
+</odoo>

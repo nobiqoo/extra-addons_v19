@@ -1,3 +1,5 @@
+from itertools import groupby
+
 from markupsafe import Markup
 
 from odoo import models
@@ -7,6 +9,25 @@ from odoo.tools.float_utils import float_compare, float_is_zero
 
 class AccountMove(models.Model):
     _inherit = 'account.move'
+
+    def _arthome_lot_label(self, lots):
+        """Compact consecutive numbers without changing formatted lot codes."""
+        names = lots.mapped('name')
+        if len(names) < 2 or not all(
+            name.isascii() and name.isdecimal() and not name.startswith('0') and len(name) < 20
+            for name in names
+        ):
+            return ', '.join(names)
+
+        labels = []
+        numbers = sorted(map(int, names))
+        for _, group in groupby(enumerate(numbers), lambda pair: pair[1] - pair[0]):
+            run = [number for index, number in group]
+            if len(run) >= 3:
+                labels.append(f'{run[0]} al {run[-1]}')
+            else:
+                labels.extend(map(str, run))
+        return ', '.join(labels)
 
     def _arthome_expand_lot_rows(self, rows, currency):
         """Expand presentation only when delivered lot quantities reconcile.

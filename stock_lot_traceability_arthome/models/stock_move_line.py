@@ -26,6 +26,18 @@ class StockMoveLine(models.Model):
         string='Import Number',
         related='lot_id.purchase_import_names',
     )
+    lot_origin_move_reference = fields.Char(
+        string='Origin Move',
+        related='lot_id.origin_move_reference',
+    )
+    product_last_lot_id = fields.Many2one(
+        related='product_id.last_lot_id',
+        string='Last Lot of Product',
+    )
+    product_last_lot_origin = fields.Char(
+        related='product_id.last_lot_id.origin_move_reference',
+        string='Last Lot Origin Move',
+    )
 
     def _prepare_new_lot_vals(self):
         vals = super()._prepare_new_lot_vals()

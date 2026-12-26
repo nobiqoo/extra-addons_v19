@@ -8,6 +8,7 @@ import logging
 from odoo import http
 from odoo.http import request
 from odoo import fields
+from odoo.exceptions import UserError
 from werkzeug.exceptions import BadRequest
 from datetime import date, datetime, timedelta
 
@@ -179,6 +180,106 @@ class WebsiteHrPayroll(http.Controller):
             except Exception:
                 _logger.exception(
                     'No se pudo enviar la notificación %s de la ausencia %s', template_xmlid, leave.id)
+
+    @staticmethod
+    def _get_hour_leave_types():
+        """Categorías disponibles en el portal, sin repetir nombre.
+
+        La compañía sale del contrato del empleado, que aún no se conoce al mostrar el formulario:
+        se listan las de todas las compañías y al registrar se usa la de la compañía del contrato.
+        """
+        types = request.env['hr.hour.leave.type'].sudo().search([('allow_in_website', '=', True)])
+        unique = {}
+        for leave_type in types:
+            unique.setdefault(leave_type.name.strip().lower(), leave_type)
+        return list(unique.values())
+
+    @http.route(['/employee/hour-leave'], type='http', auth="public", website=True, sitemap=True)
+    def website_hr_payroll_hour_leave(self, **kwargs):
+        return request.render("website_hr_payroll.hour_leave", {
+            'hour_leave_types': self._get_hour_leave_types(),
+        })
+
+    @http.route(['/hour-leave-success'], type='http', auth="public", website=True, sitemap=False)
+    def website_hr_payroll_hour_leave_success(self, **kwargs):
+        return request.render("website_hr_payroll.hour_leave_success", {})
+
+    @http.route(['/hour-leave/form', '/<lang>/hour-leave/form'], type='http', auth="public", methods=['POST'], multilang=False)
+    def website_hr_payroll_hour_leave_form_empty(self, **kwargs):
+        # This is a workaround to don't add language prefix to <form action="/hour-leave/form/" ...>
+        return ""
+
+    @staticmethod
+    def _parse_time(value):
+        """'HH:MM' (o 'HH:MM:SS') a horas decimales; None si no es válida."""
+        try:
+            hours, minutes = [int(part) for part in (value or '').split(':')[:2]]
+        except ValueError:
+            return None
+        if not (0 <= hours < 24 and 0 <= minutes < 60):
+            return None
+        return hours + minutes / 60
+
+    @http.route(['/hour-leave/form/<string:model_name>', '/<lang>/hour-leave/form/<string:model_name>'], type='http', auth="public", methods=['POST'], website=True, csrf=False)
+    def website_hr_payroll_hour_leave_form(self, model_name, **kwargs):
+        csrf_token = request.params.pop('csrf_token', None)
+        if request.session.uid and not request.validate_csrf(csrf_token):
+            raise BadRequest('Session expired (invalid CSRF token)')
+
+        identification_number = (kwargs.get('identification_number') or '').strip()
+        try:
+            leave_date = fields.Date.to_date(kwargs.get('leave_date'))
+        except ValueError:
+            leave_date = False
+        time_start = self._parse_time(kwargs.get('time_start'))
+        time_end = self._parse_time(kwargs.get('time_end'))
+
+        if not identification_number or not leave_date or time_start is None or time_end is None:
+            return self._json_error('Por favor, llene el formulario correctamente.')
+        if time_end <= time_start:
+            return self._json_error('La hora fin debe ser mayor que la hora inicio.')
+
+        type_model = request.env['hr.hour.leave.type'].sudo()
+        type_id = kwargs.get('hour_leave_type') or ''
+        leave_type = type_model.search([
+            ('id', '=', int(type_id) if type_id.isdigit() else 0),
+            ('allow_in_website', '=', True),
+        ])
+        if not leave_type:
+            return self._json_error('Por favor, seleccione el TIPO DE AUSENCIA.')
+
+        contract = request.env['hr.contract'].sudo().search([
+            ('employee_id.identification_id', '=', identification_number),
+            ('state', '=', 'open'),
+        ], limit=1)
+        if not contract:
+            return self._json_error('No se ha encontrado información asociada al número de identificación.')
+
+        company = contract.company_id
+        if leave_type.company_id and leave_type.company_id != company:
+            name = leave_type.name.strip().lower()
+            leave_type = type_model.search([
+                ('allow_in_website', '=', True),
+                ('company_id', 'in', (company.id, False)),
+            ]).filtered(lambda t: t.name.strip().lower() == name)[:1]
+            if not leave_type:
+                return self._json_error('El tipo de ausencia no está disponible para su compañía.')
+
+        try:
+            with request.env.cr.savepoint():
+                hour_leave = request.env['hr.hour.leave'].sudo().with_company(company).create({
+                    'contract_id': contract.id,
+                    'date_start': leave_date,
+                    'time_start': time_start,
+                    'time_end': time_end,
+                    'hour_leave_type_id': leave_type.id,
+                })
+        except UserError as error:
+            return self._json_error(str(error))
+
+        hour_leave.message_post(body="Esta ausencia por horas se creó a través del sitio web.")
+        hour_leave._notify_website_creation()
+        return self._json_ok({'id': hour_leave.id})
 
     @http.route(['/detachable/form', '/<lang>/detachable/form'], type='http', auth="public", methods=['POST'], multilang=False)
     def website_hr_payroll_detachable_form_empty(self, **kwargs):

@@ -114,26 +114,6 @@
         </field>
     </record>
 
-    <record id="action_safra_validation_catalogo" model="ir.actions.act_window">
-        <field name="name">Catálogo archivo Safra</field>
-        <field name="res_model">safra.validation.rule</field>
-        <field name="view_mode">list,form</field>
-        <field name="view_ids" eval="[(5, 0, 0),
-            (0, 0, {'view_mode': 'list', 'view_id': ref('view_safra_validation_catalogo_tree')}),
-            (0, 0, {'view_mode': 'form', 'view_id': ref('view_safra_validation_rule_form')})]"/>
-        <field name="search_view_id" ref="view_safra_validation_catalogo_search"/>
-        <field name="domain">[('estado', '!=', 'portal')]</field>
-        <field name="context">{'active_test': False, 'search_default_g_estado': 1, 'default_estado': 'pendiente', 'default_active': False}</field>
-        <field name="help" type="html">
-            <p class="o_view_nocontent_smiling_face">Funciones del archivo de Safra</p>
-            <p>Cada función del archivo «Restricciones y Validaciones de Productos» con su estado y las
-               reglas del portal que la cubren. Es de consulta: lo que revisa el cotizador está en Validaciones.</p>
-        </field>
-    </record>
-
-    <menuitem id="menu_safra_cfg_validation_catalogo" name="Catálogo archivo Safra"
-              parent="menu_safra_config" action="action_safra_validation_catalogo" sequence="16"/>
-
 
     <record id="view_safra_validation_rule_form" model="ir.ui.view">
         <field name="name">safra.validation.rule.form</field>
@@ -189,6 +169,7 @@
                             <field name="momento" widget="radio"/>
                             <field name="trigger_field_id" invisible="momento != 'campo'"
                                    required="momento == 'campo'" options="{'no_create': True}"/>
+                            <field name="campo_error_id" options="{'no_create': True}"/>
                             <field name="system_ids" widget="many2many_tags" options="{'no_create': True}"
                                    placeholder="Todos los sistemas"/>
                             <field name="severity" widget="radio"/>
@@ -246,61 +227,18 @@
                                 <li>Si la condición está <b>vacía</b>, la regla usa solo el cálculo interno del sistema (si lo tiene).</li>
                             </ul>
                             <h6>2. Variables que puede usar</h6>
-                            <table class="table table-sm table-bordered mb-2">
-                                <thead><tr><th>Variable</th><th>Qué es</th><th>Ejemplo</th></tr></thead>
-                                <tbody>
-                                    <tr><td colspan="3" class="table-light fw-bold">Medidas y sistema</td></tr>
-                                    <tr><td><code>ancho</code>, <code>alto</code></td><td>Medidas digitadas (m)</td><td><code>ancho &gt; 3</code></td></tr>
-                                    <tr><td><code>cantidad</code></td><td>Unidades de la persiana</td><td><code>cantidad &gt;= 5</code></td></tr>
-                                    <tr><td><code>sistema</code>, <code>sistema_nombre</code></td><td>Código y nombre del sistema</td><td><code>sistema in ('01', '02')</code></td></tr>
-                                    <tr><td><code>limites</code></td><td>Mínimos y máximos de la ficha técnica: <code>limites['wmin']</code>, <code>['wmax']</code>, <code>['hmin']</code>, <code>['hmax']</code> (vacío si no se digitó ni en el producto terminado ni en el sistema)</td><td><code>ancho &gt; limites['wmax']</code></td></tr>
-                                    <tr><td colspan="3" class="table-light fw-bold">Campos del formulario</td></tr>
-                                    <tr><td>Código de un campo</td><td>Cualquier campo del cotizador por su <b>Código técnico</b> (Catálogo de Campos). Las casillas valen <code>True</code>/<code>False</code>, los números son números y las listas dan el <b>Valor</b> de la opción como texto, entre comillas.</td><td><code>perfil == '3'</code><br/><code>quantity_lamas &gt; 8</code><br/><code>cabezal_forrado</code></td></tr>
-                                    <tr><td><code>linea</code></td><td>La persiana como se guarda. Lo más usado: <code>linea.acepta_atravesado</code> (check «Acepta corte atravesado»; en cortinas «Acepto que la tela se corte por paños»), <code>linea.soporte_izq</code> y <code>linea.soporte_der</code> (<code>'MANDO'</code>, <code>'MOTOR'</code>, <code>'DEP'</code>, <code>'INDEP'</code>, <code>'TERMINAL'</code> o vacío, los del configurador de secuencia), <code>linea.has_motor</code>, <code>linea.same_header</code>.</td><td><code>tipo_corte == 'panos' and not linea.acepta_atravesado</code></td></tr>
-                                    <tr><td><code>atributos</code></td><td>Los mismos campos, como se guardan: <code>atributos.get('código')</code>. Útil si el campo no existe en el catálogo.</td><td><code>atributos.get('apertura') == '4'</code></td></tr>
-                                    <tr><td><code>campos</code></td><td>Códigos de los campos que tiene el sistema</td><td><code>'mando' in campos</code></td></tr>
-                                    <tr><td><code>localizacion</code></td><td>Localización digitada</td><td><code>not localizacion</code></td></tr>
-                                    <tr><td><code>alineado</code>, <code>exhibicion</code></td><td>Casillas Alineado y Exhibición</td><td><code>alineado</code></td></tr>
-                                    <tr><td colspan="3" class="table-light fw-bold">Telas</td></tr>
-                                    <tr><td><code>tela</code>, <code>color</code></td><td>Referencia y color 1. Datos: <code>tela.name</code>, <code>tela.code</code>, <code>tela.is_blackout</code>, <code>tela.is_sheer</code>, <code>tela.has_franjas</code>, <code>tela.is_texturable</code>, <code>tela.pierceable_type</code> (<code>'no'</code>, <code>'si'</code>, <code>'si_cliente'</code>), <code>tela.peso_gm2</code>, <code>tela.grosor_mm</code>, <code>tela.permite_cenefa_entera</code>; <code>color.name</code>, <code>color.code</code></td><td><code>tela.is_sheer and alto &gt; 3</code></td></tr>
-                                    <tr><td><code>tela_2</code> … <code>tela_5</code>, <code>color_2</code> … <code>color_5</code></td><td>Referencias 2 a 5 (vacías si no se eligieron)</td><td><code>tela_2 and not tela_2.is_sheer</code></td></tr>
-                                    <tr><td><code>telas</code></td><td>Lista de las parejas (referencia, color) elegidas</td><td><code>len(telas) &gt;= 2</code></td></tr>
-                                    <tr><td><code>ancho_rollo</code></td><td>Ancho del rollo del color elegido (m; vacío si el color no tiene U_Ancho digitado; 0 si se digitó 0). Si la condición lo usa vacío, el portal avisa que falta digitarlo</td><td><code>ancho &gt; ancho_rollo</code></td></tr>
-                                    <tr><td><code>vacio(…)</code></td><td>Función: verdadero si el dato numérico del maestro no se digitó (un 0 digitado no es vacío). Aplica a todos los números de productos, referencias, sistemas, Estructura por Ancho y reglas de lamas: <code>ancho_rollo</code>, <code>motor_ancho_min</code>, <code>limites[…]</code>, <code>estructura['aumento_tela']</code> y los que se leen de un registro, como <code>tela.peso_gm2</code> o <code>color.product_tmpl_id.safra_u_peso</code>. Si la condición usa un dato vacío, la persiana avisa «Falta digitar …» con el nombre de esta validación</td><td><code>vacio(tela.peso_gm2)</code></td></tr>
-                                    <tr><td><code>ancho_max_impresion</code></td><td>Ancho máximo que permite la impresora (m), de Ajustes → Cotizador Safra → Estampación</td><td><code>design_print and ancho &gt; ancho_max_impresion</code></td></tr>
-                                    <tr><td><code>total_lamas</code>, <code>suma_lamas</code>, <code>maximo_lamas</code></td><td>Cantidad de lamas/telos, suma de lamas por tela y máximo calculado (None si el sistema no lo calcula)</td><td><code>suma_lamas != total_lamas</code></td></tr>
-                                    <tr><td><code>tipo_corte</code>, <code>motivo_corte</code></td><td>Corte de la tela (archivos de Safra «Tipos de corte tela»): <code>'normal'</code>, <code>'atravesado'</code>, <code>'anadido'</code>, <code>'anadido_excede'</code>, <code>'bajo_falso'</code>, <code>'panos'</code>, <code>'no_fabricable'</code> o <code>'sin_ancho_rollo'</code> (el color no tiene U_Ancho en el maestro de productos; vacío si el sistema no aplica), y el porqué cuando no se puede fabricar. Los parámetros están en Ajustes → Cotizador Safra → Corte de la tela.</td><td><code>tipo_corte == 'anadido'</code></td></tr>
-                                    <tr><td><code>anadidos</code>, <code>maximo_anadidos</code>, <code>constante_tubo</code></td><td>Persianas: añadidos que necesita el alto, máximo de la tela (1 si está en 0) y constante del tubo (m)</td><td><code>anadidos &gt; 1</code></td></tr>
-                                    <tr><td><code>tipo_corte_cenefa</code>, <code>ancho_cenefa</code>, <code>cenefa_en_tela</code></td><td>Cenefa en tela (reunión 28-oct): <code>'entera'</code> si el ancho de la cenefa con sus laterales cabe en el rollo, <code>'atravesada'</code> si lo supera y la tela es atravesable (Sí o Sí/Cliente), <code>'anadida'</code> si lo supera y la tela no es atravesable (vacío si no es cenefa en tela o faltan datos); el ancho de la cenefa (m) y si el Tipo de Cenefa es en tela. La medida por lateral está en Ajustes → Cotizador Safra → Corte de la tela.</td><td><code>tipo_corte_cenefa == 'anadida'</code></td></tr>
-                                    <tr><td><code>panos</code>, <code>ancho_tela</code></td><td>Cortinas: paños del corte por paños y ancho de tela (ancho × factor de confección del sistema)</td><td><code>panos &gt; 4</code></td></tr>
-                                    <tr><td><code>traslape</code>, <code>ancho_telo</code></td><td>Paneles: tamaño del traslape y ancho de cada telo (m)</td><td><code>ancho_telo &gt; 0.90</code></td></tr>
-                                    <tr><td colspan="3" class="table-light fw-bold">Motor y estructura</td></tr>
-                                    <tr><td><code>con_motor</code></td><td>Verdadero si la persiana es motorizada (casilla o motor elegido)</td><td><code>con_motor and ancho &lt; 0.80</code></td></tr>
-                                    <tr><td><code>kit</code>, <code>motor_kits</code></td><td>Kit motorizado del motor y el tubo (<code>kit.motor_name</code>, <code>kit.control_values</code>; vacío si no hay) y todos los kits del motor elegido</td><td><code>motor_kits and not kit</code></td></tr>
-                                    <tr><td><code>motor_ref</code>, <code>motor_ancho_min</code></td><td>Motor elegido (línea de Referencias) y su ancho mínimo (U_AnchoMin del producto; vacío si no se digitó, 0 si se digitó 0: el valor por defecto va en la condición, <code>0.70 if vacio(motor_ancho_min) else motor_ancho_min</code>)</td><td><code>con_motor and ancho &lt; motor_ancho_min</code></td></tr>
-                                    <tr><td><code>estructura</code></td><td>Resultado de la tabla de estructura: <code>estructura['tubo']</code>, <code>['mecanismo']</code>, <code>['cabezal']</code>, <code>['alto_maximo']</code> y <code>['aumento_tela']</code> (m), <code>['peso']</code> y <code>['carga']</code> (g; la carga vacía si no está digitada: use <code>vacio(estructura['carga'])</code>), <code>['motor_elegido']</code> (True si la carga es la del motor elegido, de su maestro), <code>['carga_detalle']</code> (texto: de dónde sale la carga y cómo está cada dato: sin digitar, digitado en 0 o su valor) <code>['tubo_motor']</code> (tubo con el que sí se fabrica motorizada cuando manual no se puede; vacío si no aplica), <code>['tabla']</code> (True si el sistema tiene Estructura por Ancho) y <code>['encontrada']</code> (True si hay fila para este ancho). <code>['alto_maximo']</code> queda vacío si no se puede calcular (por ejemplo, tela sin peso ni grosor): use <code>vacio(estructura['alto_maximo'])</code></td><td><code>estructura['peso'] &gt; estructura['carga']</code></td></tr>
-                                    <tr><td><code>datos_sin_digitar</code></td><td>Datos del maestro, de Referencias o de la Estructura por Ancho que están vacíos (sin digitar) y que usan las fórmulas o las validaciones de la persiana. Lista; cada uno trae <code>d['dato']</code> (qué falta y dónde) y <code>d['usos']</code> (qué validaciones o fórmulas lo usan). Las reglas que la usan se revisan al final.</td><td><code>bool(datos_sin_digitar)</code></td></tr>
-                                    <tr><td><code>insumos_sin_stock</code></td><td>Insumos de estructura del tubo de la persiana (<code>estructura['tubo']</code>) que no tienen existencias: los productos del maestro con ese tubo en «Tubos», separados por coma (vacío si no falta ninguno). Acta del 30-oct, punto 8 del Tubo.</td><td><code>bool(insumos_sin_stock)</code></td></tr>
-                                    <tr><td><code>tramo</code></td><td>Solo «Al finalizar el pedido». Si la persiana está unida a otras por soportes dependientes, el tramo calculado como una sola persiana: <code>tramo['ancho']</code>, <code>['alto']</code> (m), <code>['persianas']</code> (texto), <code>['tubo']</code> ('' si ningún tubo lo soporta), <code>['alto_maximo']</code>, <code>['alto_ok']</code>, <code>['peso']</code>, <code>['carga']</code> (g), <code>['peso_ok']</code>. Vacío si no está en un tramo.</td><td><code>bool(tramo) and tramo['ancho'] &gt; 4</code></td></tr>
-                                    <tr><td colspan="3" class="table-light fw-bold">Pedido completo (sobre todo «Al finalizar el pedido»)</td></tr>
-                                    <tr><td><code>numero</code></td><td>Número de la línea en el pedido</td><td>2</td></tr>
-                                    <tr><td><code>secuencia_lineas</code></td><td>Las persianas de la misma secuencia (Mismo cabezal y mismo Nombre de secuencia), en orden, incluida la que se revisa; cada una como en <code>lineas</code>. Sus soportes: <code>l['linea'].soporte_izq</code> y <code>l['linea'].soporte_der</code> (<code>'MANDO'</code>, <code>'MOTOR'</code>, <code>'DEP'</code>, <code>'INDEP'</code>, <code>'TERMINAL'</code>). Vacía si la persiana no va en secuencia.</td><td><code>len([l for l in secuencia_lineas if 'MOTOR' in (l['linea'].soporte_izq, l['linea'].soporte_der)]) &gt; 1</code></td></tr>
-                                    <tr><td><code>lineas</code>, <code>otras_lineas</code></td><td>Todas las líneas del pedido / las demás. Cada una trae <code>['numero']</code>, <code>['sistema']</code>, <code>['ancho']</code>, <code>['alto']</code>, <code>['cantidad']</code>, <code>['tela']</code>, <code>['color']</code>, <code>['localizacion']</code>, <code>['alineado']</code>, <code>['secuencia']</code>, <code>['con_motor']</code> y <code>['atributos']</code>: todos sus campos por su código, p. ej. <code>l['atributos'].get('same_header')</code></td><td><code>len(lineas) &gt; 20</code></td></tr>
-                                    <tr><td><code>pedido</code></td><td>Lo marcado para todo el pedido: <code>pedido['express']</code>, <code>['exportacion']</code>, <code>['verificacion']</code>, <code>['unidades']</code> (suma de cantidades), <code>['lineas']</code>. Datos de despacho: <code>['pide_despacho']</code> (el formulario trae el bloque; falso en cotizaciones de antes), <code>['recoge_fabrica']</code>, <code>['pais']</code>, <code>['ciudad']</code>, <code>['direccion']</code>, <code>['destinatario']</code> (texto) y <code>['fecha_despacho']</code></td><td><code>pedido['express'] and pedido['unidades'] &gt; 10</code></td></tr>
-                                    <tr><td colspan="3" class="table-light fw-bold">Cálculo interno</td></tr>
-                                    <tr><td><code>hallazgo</code></td><td>Lo que encontró el cálculo interno del sistema para <b>esta</b> regla (por ejemplo secuencias, combinaciones de Panel Track, rollos, alineado). Falso si no encontró nada. Trae los datos del mensaje: <code>hallazgo['mensaje']</code> y, según la regla, otros como <code>hallazgo['alto_maximo']</code> o <code>hallazgo['peso']</code>.</td><td><code>hallazgo and not exhibicion</code></td></tr>
-                                </tbody>
-                            </table>
+                            <field name="ayuda_variables" nolabel="1" readonly="1"/>
                             <h6>3. Cómo se escribe</h6>
                             <ul class="mb-2">
                                 <li><b>En una línea:</b> la condición. Ejemplo: <code>sistema == '01' and ancho &gt; 3</code>.</li>
                                 <li><b>En varias líneas:</b> puede guardar pasos en nombres propios; la última línea debe ser <code>result = …</code>.</li>
-                                <li>Comparaciones: <code>==</code> (igual), <code>!=</code> (distinto), <code>&lt;</code>, <code>&gt;</code>, <code>&lt;=</code>, <code>&gt;=</code>. Se unen con <code>and</code> (y), <code>or</code> (o) y se niegan con <code>not</code>.</li>
-                                <li>Texto entre comillas: <code>'01'</code>. Varios valores: <code>sistema in ('01', '02', '06')</code>; ninguno de ellos: <code>not in</code>.</li>
-                                <li>Decimales con punto: <code>0.80</code>, no <code>0,80</code>.</li>
-                                <li>Funciones: <code>len()</code> (cuántos), <code>sum()</code>, <code>min()</code>, <code>max()</code>, <code>round()</code>, <code>abs()</code>, <code>any()</code>, <code>all()</code>.</li>
+                                <li>Además de las funciones de la tabla de símbolos: <code>len()</code> (cuántos), <code>sum()</code> (suma de una lista), <code>any()</code> (alguno cumple), <code>all()</code> (todos cumplen).</li>
                                 <li>Contar líneas que cumplen algo: <code>len([l for l in lineas if l['alineado']])</code>.</li>
+                                <li><b>Por la etiqueta de la opción</b> (lo que ve el cliente), cuando varias opciones la comparten:
+                                    <code>eti('cenefa_panel', 'Cenefa Metálica') and not color_cenefa</code>. El campo va con su código técnico,
+                                    entre comillas. <code>eti:Cenefa Metálica</code> solo sirve en las dependencias; en una condición no coincide con nada.</li>
                             </ul>
+                            <field name="ayuda_simbolos_formula" nolabel="1" readonly="1"/>
                             <h6>4. El mensaje</h6>
                             <ul class="mb-2">
                                 <li>Entre llaves se pone el valor de una variable: <code>{ancho}</code>, <code>{tela.name}</code>, <code>{limites[wmax]}</code> (sin comillas dentro de los corchetes), <code>{numero}</code>, o un nombre propio del bloque de varias líneas.</li>
@@ -340,9 +278,29 @@ result = area &gt; 12 and not con_motor</pre></td><td>El área ({area:.2f} m²) 
                         </div>
                     </details>
                 </sheet>
+                <chatter/>
             </form>
         </field>
     </record>
+
+    <record id="action_safra_validation_catalogo" model="ir.actions.act_window">
+        <field name="name">Catálogo archivo Safra</field>
+        <field name="res_model">safra.validation.rule</field>
+        <field name="view_mode">list,form</field>
+        <field name="view_ids" eval="[(5, 0, 0),
+            (0, 0, {'view_mode': 'list', 'view_id': ref('view_safra_validation_catalogo_tree')}),
+            (0, 0, {'view_mode': 'form', 'view_id': ref('view_safra_validation_rule_form')})]"/>
+        <field name="search_view_id" ref="view_safra_validation_catalogo_search"/>
+        <field name="domain">[('estado', '!=', 'portal')]</field>
+        <field name="context">{'active_test': False, 'search_default_g_estado': 1, 'default_estado': 'pendiente', 'default_active': False}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Funciones del archivo de Safra</p>
+            <p>Cada función del archivo «Restricciones y Validaciones de Productos» con su estado y las
+               reglas del portal que la cubren. Es de consulta: lo que revisa el cotizador está en Validaciones.</p>
+        </field>
+    </record>
+    <menuitem id="menu_safra_cfg_validation_catalogo" name="Catálogo archivo Safra"
+              parent="menu_safra_config" action="action_safra_validation_catalogo" sequence="16"/>
 
     <record id="view_safra_validation_rule_test_form" model="ir.ui.view">
         <field name="name">safra.validation.rule.test.form</field>

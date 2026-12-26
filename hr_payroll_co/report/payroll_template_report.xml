@@ -322,7 +322,8 @@
 													<b>Salario Básico Mensual: </b>
 												</td>
 												<td width="50%" class="tabla-recuadro-gris-claro">
-													<span class="salario-basico-campo" t-field="doc.contract_id.wage"/>
+													<span class="salario-basico-campo" t-field="doc.compute_wage"
+														t-options="{'widget': 'monetary', 'display_currency': doc.company_id.currency_id}"/>
 												</td>
 											</tr>
 										</table>
@@ -528,20 +529,21 @@
 													<b>Total</b>
 												</td>
 											</tr>
+											<t t-set="net_lines" t-value="doc._get_net_lines()"/>
 											<t t-foreach="doc.outcome_ids" t-as="out">
 												<tr class="detalle-nct-valores">
 													<td>
-														<t t-if="out.concept_id.code in ('NETO', 'NETO_LIQ', 'NETO_GT')">
+														<t t-if="out in net_lines">
 															<span t-field="out.name"/>
 														</t>
 													</td>
 													<td class="text-center">
-														<t t-if="out.concept_id.code in ('NETO', 'NETO_LIQ', 'NETO_GT')">
+														<t t-if="out in net_lines">
 															<span t-esc="out.qty"/>
 														</t>
 													</td>
 													<td class="text-right">
-														<t t-if="out.concept_id.code in ('NETO', 'NETO_LIQ', 'NETO_GT')">
+														<t t-if="out in net_lines">
 															<table>
 																<tr>
 																	<td class="text-right">
@@ -563,7 +565,7 @@
 													<b>Neto a pagar:</b>
 												</td>
 												<td>
-													<t t-set="neto_amount" t-value="sum([line.total for line in doc.outcome_ids if line.concept_id.code in ('NETO', 'NETO_LIQ', 'NETO_GT')])"/>
+													<t t-set="neto_amount" t-value="sum(net_lines.mapped('total'))"/>
 													<t t-if="neto_amount &gt; 0">
 														<table>
 															<tr>

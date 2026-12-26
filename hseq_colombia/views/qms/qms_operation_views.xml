@@ -1,0 +1,214 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- =================================================== Propiedad del cliente -->
+    <record id="view_qms_property_list" model="ir.ui.view">
+        <field name="name">qms.customer.property.list</field>
+        <field name="model">qms.customer.property</field>
+        <field name="arch" type="xml">
+            <list decoration-danger="state == 'incident'" decoration-muted="state == 'returned'">
+                <field name="name"/>
+                <field name="owner_type"/>
+                <field name="partner_id"/>
+                <field name="property_type"/>
+                <field name="received_date"/>
+                <field name="storage" optional="show"/>
+                <field name="responsible_id" optional="show"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_qms_property_form" model="ir.ui.view">
+        <field name="name">qms.customer.property.form</field>
+        <field name="model">qms.customer.property</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_return" type="object" string="Devuelto / usado" invisible="state != 'custody'"/>
+                    <button name="action_report_incident" type="object" string="Reportar pérdida o daño"
+                            invisible="state != 'custody'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name" placeholder="Bien o información"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="owner_type"/>
+                            <field name="partner_id"/>
+                            <field name="property_type"/>
+                            <field name="sale_order_id" groups="sales_team.group_sale_salesman"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                        <group>
+                            <field name="received_date"/>
+                            <field name="storage"/>
+                            <field name="responsible_id"/>
+                            <field name="owner_informed_date" invisible="state != 'incident'"/>
+                        </group>
+                    </group>
+                    <group>
+                        <field name="condition_received"/>
+                        <field name="incident_description"/>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_qms_property" model="ir.actions.act_window">
+        <field name="name">Propiedad del cliente o proveedor</field>
+        <field name="res_model">qms.customer.property</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html"><p class="o_view_nocontent_smiling_face">Registre los bienes de terceros bajo su control (ISO 9001, 8.5.3)</p>
+            <p>Materiales, equipos, planos, propiedad intelectual o datos personales del cliente o del proveedor.</p></field>
+    </record>
+
+    <!-- =================================================== Diseño y desarrollo -->
+    <record id="view_qms_design_kanban" model="ir.ui.view">
+        <field name="name">qms.design.project.kanban</field>
+        <field name="model">qms.design.project</field>
+        <field name="arch" type="xml">
+            <kanban default_group_by="stage" records_draggable="0">
+                <templates>
+                    <t t-name="card">
+                        <field name="name" class="fw-bold"/>
+                        <div class="small"><field name="partner_id"/></div>
+                        <div class="small text-muted"><field name="date_deadline"/></div>
+                        <field name="responsible_id" widget="many2one_avatar_user"/>
+                    </t>
+                </templates>
+            </kanban>
+        </field>
+    </record>
+
+    <record id="view_qms_design_list" model="ir.ui.view">
+        <field name="name">qms.design.project.list</field>
+        <field name="model">qms.design.project</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="partner_id"/>
+                <field name="responsible_id"/>
+                <field name="date_start"/>
+                <field name="date_deadline"/>
+                <field name="stage" widget="badge"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_qms_design_form" model="ir.ui.view">
+        <field name="name">qms.design.project.form</field>
+        <field name="model">qms.design.project</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_next_stage" type="object" string="Siguiente etapa" class="btn-primary"
+                            invisible="stage in ('done', 'cancelled')"/>
+                    <button name="action_cancel" type="object" string="Cancelar" invisible="stage in ('done', 'cancelled')"/>
+                    <field name="stage" widget="statusbar" statusbar_visible="planning,inputs,controls,validation,outputs,done"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="responsible_id"/>
+                            <field name="team_ids" widget="many2many_tags"/>
+                            <field name="partner_id"/>
+                            <field name="process_id"/>
+                        </group>
+                        <group>
+                            <field name="date_start"/>
+                            <field name="date_deadline"/>
+                            <field name="product_id"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Planificación" name="planning"><field name="planning"/></page>
+                        <page string="Entradas" name="inputs"><field name="inputs"/></page>
+                        <page string="Revisión y verificación" name="controls"><field name="review_notes"/></page>
+                        <page string="Validación" name="validation"><field name="validation_notes"/></page>
+                        <page string="Salidas" name="outputs">
+                            <field name="outputs"/>
+                            <group><field name="document_ids" widget="many2many_tags"/></group>
+                        </page>
+                        <page string="Cambios del diseño" name="changes">
+                            <field name="change_ids">
+                                <list editable="bottom">
+                                    <field name="date"/><field name="name"/><field name="reason"/>
+                                    <field name="review_result"/><field name="authorized_by"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_qms_design" model="ir.actions.act_window">
+        <field name="name">Diseño y desarrollo</field>
+        <field name="res_model">qms.design.project</field>
+        <field name="view_mode">kanban,list,form</field>
+        <field name="help" type="html"><p class="o_view_nocontent_smiling_face">Controle el diseño de productos y servicios (ISO 9001, 8.3)</p>
+            <p>Si la organización no diseña, justifique la exclusión en el alcance del SGC (Calidad justifique la exclusión en el alcance del SGC (Ajustes de la compañía).gt; Configuración justifique la exclusión en el alcance del SGC (Ajustes de la compañía).gt; Ajustes).</p></field>
+    </record>
+
+    <!-- =================================================== Ventas: revisión 8.2.3 -->
+    <record id="view_order_form_qms" model="ir.ui.view">
+        <field name="name">sale.order.form.qms</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_order_form"/>
+        <field name="arch" type="xml">
+            <div name="button_box" position="inside">
+                <button name="action_open_qms_complaints" type="object" class="oe_stat_button" icon="fa-comments"
+                        invisible="qms_complaint_count == 0" groups="hseq_colombia.group_qms_user">
+                    <field name="qms_complaint_count" widget="statinfo" string="PQRS"/>
+                </button>
+            </div>
+            <xpath expr="//page[@name='other_information']" position="after">
+                <page string="Revisión de requisitos (ISO 9001)" name="qms_review">
+                    <group>
+                        <group>
+                            <field name="qms_requirements_reviewed" readonly="1"/>
+                            <field name="qms_review_user_id"/>
+                            <field name="qms_review_date"/>
+                        </group>
+                        <group>
+                            <button name="action_qms_review_requirements" type="object" string="Marcar requisitos revisados"
+                                    class="btn-secondary" invisible="qms_requirements_reviewed"/>
+                        </group>
+                    </group>
+                    <field name="qms_review_notes" placeholder="Requisitos del cliente, de entrega y posteriores a la entrega; legales; los que la empresa considera necesarios; diferencias con la cotización resueltas."/>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- =================================================== Inventario: PNC y liberación -->
+    <record id="view_picking_form_qms" model="ir.ui.view">
+        <field name="name">stock.picking.form.qms</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.view_picking_form"/>
+        <field name="arch" type="xml">
+            <div name="button_box" position="inside">
+                <button name="action_qms_open_pnc" type="object" class="oe_stat_button" icon="fa-ban"
+                        invisible="qms_pnc_count == 0" groups="hseq_colombia.group_qms_user">
+                    <field name="qms_pnc_count" widget="statinfo" string="PNC"/>
+                </button>
+                <button name="action_qms_open_releases" type="object" class="oe_stat_button" icon="fa-check-square-o"
+                        groups="hseq_colombia.group_qms_user">
+                    <field name="qms_release_count" widget="statinfo" string="Liberaciones"/>
+                </button>
+            </div>
+            <xpath expr="//header" position="inside">
+                <button name="action_qms_new_pnc" type="object" string="Producto no conforme"
+                        groups="hseq_colombia.group_qms_user" invisible="state == 'cancel'"/>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- =================================================== Compañía -->
+</odoo>

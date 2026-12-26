@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="sale_salesperson_business_line_view_list" model="ir.ui.view">
+        <field name="name">sale.salesperson.business.line.list</field>
+        <field name="model">sale.salesperson.business.line</field>
+        <field name="arch" type="xml">
+            <list string="Salespersons Business Lines" editable="bottom">
+                <field name="user_id" widget="many2one_avatar_user"/>
+                <field name="business_line_ids" widget="many2many_tags"/>
+                <field name="base_business_line_id" options="{'no_create': True}"/>
+                <field name="company_id" groups="base.group_multi_company" optional="show"/>
+                <field name="active" column_invisible="True"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="sale_salesperson_business_line_view_search" model="ir.ui.view">
+        <field name="name">sale.salesperson.business.line.search</field>
+        <field name="model">sale.salesperson.business.line</field>
+        <field name="arch" type="xml">
+            <search string="Salespersons Business Lines">
+                <field name="user_id"/>
+                <field name="business_line_ids"/>
+                <field name="base_business_line_id"/>
+                <filter string="Archived" name="inactive" domain="[('active', '=', False)]"/>
+                <group>
+                    <filter string="Base Business Line" name="group_base_line" context="{'group_by': 'base_business_line_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="sale_salesperson_business_line_action" model="ir.actions.act_window">
+        <field name="name">Salespersons Business Lines</field>
+        <field name="res_model">sale.salesperson.business.line</field>
+        <field name="view_mode">list</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Authorize business lines for a salesperson</p>
+            <p>Salespersons without business lines keep the standard analytic distribution.</p>
+        </field>
+    </record>
+
+</odoo>

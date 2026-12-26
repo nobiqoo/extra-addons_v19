@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_odone_offer_design_kanban" model="ir.ui.view">
+        <field name="name">odone.offer.design.kanban</field>
+        <field name="model">odone.offer.design</field>
+        <field name="arch" type="xml">
+            <kanban>
+                <field name="color_primary"/>
+                <field name="color_card"/>
+                <templates>
+                    <t t-name="card">
+                        <div class="d-flex mb-2">
+                            <span class="d-inline-block rounded me-1" t-attf-style="width:28px;height:28px;background:#{record.color_primary.raw_value}"/>
+                            <span class="d-inline-block rounded me-2" t-attf-style="width:28px;height:28px;background:#{record.color_card.raw_value}"/>
+                            <field name="name" class="fw-bold fs-5"/>
+                        </div>
+                        <field name="description" class="text-muted small"/>
+                        <div class="mt-2 small"><field name="offer_count"/> ofertas · <field name="font_family"/> · <field name="style_cover"/> <span t-if="record.is_default.raw_value" class="badge text-bg-primary ms-1">Por defecto</span></div>
+                        <field name="is_default" invisible="1"/>
+                    </t>
+                </templates>
+            </kanban>
+        </field>
+    </record>
+
+    <record id="view_odone_offer_design_form" model="ir.ui.view">
+        <field name="name">odone.offer.design.form</field>
+        <field name="model">odone.offer.design</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_analyze_with_ai" type="object" string="Analizar con IA" class="btn-primary" icon="fa-magic"
+                            help="La IA lee las ofertas o diseños de referencia y extrae paleta, tipografía, reglas de diseño y una oferta de ejemplo."/>
+                    <button name="action_preview_example" type="object" string="Ver muestra" icon="fa-eye" invisible="not example_json"/>
+                    <button name="action_extract_images" type="object" string="Extraer imágenes" icon="fa-picture-o"
+                            invisible="not source_attachment_ids"
+                            help="Saca las fotos e ilustraciones de los PDF de referencia para usarlas como portada o imagen decorativa."/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_offers" type="object" class="oe_stat_button" icon="fa-file-text-o">
+                            <field name="offer_count" widget="statinfo" string="Ofertas"/>
+                        </button>
+                    </div>
+                    <field name="cover_image" widget="image" class="oe_avatar"/>
+                    <div class="oe_title"><h1><field name="name" placeholder="Ej.: Propuesta ejecutiva corta"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="description"/>
+                            <field name="is_default"/>
+                            <field name="analysis_date"/>
+                        </group>
+                        <group string="Identidad visual">
+                            <field name="color_primary" widget="color"/>
+                            <field name="color_secondary" widget="color"/>
+                            <field name="color_card" widget="color"/>
+                            <field name="color_text" widget="color"/>
+                            <field name="color_highlight" widget="color"/>
+                            <field name="font_family"/>
+                            <field name="font_heading" placeholder="La misma del texto"/>
+                            <field name="orientation" widget="radio"/>
+                            <field name="decor_image" widget="image" options="{'size': [120, 120]}"/>
+                        </group>
+                    </group>
+                    <group string="Estilo de la propuesta" name="style">
+                        <group>
+                            <field name="style_cover"/>
+                            <field name="style_cards"/>
+                            <field name="style_header"/>
+                        </group>
+                        <group>
+                            <field name="style_titles"/>
+                            <field name="style_tables"/>
+                            <field name="style_corners"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Ofertas y diseños de referencia" name="sources">
+                            <p class="text-muted">Cargue PDF o imágenes de ofertas reales o de diseños que le gusten. Luego pulse «Analizar con IA»: el sistema los usará como base para construir las nuevas ofertas.</p>
+                            <field name="source_attachment_ids" widget="many2many_binary"/>
+                        </page>
+                        <page string="Imágenes de la referencia" name="images">
+                            <p class="text-muted">Fotos e ilustraciones que trae la referencia. Elija cuál usar como portada y cuál como imagen decorativa.</p>
+                            <field name="image_ids" mode="kanban">
+                                <kanban create="0">
+                                    <field name="id"/>
+                                    <templates>
+                                        <t t-name="card">
+                                            <field name="image" widget="image" options="{'size': [220, 140]}" class="d-block text-center"/>
+                                            <div class="small text-muted mt-1"><field name="name"/> · <field name="width"/>×<field name="height"/></div>
+                                            <div class="d-flex gap-1 mt-1">
+                                                <button name="action_use_cover" type="object" class="btn btn-sm btn-primary">Portada</button>
+                                                <button name="action_use_decor" type="object" class="btn btn-sm btn-secondary">Decorativa</button>
+                                            </div>
+                                        </t>
+                                    </templates>
+                                </kanban>
+                            </field>
+                        </page>
+                        <page string="Reglas de diseño y tono" name="rules">
+                            <field name="rules" placeholder="- Orden típico de secciones…&#10;- Tarjetas azules para objetivos…"/>
+                        </page>
+                        <page string="Oferta de ejemplo (JSON)" name="example">
+                            <field name="example_json" widget="code" options="{'mode': 'javascript'}"/>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_odone_offer_design" model="ir.actions.act_window">
+        <field name="name">Diseños base</field>
+        <field name="res_model">odone.offer.design</field>
+        <field name="view_mode">kanban,form</field>
+    </record>
+</odoo>

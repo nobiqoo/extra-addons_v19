@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="res_config_settings_view_form_odone_offer" model="ir.ui.view">
+        <field name="name">res.config.settings.odone.offer</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="sale.res_config_settings_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//app[@name='sale_management']" position="inside">
+                <block title="Agente comercial de proyectos (Od.One)" name="odone_ai_offer_settings">
+                    <setting string="Proveedor de IA" help="Claude, OpenAI o Gemini. Los PDF e imágenes se envían de forma nativa.">
+                        <field name="odone_ai_provider"/>
+                        <div class="mt-2"><field name="odone_ai_api_key" password="True" placeholder="API key"/></div>
+                        <div class="mt-2"><field name="odone_ai_model" placeholder="Modelo (vacío = por defecto)"/></div>
+                    </setting>
+                    <setting string="Agente por voz" help="Dictar cambios al PDF y escuchar las respuestas. Sin proveedor, se usa la voz del navegador (Chrome o Edge).">
+                        <field name="odone_voice_provider"/>
+                        <div class="mt-2" invisible="odone_voice_provider == 'browser'">
+                            <field name="odone_voice_api_key" password="True" placeholder="API key de voz (vacío = la del agente)"/>
+                            <div class="mt-1"><field name="odone_voice_stt_model" placeholder="Modelo de transcripción (vacío = por defecto)"/></div>
+                            <div class="mt-1"><field name="odone_voice_tts"/> Respuestas con voz natural <field name="odone_voice_name" class="oe_inline" placeholder="voz" invisible="not odone_voice_tts"/></div>
+                        </div>
+                    </setting>
+                    <setting string="Precios de las ofertas" help="La IA no calcula totales: Odoo aplica estos parámetros.">
+                        <div>IVA (%) <field name="odone_ai_iva_rate" class="oe_inline"/></div>
+                        <div>Tarifa hora <field name="odone_ai_hourly_rate" class="oe_inline"/></div>
+                        <div>Máx. tokens <field name="odone_ai_max_tokens" class="oe_inline"/></div>
+                    </setting>
+                    <setting string="Seguimientos al cliente"
+                             help="Después de agregar la oferta a la cotización, el agente escribe al cliente (WhatsApp o correo) si no ha respondido.">
+                        <div>Canal <field name="odone_followup_channel" class="oe_inline"/></div>
+                        <div class="mt-1">
+                            <button name="action_odone_create_wa_templates" type="object" class="btn-link" icon="fa-whatsapp"
+                                    string="Crear plantillas de WhatsApp para aprobación de Meta"/>
+                        </div>
+                        <div>Días <field name="odone_followup_days" class="oe_inline" placeholder="3,7,14"/> (máximo <field name="odone_followup_max_days" class="oe_inline"/> días)</div>
+                        <div>Horario hábil de <field name="odone_followup_hour_from" widget="float_time" class="oe_inline"/> a <field name="odone_followup_hour_to" widget="float_time" class="oe_inline"/>, lunes a viernes</div>
+                        <div class="text-muted small mt-1">Envío automático o con aprobación: se define en cada comercial (Usuarios › Preferencias) y se puede cambiar en cada oferta.</div>
+                    </setting>
+                </block>
+            </xpath>
+        </field>
+    </record>
+</odoo>

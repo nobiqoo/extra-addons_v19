@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="gf_alert_view_list" model="ir.ui.view">
+        <field name="name">gf.alert.list</field>
+        <field name="model">gf.alert</field>
+        <field name="arch" type="xml">
+            <list create="0" decoration-danger="zone == 'riesgo'" decoration-warning="zone == 'atencion'">
+                <field name="period"/>
+                <field name="name"/>
+                <field name="alert_type"/>
+                <field name="message" optional="show"/>
+                <field name="zone" widget="badge" decoration-danger="zone == 'riesgo'" decoration-warning="zone == 'atencion'"/>
+                <field name="company_id" groups="base.group_multi_company"/>
+                <field name="state" widget="badge" decoration-info="state == 'new'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="gf_alert_view_form" model="ir.ui.view">
+        <field name="name">gf.alert.form</field>
+        <field name="model">gf.alert</field>
+        <field name="arch" type="xml">
+            <form create="0">
+                <header>
+                    <button name="action_ask" type="object" string="Preguntar al Agente Financiero" class="btn-primary" icon="fa-comments"/>
+                    <button name="action_seen" type="object" string="Marcar revisada" invisible="state != 'new'"/>
+                    <button name="action_done" type="object" string="Atendida" invisible="state == 'done'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="period" readonly="1"/>
+                            <field name="alert_type" readonly="1"/>
+                            <field name="zone" readonly="1"/>
+                        </group>
+                        <group>
+                            <field name="kpi_id" readonly="1" invisible="not kpi_id"/>
+                            <field name="rubro_id" readonly="1" invisible="not rubro_id"/>
+                            <field name="value" readonly="1"/>
+                            <field name="company_id" readonly="1" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <field name="message" readonly="1"/>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="gf_alert_view_search" model="ir.ui.view">
+        <field name="name">gf.alert.search</field>
+        <field name="model">gf.alert</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <filter name="new" string="Nuevas" domain="[('state', '=', 'new')]"/>
+                <filter name="risk" string="En riesgo" domain="[('zone', '=', 'riesgo')]"/>
+                <group>
+                    <filter name="group_period" string="Período" context="{'group_by': 'period:month'}"/>
+                    <filter name="group_type" string="Tipo" context="{'group_by': 'alert_type'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="gf_alert_action" model="ir.actions.act_window">
+        <field name="name">Alertas</field>
+        <field name="res_model">gf.alert</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_new': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Sin alertas nuevas</p>
+            <p>Las alertas se generan cada día por umbral de los indicadores, por anomalía de los rubros, por desviación del presupuesto y cuando la caja proyectada baja del mínimo.</p>
+        </field>
+    </record>
+
+    <record id="gf_alert_action_check" model="ir.actions.server">
+        <field name="name">Revisar alertas ahora</field>
+        <field name="model_id" ref="model_gf_alert"/>
+        <field name="state">code</field>
+        <field name="code">model._check_company(env.company)
+action = env['ir.actions.act_window']._for_xml_id('agente_financiero.gf_alert_action')</field>
+    </record>
+
+    <record id="gf_alert_action_summary" model="ir.actions.server">
+        <field name="name">Enviar resumen semanal ahora</field>
+        <field name="model_id" ref="model_gf_alert"/>
+        <field name="state">code</field>
+        <field name="code">model._send_weekly_summary(env.company)</field>
+    </record>
+
+</odoo>

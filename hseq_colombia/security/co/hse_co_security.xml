@@ -1,0 +1,261 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="privilege_hse_medical" model="res.groups.privilege">
+        <field name="name">SST – Salud ocupacional (confidencial)</field>
+        <field name="sequence">20</field>
+        <field name="category_id" ref="hseq_colombia.module_category_safety"/>
+    </record>
+
+    <record id="group_hse_medical" model="res.groups">
+        <field name="name">Ve evaluaciones médicas</field>
+        <field name="privilege_id" ref="privilege_hse_medical"/>
+        <field name="implied_ids" eval="[(4, ref('hseq_colombia.group_safety_user'))]"/>
+        <field name="comment">Conceptos de aptitud, restricciones y recomendaciones. No incluye historia clínica.</field>
+    </record>
+
+    <record id="privilege_hse_convivencia" model="res.groups.privilege">
+        <field name="name">SST – Convivencia laboral (confidencial)</field>
+        <field name="sequence">30</field>
+        <field name="category_id" ref="hseq_colombia.module_category_safety"/>
+    </record>
+
+    <record id="group_hse_convivencia" model="res.groups">
+        <field name="name">Integrante del Comité de Convivencia</field>
+        <field name="privilege_id" ref="privilege_hse_convivencia"/>
+        <field name="implied_ids" eval="[(4, ref('base.group_user'))]"/>
+        <field name="comment">Quejas, sesiones y actas del Comité de Convivencia Laboral.</field>
+    </record>
+
+    <record id="privilege_hse_psychosocial" model="res.groups.privilege">
+        <field name="name">SST – Riesgo psicosocial (reservado)</field>
+        <field name="sequence">40</field>
+        <field name="category_id" ref="hseq_colombia.module_category_safety"/>
+    </record>
+
+    <record id="group_hse_psychosocial" model="res.groups">
+        <field name="name">Psicólogo especialista en SST</field>
+        <field name="privilege_id" ref="privilege_hse_psychosocial"/>
+        <field name="implied_ids" eval="[(4, ref('hseq_colombia.group_safety_user'))]"/>
+        <field name="comment">Consentimientos y resultados individuales de la batería psicosocial (Res. 2646 de 2008 y Res. 2764 de 2022).</field>
+    </record>
+
+    <data noupdate="1">
+        <record id="rule_meeting_sst_no_convivencia" model="ir.rule">
+            <field name="name">Reuniones: SST no ve las de convivencia</field>
+            <field name="model_id" ref="model_hse_committee_meeting"/>
+            <field name="domain_force">[('committee_type', '!=', 'convivencia')]</field>
+            <field name="groups" eval="[(4, ref('hseq_colombia.group_safety_user'))]"/>
+        </record>
+        <record id="rule_meeting_convivencia" model="ir.rule">
+            <field name="name">Reuniones: comité de convivencia ve las suyas</field>
+            <field name="model_id" ref="model_hse_committee_meeting"/>
+            <field name="domain_force">[('committee_type', '=', 'convivencia')]</field>
+            <field name="groups" eval="[(4, ref('group_hse_convivencia'))]"/>
+        </record>
+        <record id="rule_action_convivencia_global" model="ir.rule">
+            <field name="name">Acciones: compromisos de convivencia solo para el comité (global)</field>
+            <field name="model_id" ref="hseq_colombia.model_safety_action"/>
+            <field name="domain_force">[(1, '=', 1)] if user.has_group('hseq_colombia.group_hse_convivencia') else ['|', ('hse_meeting_id', '=', False), ('hse_meeting_id.committee_type', '!=', 'convivencia')]</field>
+        </record>
+
+        <record id="rule_action_convivencia_members" model="ir.rule">
+            <field name="name">Acciones: el comité de convivencia ve sus compromisos</field>
+            <field name="model_id" ref="hseq_colombia.model_safety_action"/>
+            <field name="domain_force">[('hse_meeting_id.committee_type', '=', 'convivencia')]</field>
+            <field name="groups" eval="[(4, ref('group_hse_convivencia'))]"/>
+        </record>
+
+        <record id="rule_work_center_company" model="ir.rule">
+            <field name="name">Centros de trabajo: multicompañía</field>
+            <field name="model_id" ref="model_hse_work_center"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_medical_exam_company" model="ir.rule">
+            <field name="name">Evaluaciones médicas: multicompañía</field>
+            <field name="model_id" ref="model_hse_medical_exam"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_indicator_company" model="ir.rule">
+            <field name="name">Indicadores: multicompañía</field>
+            <field name="model_id" ref="model_hse_indicator_period"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_assessment_company" model="ir.rule">
+            <field name="name">Autoevaluaciones: multicompañía</field>
+            <field name="model_id" ref="model_hse_self_assessment"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_annual_plan_company" model="ir.rule">
+            <field name="name">Plan anual: multicompañía</field>
+            <field name="model_id" ref="model_hse_annual_plan"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_hazard_matrix_company" model="ir.rule">
+            <field name="name">Matriz GTC 45: multicompañía</field>
+            <field name="model_id" ref="model_hse_hazard_matrix"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_committee_company" model="ir.rule">
+            <field name="name">Comités: multicompañía</field>
+            <field name="model_id" ref="model_hse_committee"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_complaint_company" model="ir.rule">
+            <field name="name">Quejas de convivencia: multicompañía</field>
+            <field name="model_id" ref="model_hse_harassment_complaint"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_job_profile_company" model="ir.rule">
+            <field name="name">Profesiogramas: multicompañía</field>
+            <field name="model_id" ref="model_hse_job_profile"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_audit_company" model="ir.rule">
+            <field name="name">Auditorías: multicompañía</field>
+            <field name="model_id" ref="model_hse_audit"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_review_company" model="ir.rule">
+            <field name="name">Revisión por la dirección: multicompañía</field>
+            <field name="model_id" ref="model_hse_management_review"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_hse_contractor_document_company" model="ir.rule">
+            <field name="name">hse_contractor_document: multicompañía</field>
+            <field name="model_id" ref="model_hse_contractor_document"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_hse_contractor_worker_company" model="ir.rule">
+            <field name="name">hse_contractor_worker: multicompañía</field>
+            <field name="model_id" ref="model_hse_contractor_worker"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_hse_contractor_access_company" model="ir.rule">
+            <field name="name">hse_contractor_access: multicompañía</field>
+            <field name="model_id" ref="model_hse_contractor_access"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_hse_sociodemographic_profile_company" model="ir.rule">
+            <field name="name">hse_sociodemographic_profile: multicompañía</field>
+            <field name="model_id" ref="model_hse_sociodemographic_profile"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_hse_health_diagnosis_company" model="ir.rule">
+            <field name="name">hse_health_diagnosis: multicompañía</field>
+            <field name="model_id" ref="model_hse_health_diagnosis"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_hse_sve_program_company" model="ir.rule">
+            <field name="name">hse_sve_program: multicompañía</field>
+            <field name="model_id" ref="model_hse_sve_program"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_hse_sve_case_company" model="ir.rule">
+            <field name="name">hse_sve_case: multicompañía</field>
+            <field name="model_id" ref="model_hse_sve_case"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_hse_change_request_company" model="ir.rule">
+            <field name="name">hse_change_request: multicompañía</field>
+            <field name="model_id" ref="model_hse_change_request"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_hse_policy_company" model="ir.rule">
+            <field name="name">hse_policy: multicompañía</field>
+            <field name="model_id" ref="model_hse_policy"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_hse_objective_company" model="ir.rule">
+            <field name="name">hse_objective: multicompañía</field>
+            <field name="model_id" ref="model_hse_objective"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_hse_job_responsibility_company" model="ir.rule">
+            <field name="name">hse_job_responsibility: multicompañía</field>
+            <field name="model_id" ref="model_hse_job_responsibility"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_hse_acknowledgement_company" model="ir.rule">
+            <field name="name">hse_acknowledgement: multicompañía</field>
+            <field name="model_id" ref="model_hse_acknowledgement"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_hse_accountability_company" model="ir.rule">
+            <field name="name">hse_accountability: multicompañía</field>
+            <field name="model_id" ref="model_hse_accountability"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_hse_vehicle_company" model="ir.rule">
+            <field name="name">hse_vehicle: multicompañía</field>
+            <field name="model_id" ref="model_hse_vehicle"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_hse_vehicle_preoperational_company" model="ir.rule">
+            <field name="name">hse_vehicle_preoperational: multicompañía</field>
+            <field name="model_id" ref="model_hse_vehicle_preoperational"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_hse_vehicle_maintenance_company" model="ir.rule">
+            <field name="name">hse_vehicle_maintenance: multicompañía</field>
+            <field name="model_id" ref="model_hse_vehicle_maintenance"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_hse_alcohol_test_company" model="ir.rule">
+            <field name="name">hse_alcohol_test: multicompañía</field>
+            <field name="model_id" ref="model_hse_alcohol_test"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_hse_driving_log_company" model="ir.rule">
+            <field name="name">hse_driving_log: multicompañía</field>
+            <field name="model_id" ref="model_hse_driving_log"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_hse_pesv_plan_company" model="ir.rule">
+            <field name="name">hse_pesv_plan: multicompañía</field>
+            <field name="model_id" ref="model_hse_pesv_plan"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_hse_psychosocial_evaluation_company" model="ir.rule">
+            <field name="name">hse_psychosocial_evaluation: multicompañía</field>
+            <field name="model_id" ref="model_hse_psychosocial_evaluation"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_hse_chemical_product_company" model="ir.rule">
+            <field name="name">hse_chemical_product: multicompañía</field>
+            <field name="model_id" ref="model_hse_chemical_product"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_hse_chemical_stock_company" model="ir.rule">
+            <field name="name">hse_chemical_stock: multicompañía</field>
+            <field name="model_id" ref="model_hse_chemical_stock"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_hse_hygiene_study_company" model="ir.rule">
+            <field name="name">hse_hygiene_study: multicompañía</field>
+            <field name="model_id" ref="model_hse_hygiene_study"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_hse_emergency_equipment_company" model="ir.rule">
+            <field name="name">hse_emergency_equipment: multicompañía</field>
+            <field name="model_id" ref="model_hse_emergency_equipment"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_hse_emergency_equipment_check_company" model="ir.rule">
+            <field name="name">hse_emergency_equipment_check: multicompañía</field>
+            <field name="model_id" ref="model_hse_emergency_equipment_check"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_alcohol_test_own" model="ir.rule">
+            <field name="name">Pruebas de alcohol: el usuario de SST ve las que registró</field>
+            <field name="model_id" ref="model_hse_alcohol_test"/>
+            <field name="domain_force">[('performed_by', '=', user.id)]</field>
+            <field name="groups" eval="[(4, ref('hseq_colombia.group_safety_user'))]"/>
+        </record>
+        <record id="rule_alcohol_test_manager" model="ir.rule">
+            <field name="name">Pruebas de alcohol: responsable y médico ven todas</field>
+            <field name="model_id" ref="model_hse_alcohol_test"/>
+            <field name="domain_force">[(1, '=', 1)]</field>
+            <field name="groups" eval="[(4, ref('hseq_colombia.group_safety_manager')), (4, ref('group_hse_medical'))]"/>
+        </record>
+    </data>
+</odoo>

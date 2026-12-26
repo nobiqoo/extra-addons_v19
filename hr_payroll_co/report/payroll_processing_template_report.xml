@@ -165,15 +165,10 @@
 																	t-options="{&quot;widget&quot;: &quot;float&quot;, &quot;precision&quot;: 2}" />
 															</td>
 															<td class="text-right">
-																<t t-foreach="e.outcome_ids"
-																	t-as="n">
-																	<t t-if="n.name=='NETO A PAGAR'">
-																		<span t-field="n.total"
-																				t-options="{&quot;widget&quot;: &quot;monetary&quot;, &quot;display_currency&quot;: o.company_id.currency_id}" />
-																		<t t-set="netos"
-																			t-value="netos+n.total" />
-																	</t>
-																</t>
+																<t t-set="neto_e" t-value="sum(e._get_net_lines().mapped('total'))" />
+																<span t-esc="neto_e"
+																	t-options="{&quot;widget&quot;: &quot;monetary&quot;, &quot;display_currency&quot;: o.company_id.currency_id}" />
+																<t t-set="netos" t-value="netos+neto_e" />
 															</td>
 														</tr>
 														<t t-set="numeros" t-value="numeros+1" />

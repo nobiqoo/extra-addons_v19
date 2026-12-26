@@ -39,7 +39,7 @@
                                 <thead>
                                     <tr>
                                         <th>Periodo académico</th>
-                                        <th>Nivel / Módulo</th>
+                                        <th>Nivel</th>
                                         <th>Clase ofertada</th>
                                         <th>Inscripción</th>
                                         <th>Fecha inicio</th>
@@ -73,24 +73,26 @@
                             </table>
                         </t>
 
-                        <t t-if="wk['latest']">
-                            <h4 style="margin-top:20px;">DETALLE DE CALIFICACIONES</h4>
+                        <h4 t-if="wk['details']" style="margin-top:20px;">DETALLE DE CALIFICACIONES</h4>
+                        <!-- Sesión 12-nov-2026: detalle de TODAS las clases
+                             cursadas, no solo de la más reciente. -->
+                        <t t-foreach="wk['details']" t-as="wk_d">
                             <p>
-                                <strong>Clase ofertada: </strong><t t-esc="wk['latest']['class_name']"/>
+                                <strong>Clase ofertada: </strong><t t-esc="wk_d['class_name']"/>
                                 &#160;&#160;
-                                <strong>Programa: </strong><t t-esc="wk['latest']['program']"/>
+                                <strong>Programa: </strong><t t-esc="wk_d['program']"/>
                                 &#160;&#160;
-                                <strong>Periodo: </strong><t t-esc="wk['latest']['period']"/>
+                                <strong>Periodo: </strong><t t-esc="wk_d['period']"/>
                             </p>
-                            <t t-if="wk['latest']['detail']">
+                            <t t-if="wk_d['detail']">
                                 <div class="row">
                                     <div class="col-8">
-                                        <t t-if="wk['latest']['detail'].get('midterm_components')">
+                                        <t t-if="wk_d['detail'].get('midterm_components')">
                                             <h5>Midterm</h5>
                                             <table class="table table-sm table-bordered">
                                                 <thead><tr><th>Componente</th><th>Ponderación (%)</th><th>Nota</th></tr></thead>
                                                 <tbody>
-                                                    <tr t-foreach="wk['latest']['detail']['midterm_components']" t-as="wk_comp">
+                                                    <tr t-foreach="wk_d['detail']['midterm_components']" t-as="wk_comp">
                                                         <td><t t-esc="wk_comp['name']"/></td>
                                                         <td><t t-esc="wk_comp['weight']"/></td>
                                                         <td><t t-esc="wk_comp['grade'] if wk_comp['grade'] is not None else '-'"/></td>
@@ -102,7 +104,7 @@
                                         <table class="table table-sm table-bordered">
                                             <thead><tr><th>Componente</th><th>Ponderación (%)</th><th>Nota</th></tr></thead>
                                             <tbody>
-                                                <tr t-foreach="wk['latest']['detail']['final_components']" t-as="wk_comp">
+                                                <tr t-foreach="wk_d['detail']['final_components']" t-as="wk_comp">
                                                     <td><t t-esc="wk_comp['name']"/></td>
                                                     <td><t t-esc="wk_comp['weight']"/></td>
                                                     <td><t t-esc="wk_comp['grade'] if wk_comp['grade'] is not None else '-'"/></td>
@@ -114,14 +116,14 @@
                                         <h5>Resumen de la clase</h5>
                                         <table class="table table-sm table-bordered">
                                             <tbody>
-                                                <tr t-if="'midterm_grade' in wk['latest']['detail']">
-                                                    <th>Midterm Grade</th><td><t t-esc="wk['latest']['detail']['midterm_grade']"/></td>
+                                                <tr t-if="'midterm_grade' in wk_d['detail']">
+                                                    <th>Midterm Grade</th><td><t t-esc="wk_d['detail']['midterm_grade']"/></td>
                                                 </tr>
-                                                <tr><th>Final Grade</th><td><t t-esc="wk['latest']['detail']['final_grade']"/></td></tr>
-                                                <tr><th>Equivalencia cualitativa</th><td><t t-esc="wk['latest']['detail']['performance_range']"/></td></tr>
-                                                <tr><th>Pass / Fail</th><td><t t-esc="wk['latest']['detail']['result']"/></td></tr>
-                                                <tr><th>Ranking</th><td><t t-esc="wk['latest']['detail']['ranking']"/></td></tr>
-                                                <tr><th>Horas de ausencia</th><td><t t-esc="wk['latest']['detail']['absence_hours']"/></td></tr>
+                                                <tr><th>Final Grade</th><td><t t-esc="wk_d['detail']['final_grade']"/></td></tr>
+                                                <tr><th>Equivalencia cualitativa</th><td><t t-esc="wk_d['detail']['performance_range']"/></td></tr>
+                                                <tr><th>Pass / Fail</th><td><t t-esc="wk_d['detail']['result']"/></td></tr>
+                                                <tr><th>Ranking</th><td><t t-esc="wk_d['detail']['ranking']"/></td></tr>
+                                                <tr><th>Horas de ausencia</th><td><t t-esc="wk_d['detail']['absence_hours']"/></td></tr>
                                             </tbody>
                                         </table>
                                     </div>

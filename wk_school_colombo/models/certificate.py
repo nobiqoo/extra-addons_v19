@@ -26,7 +26,19 @@ class WkSchoolColomboCertificate(models.Model):
     student_id = fields.Many2one(
         'student.student', string="Estudiante", required=True, index=True)
     program_type_id = fields.Many2one(
-        'wk.school.colombo.program.type', string="Programa / Módulo")
+        'wk.school.colombo.program.type', string="Tipo de programa")
+    # Sesión 12-nov-2026: "Programa" es la Modalidad; con el nombre del curso
+    # y la identificación del estudiante completan el histórico de
+    # certificados (Libro / Folio / Acta).
+    modality_id = fields.Many2one(
+        'wk.school.colombo.class.modality', string="Programa")
+    course_name = fields.Char(string="Curso")
+    student_vat = fields.Char(
+        related='student_id.partner_id.vat', string="Identificación", store=True)
+    texto_adicional = fields.Text(
+        string="Texto adicional (énfasis / habilidades)",
+        help="Solo certificados del Programa Avanzado: se imprime debajo del "
+             "nombre del curso.")
     grade_id = fields.Many2one('wk.school.grade', string="Nivel")
     sede_id = fields.Many2one('wk.school.colombo.sede', string="Sede")
     population_type = fields.Selection(
@@ -47,7 +59,9 @@ class WkSchoolColomboCertificate(models.Model):
     # Programa Avanzado.
     libro = fields.Char(string="Libro")
     folio = fields.Char(string="Folio")
-    consecutivo = fields.Char(string="Consecutivo")
+    # Sesión 12-nov-2026: la etiqueta pasa de «Consecutivo» a «Acta» (el
+    # nombre técnico no cambia).
+    consecutivo = fields.Char(string="Acta")
 
     attachment_count = fields.Integer(
         string="PDF generados", compute='_compute_attachment_count')

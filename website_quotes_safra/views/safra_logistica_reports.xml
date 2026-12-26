@@ -1,0 +1,174 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Etiqueta de empaque (10 x 10 cm, una por caja) y rutero en PDF. -->
+<odoo>
+    <record id="paperformat_safra_etiqueta" model="report.paperformat">
+        <field name="name">Etiqueta Safra 10 x 10 cm</field>
+        <field name="format">custom</field>
+        <field name="page_width">100</field>
+        <field name="page_height">100</field>
+        <field name="orientation">Portrait</field>
+        <field name="margin_top">3</field>
+        <field name="margin_bottom">3</field>
+        <field name="margin_left">3</field>
+        <field name="margin_right">3</field>
+        <field name="header_line" eval="False"/>
+        <field name="header_spacing">0</field>
+        <field name="dpi">96</field>
+    </record>
+
+    <record id="action_report_safra_etiqueta_caja" model="ir.actions.report">
+        <field name="name">Etiqueta de empaque</field>
+        <field name="model">stock.package</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">website_quotes_safra.report_safra_etiqueta_caja</field>
+        <field name="report_file">website_quotes_safra.report_safra_etiqueta_caja</field>
+        <field name="print_report_name">'Etiqueta %s' % object.name</field>
+        <field name="paperformat_id" ref="paperformat_safra_etiqueta"/>
+        <field name="binding_model_id" ref="stock.model_stock_package"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <template id="report_safra_etiqueta_caja">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="caja">
+                <t t-call="web.basic_layout">
+                    <t t-set="d" t-value="caja._safra_etiqueta()"/>
+                    <div class="page safra-etiqueta">
+                        <style>
+                            .safra-etiqueta, .safra-etiqueta table, .safra-etiqueta td { font-family: Arial, sans-serif; font-size: 12px; line-height: 1.25; }
+                            .safra-etiqueta table { width: 100%; border-collapse: collapse; }
+                            .safra-etiqueta td { padding: 1px 0; vertical-align: top; }
+                            .safra-etiqueta .grande { font-size: 15px; font-weight: bold; }
+                            .safra-etiqueta .linea { border-top: 1px solid #000; margin: 4px 0; }
+                            .safra-etiqueta .persianas td { font-size: 10px; }
+                        </style>
+                        <table>
+                            <tr>
+                                <td style="font-size: 20px; font-weight: bold;">SAFRA</td>
+                                <td class="grande" style="text-align: right;">Caja <t t-out="d['numero']"/> de <t t-out="d['total']"/></td>
+                            </tr>
+                        </table>
+                        <div style="border-top: 2px solid #000; margin: 2px 0 4px 0;"/>
+                        <div><strong>Cliente:</strong> <t t-out="d['cliente'].name"/></div>
+                        <div class="grande">Destinatario: <t t-out="d['destinatario']"/></div>
+                        <div><strong>Dirección:</strong> <t t-out="d['direccion']"/></div>
+                        <div class="grande"><t t-out="d['ciudad']"/></div>
+                        <div t-if="d['telefono']"><strong>Teléfono:</strong> <t t-out="d['telefono']"/></div>
+                        <div class="linea"/>
+                        <table>
+                            <tr>
+                                <td style="width: 50%;"><strong>Despacho:</strong> <t t-out="d['tipo']"/></td>
+                                <td><strong>Transportadora:</strong> <t t-out="d['transportadora']"/></td>
+                            </tr>
+                            <tr>
+                                <td><strong>Pedido:</strong> <t t-out="d['venta'].name or d['picking'].origin"/></td>
+                                <td><strong>Cotización:</strong> <t t-out="d['quote'].name if d['quote'] else ''"/></td>
+                            </tr>
+                            <tr t-if="d['quote'] and d['quote'].orden_compra">
+                                <td colspan="2"><strong>Orden de compra:</strong> <t t-out="d['quote'].orden_compra"/></td>
+                            </tr>
+                            <tr>
+                                <td><strong>Lío:</strong> <t t-out="d['lio'] or '-'"/></td>
+                                <td><strong>Guía:</strong> <t t-out="d['guia'] or '-'"/></td>
+                            </tr>
+                            <tr>
+                                <td><strong>Caja:</strong> <t t-out="caja.name"/></td>
+                                <td><strong>Estante:</strong> <t t-out="caja.safra_estante or '-'"/></td>
+                            </tr>
+                        </table>
+                        <div class="linea"/>
+                        <table class="persianas">
+                            <tr style="font-weight: bold;">
+                                <td>Persiana</td>
+                                <td style="text-align: right; width: 12%;">Cant.</td>
+                                <td style="width: 28%; padding-left: 6px;">Empaque</td>
+                            </tr>
+                            <tr t-foreach="d['persianas']" t-as="p">
+                                <td><t t-out="p['nombre']"/></td>
+                                <td style="text-align: right;"><t t-out="'%g' % p['cantidad']"/></td>
+                                <td style="padding-left: 6px;"><t t-out="p['empaque'] or ''"/></td>
+                            </tr>
+                        </table>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+
+    <record id="action_report_safra_rutero" model="ir.actions.report">
+        <field name="name">Rutero</field>
+        <field name="model">stock.picking.batch</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">website_quotes_safra.report_safra_rutero</field>
+        <field name="report_file">website_quotes_safra.report_safra_rutero</field>
+        <field name="print_report_name">'Rutero %s' % object.name</field>
+        <field name="paperformat_id" ref="base.paperformat_us"/>
+        <field name="binding_model_id" ref="stock_picking_batch.model_stock_picking_batch"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <template id="report_safra_rutero">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="rutero">
+                <t t-call="web.external_layout">
+                    <div class="page" style="font-size: 11px;">
+                        <h3>Rutero <t t-out="rutero.name"/></h3>
+                        <table class="table table-sm table-borderless mb-2">
+                            <tr>
+                                <td><strong>Transportadora:</strong> <t t-out="rutero.safra_carrier_id.name or ''"/></td>
+                                <td><strong>Responsable:</strong> <t t-out="rutero.user_id.name or ''"/></td>
+                            </tr>
+                            <tr>
+                                <td><strong>Salida:</strong>
+                                    <t t-if="rutero.safra_salida" t-out="rutero.safra_salida" t-options="{'widget': 'datetime', 'tz_name': 'America/Bogota', 'format': 'dd-MM-yyyy HH:mm'}"/>
+                                    <t t-else="">Sin confirmar</t>
+                                </td>
+                                <td><strong>Cajas:</strong> <t t-out="rutero.safra_cajas"/></td>
+                            </tr>
+                        </table>
+                        <table class="table table-sm table-bordered">
+                            <thead>
+                                <tr>
+                                    <th>#</th>
+                                    <th>Pedido</th>
+                                    <th>Cliente / destinatario</th>
+                                    <th>Dirección</th>
+                                    <th>Ciudad</th>
+                                    <th>Teléfono</th>
+                                    <th class="text-end">Cajas</th>
+                                    <th>Lío / guía</th>
+                                    <th style="width: 22%;">Recibido (nombre, firma y fecha)</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr t-foreach="rutero.picking_ids.filtered(lambda p: p.state != 'cancel').sorted('batch_sequence')"
+                                    t-as="p" style="height: 42px;">
+                                    <td><t t-out="p_index + 1"/></td>
+                                    <td><t t-out="p.sale_id.name or p.origin or p.name"/><br/>
+                                        <span class="text-muted"><t t-out="p.name"/></span></td>
+                                    <td><t t-out="p.partner_id.commercial_partner_id.name"/>
+                                        <t t-if="p.partner_id != p.partner_id.commercial_partner_id"><br/>
+                                            <t t-out="p.partner_id.name"/></t></td>
+                                    <td><t t-out="' '.join(filter(None, [p.partner_id.street, p.partner_id.street2]))"/></td>
+                                    <td><t t-out="p.partner_id.city_id.name or p.partner_id.city or ''"/></td>
+                                    <td><t t-out="p.partner_id.phone or p.partner_id.commercial_partner_id.phone or ''"/></td>
+                                    <td class="text-end"><t t-out="p.safra_cajas"/></td>
+                                    <td><t t-out="p.safra_lio_id.name or ''"/>
+                                        <t t-if="p.carrier_tracking_ref"><br/><t t-out="p.carrier_tracking_ref"/></t></td>
+                                    <td/>
+                                </tr>
+                            </tbody>
+                        </table>
+                        <table style="width: 100%; margin-top: 40px;">
+                            <tr>
+                                <td style="width: 45%; border-top: 1px solid #000; text-align: center;">Conductor</td>
+                                <td style="width: 10%;"/>
+                                <td style="width: 45%; border-top: 1px solid #000; text-align: center;">Coordinador de despacho</td>
+                            </tr>
+                        </table>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+</odoo>

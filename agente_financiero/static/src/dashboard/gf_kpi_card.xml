@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <t t-name="agente_financiero.GfKpiCard">
+        <div class="o_gf_card o_gf_kpi_card card h-100" t-attf-class="o_gf_zone_{{kpi.zone or 'sin_dato'}}"
+             role="button" tabindex="0" t-on-click="open" t-on-keydown="onKeydown"
+             t-att-aria-label="kpi.name + ': ' + kpi.value_fmt">
+            <div class="card-body p-3 d-flex flex-column">
+                <div class="d-flex align-items-start justify-content-between gap-2">
+                    <div class="o_gf_kpi_name fw-semibold">
+                        <t t-esc="kpi.name"/>
+                        <i t-if="glossaryText" class="fa fa-question-circle-o text-muted ms-1 o_gf_glossary"
+                           t-att-title="glossaryText" role="img" t-att-aria-label="glossaryText"/>
+                    </div>
+                    <span class="o_gf_zone_badge badge rounded-pill text-nowrap" t-attf-class="o_gf_zone_bg_{{kpi.zone or 'sin_dato'}}">
+                        <i t-attf-class="fa {{zoneIcon}} me-1" aria-hidden="true"/><t t-esc="zoneLabel"/>
+                    </span>
+                </div>
+                <div class="o_gf_kpi_value my-1" t-esc="kpi.value_fmt"/>
+                <div t-if="has(kpi.prev_fmt)" class="small text-muted">
+                    vs mes ant. <span class="text-body" t-esc="kpi.prev_fmt"/>
+                    <span t-if="delta" class="ms-1 fw-semibold text-nowrap" t-att-class="delta.cls">
+                        <i t-attf-class="fa {{delta.icon}}" aria-hidden="true"/> <t t-esc="delta.text"/>
+                    </span>
+                </div>
+                <div t-if="!props.compact" class="o_gf_kpi_compare small text-muted d-flex flex-wrap column-gap-3">
+                    <span t-if="has(kpi.ly_fmt)">año ant. <span class="text-body" t-esc="kpi.ly_fmt"/></span>
+                    <span t-if="has(kpi.budget_fmt)">ppto <span class="text-body" t-esc="kpi.budget_fmt"/></span>
+                    <span t-if="has(kpi.target_fmt)">meta <span class="text-body" t-esc="kpi.target_fmt"/></span>
+                </div>
+                <p t-if="!props.compact and kpi.simple_text" class="o_gf_kpi_text small mb-0 mt-2" t-esc="kpi.simple_text"/>
+                <div t-if="!props.compact and showAction" class="o_gf_kpi_action small mt-2 p-2 rounded">
+                    <i class="fa fa-lightbulb-o me-1" aria-hidden="true"/><t t-esc="kpi.action_text"/>
+                </div>
+                <div t-if="props.expert and !props.compact and kpi.formula_text" class="o_gf_kpi_formula small text-muted mt-2">
+                    <i class="fa fa-calculator me-1" aria-hidden="true"/><code t-esc="kpi.formula_text"/>
+                </div>
+            </div>
+        </div>
+    </t>
+
+</templates>

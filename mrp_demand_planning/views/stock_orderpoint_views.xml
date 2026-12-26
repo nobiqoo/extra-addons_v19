@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="view_warehouse_orderpoint_tree_editable" model="ir.ui.view">
+        <field name="name">stock.warehouse.orderpoint.list.demand.planning</field>
+        <field name="model">stock.warehouse.orderpoint</field>
+        <field name="inherit_id" ref="stock.view_warehouse_orderpoint_tree_editable"/>
+        <field name="arch" type="xml">
+            <field name="product_max_qty" position="after">
+                <field name="dp_item_id" column_invisible="True"/>
+                <field name="dp_manual_override" column_invisible="True"/>
+                <field name="dp_safety_stock" string="Seguridad" optional="show" width="60" invisible="not dp_item_id"/>
+                <field name="dp_demand_lt" string="Demanda LT" optional="show" width="60" invisible="not dp_item_id"/>
+                <field name="dp_run_id" optional="show" invisible="not dp_item_id"/>
+                <field name="dp_updated_on" optional="hide" invisible="not dp_item_id"/>
+                <button name="action_dp_open_item" type="object" icon="fa-line-chart" title="Ver el cálculo de la planeación"
+                        invisible="not dp_item_id"/>
+                <field name="dp_suggestion_id" column_invisible="True"/>
+                <field name="dp_suggested_min" string="Mín. sugerido" optional="show" invisible="not dp_suggestion_id"
+                       decoration-info="dp_suggestion_id"/>
+                <field name="dp_suggested_max" string="Máx. sugerido" optional="show" invisible="not dp_suggestion_id"
+                       decoration-info="dp_suggestion_id"/>
+                <button name="action_dp_accept_suggestion" type="object" icon="fa-check text-success"
+                        title="Aplicar el mín/máx sugerido por el pronóstico" invisible="not dp_suggestion_id"/>
+                <button name="action_dp_restore" type="object" icon="fa-exclamation-triangle text-warning"
+                        title="Modificada a mano: restablecer el mínimo y máximo del plan" invisible="not dp_manual_override"
+                        confirm="¿Volver al mínimo y máximo que calculó el plan?"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="stock_reorder_report_search" model="ir.ui.view">
+        <field name="name">stock.warehouse.orderpoint.search.demand.planning</field>
+        <field name="model">stock.warehouse.orderpoint</field>
+        <field name="inherit_id" ref="stock.stock_reorder_report_search"/>
+        <field name="arch" type="xml">
+            <filter name="filter_to_reorder" position="after">
+                <separator/>
+                <filter string="Calculadas por la planeación" name="dp_planned" domain="[('dp_item_id', '!=', False)]"/>
+                <filter string="Modificadas a mano" name="dp_override" domain="[('dp_manual_override', '=', True)]"/>
+                <filter string="Con sugerencia de cambio" name="dp_suggested"
+                        domain="[('dp_item_id.minmax_change_ids.state', '=', 'suggested')]"/>
+            </filter>
+        </field>
+    </record>
+
+</odoo>

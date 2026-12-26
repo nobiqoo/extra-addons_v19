@@ -59,4 +59,46 @@
         </field>
     </record>
 
+    <record id="view_production_lot_form_last_lot" model="ir.ui.view">
+        <field name="name">stock.lot.form.last.lot.arthome</field>
+        <field name="model">stock.lot</field>
+        <field name="inherit_id" ref="view_production_lot_form_purchase_import"/>
+        <field name="arch" type="xml">
+            <field name="purchase_import_names" position="after">
+                <field name="origin_move_reference" readonly="1" invisible="not origin_move_reference"/>
+                <field name="product_last_lot_id" readonly="1" invisible="not product_last_lot_id"/>
+                <field name="product_last_lot_origin" readonly="1" invisible="not product_last_lot_origin"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="view_production_lot_tree_last_lot" model="ir.ui.view">
+        <field name="name">stock.lot.list.last.lot.arthome</field>
+        <field name="model">stock.lot</field>
+        <field name="inherit_id" ref="view_production_lot_tree_purchase_import"/>
+        <field name="arch" type="xml">
+            <field name="purchase_import_names" position="after">
+                <field name="origin_move_reference" optional="show" readonly="1"/>
+                <field name="product_last_lot_id" optional="show" readonly="1"/>
+                <field name="product_last_lot_origin" optional="show" readonly="1"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="search_product_lot_filter_last_lot" model="ir.ui.view">
+        <field name="name">stock.lot.search.last.lot.arthome</field>
+        <field name="model">stock.lot</field>
+        <field name="inherit_id" ref="search_product_lot_filter_purchase_import"/>
+        <field name="arch" type="xml">
+            <field name="purchase_import_names" position="after">
+                <field name="origin_move_reference"/>
+                <field name="product_last_lot_id"/>
+            </field>
+            <filter name="group_by_purchase_import" position="after">
+                <filter name="group_by_origin_move" string="Origin Move" context="{'group_by': 'origin_move_reference'}"/>
+                <filter name="group_by_product_last_lot" string="Last Lot of Product" context="{'group_by': 'product_last_lot_id'}"/>
+            </filter>
+        </field>
+    </record>
+
 </odoo>

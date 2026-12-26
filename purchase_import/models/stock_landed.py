@@ -2,7 +2,8 @@
 
 from collections import defaultdict
 
-from odoo import api, fields, models, tools
+from odoo import _, api, fields, models, tools
+from odoo.exceptions import UserError
 
 
 class StockLandedCost(models.Model):
@@ -17,6 +18,121 @@ class StockLandedCost(models.Model):
         comodel_name="purchase.import",
         string="Importaciones",
     )
+
+    tariff_missing_product_ids = fields.Many2many(
+        comodel_name="product.product",
+        string="Productos sin arancel",
+        compute="_compute_tariff_missing_product_ids",
+        help="Productos que no tienen arancel para el país de la importación: con el método "
+        "«Por arancel» no reciben valor.",
+    )
+    tariff_missing_confirmed = fields.Boolean(
+        string="Confirmo los productos sin arancel",
+        copy=False,
+    )
+
+    def _get_tariff_country(self):
+        self.ensure_one()
+        return self.import_ids[:1].country_id or self.picking_ids.partner_id[:1].country_id
+
+    @api.depends("cost_lines.split_method", "picking_ids", "import_ids")
+    def _compute_tariff_missing_product_ids(self):
+        for cost in self:
+            products = self.env["product.product"]
+            if any(line.split_method == "by_tariff" for line in cost.cost_lines):
+                country = cost._get_tariff_country()
+                for product in cost._get_targeted_move_ids().product_id:
+                    if not product.product_tmpl_id.get_tariff_percent(country):
+                        products |= product
+            cost.tariff_missing_product_ids = products
+
+    def _vat_deductible(self):
+        self.ensure_one()
+        if not self.company_id.purchase_import_advanced:
+            # Sin las funciones avanzadas el IVA de importación sigue entrando al costo.
+            return False
+        return self.import_ids[:1]._import_vat_deductible() if self.import_ids else True
+
+    def _exclude_vat_lines(self):
+        """HU-07.2: el IVA de importación descontable no se reparte en el costo en destino."""
+        for cost in self.filtered(lambda c: c.state == "draft" and c._vat_deductible()):
+            vat_lines = cost.cost_lines.filtered(lambda l: l.product_id.import_type == "tax")
+            if vat_lines:
+                names = ", ".join(vat_lines.mapped("name"))
+                cost.valuation_adjustment_lines.filtered(lambda a: a.cost_line_id in vat_lines).unlink()
+                vat_lines.unlink()
+                cost.message_post(body=_(
+                    "Se excluyó del costo en destino el IVA de importación (%s): es descontable y "
+                    "no suma al costo de los productos.", names,
+                ))
+
+    def button_validate(self):
+        self._exclude_vat_lines()
+        if not self.env.context.get("skip_tariff_check"):
+            for cost in self:
+                tariff_lines = cost.cost_lines.filtered(lambda l: l.split_method == "by_tariff")
+                if tariff_lines:
+                    country = cost._get_tariff_country()
+                    products = cost._get_targeted_move_ids().product_id
+                    if not country or not any(
+                        p.product_tmpl_id.get_tariff_percent(country) for p in products
+                    ):
+                        raise UserError(_(
+                            "No se puede repartir «Por arancel»: %s. Revise el país de la importación "
+                            "y la tabla de aranceles de los productos, o use otro método de división.",
+                            _("la importación no tiene país") if not country else _(
+                                "ningún producto tiene arancel para %s", country.name),
+                        ))
+            for cost in self:
+                if cost.tariff_missing_product_ids and not cost.tariff_missing_confirmed:
+                    raise UserError(_(
+                        "Estos productos no tienen arancel para %(country)s y no recibirán valor con "
+                        "el método «Por arancel»:\n%(products)s\n\nSi es correcto, marque «Confirmo "
+                        "los productos sin arancel» y valide de nuevo.",
+                        country=cost._get_tariff_country().name or "-",
+                        products="\n".join(cost.tariff_missing_product_ids.mapped("display_name")),
+                    ))
+        return super().button_validate()
+
+    def _tariff_weight(self, adjustment, country):
+        """Arancel teórico del movimiento: CIF × porcentaje de arancel del producto."""
+        percent = adjustment.product_id.product_tmpl_id.get_tariff_percent(country)
+        if not percent:
+            return 0.0
+        import_line = self.env["purchase.import.line"].search(
+            [("move_id", "=", adjustment.move_id.id), ("import_id", "in", self.import_ids.ids)], limit=1
+        )
+        if import_line and import_line.product_qty:
+            cif = import_line.action_currency_convert(import_line.price_cif) / import_line.product_qty
+            base = cif * adjustment.quantity
+        else:
+            base = adjustment.former_cost
+        return base * percent / 100.0
+
+    def _apply_tariff_split(self):
+        for cost in self:
+            rounding = cost.currency_id.rounding
+            country = cost._get_tariff_country()
+            for cost_line in cost.cost_lines.filtered(lambda l: l.split_method == "by_tariff"):
+                adjustments = cost.valuation_adjustment_lines.filtered(
+                    lambda a: a.cost_line_id == cost_line
+                )
+                weights = {adj: cost._tariff_weight(adj, country) for adj in adjustments}
+                total = sum(weights.values())
+                if not total:
+                    continue
+                value_split = 0.0
+                for adj in adjustments:
+                    value = tools.float_round(
+                        cost_line.price_unit * weights[adj] / total,
+                        precision_rounding=rounding, rounding_method="HALF-UP",
+                    )
+                    adj.additional_landed_cost = value
+                    value_split += value
+                diff = cost.currency_id.round(cost_line.price_unit - value_split)
+                if diff:
+                    target = max(adjustments, key=lambda a: weights[a])
+                    target.additional_landed_cost += diff
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -33,7 +149,9 @@ class StockLandedCost(models.Model):
             self.import_ids |= self.vendor_bill_id.import_id
 
     def compute_landed_cost(self):
+        self._exclude_vat_lines()
         res = super(StockLandedCost, self).compute_landed_cost()
+        self.filtered(lambda c: not c.cost_lines.line_move_ids)._apply_tariff_split()
         for record in self:
             if not record.cost_lines.line_move_ids:
                 continue
@@ -80,6 +198,19 @@ class StockLandedCost(models.Model):
 
 class StockLandedCostLines(models.Model):
     _inherit = "stock.landed.cost.lines"
+
+    split_method = fields.Selection(
+        selection_add=[("by_tariff", "Por arancel")],
+        ondelete={"by_tariff": lambda recs: recs.write({"split_method": "equal"})},
+    )
+
+    @api.onchange("product_id")
+    def onchange_product_id(self):
+        res = super().onchange_product_id()
+        company = self.cost_id.company_id or self.env.company
+        if company.purchase_import_advanced and self.product_id.import_type == "tariff":
+            self.split_method = "by_tariff"
+        return res
 
     line_move_ids = fields.One2many(
         comodel_name="stock.landed.line.move", inverse_name="cost_line_id"

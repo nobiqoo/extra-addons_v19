@@ -37,11 +37,13 @@ class ZkMachineAttendance(models.Model):
     ], string='Punching Type')
 
     attendance_type = fields.Selection([
+        ('0', 'Any'),
         ('1', 'Finger'),
         ('15', 'Face'),
         ('2', 'Type 2'),
         ('3', 'Password'),
         ('4', 'Card'),
+        ('25', 'Palm'),
         ('255', 'Duplicate'),
     ], string='Category')
 
@@ -70,6 +72,15 @@ class ZkMachineAttendance(models.Model):
         'unique(hash_key)',
         'Duplicate biometric punch detected.',
     )
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        """Evita rechazar marcaciones por códigos desconocidos de punch_type o attendance_type."""
+        for vals in vals_list:
+            for fname in ('punch_type', 'attendance_type'):
+                if vals.get(fname) and vals[fname] not in self._fields[fname].get_values(self.env):
+                    vals[fname] = False
+        return super().create(vals_list)
 
     @api.model
     def compute_hash(self, employee_id, device_id_num, punching_time):

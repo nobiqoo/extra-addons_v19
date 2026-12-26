@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="demand_planning_history_view_list" model="ir.ui.view">
+        <field name="name">demand.planning.history.list</field>
+        <field name="model">demand.planning.history</field>
+        <field name="arch" type="xml">
+            <list decoration-warning="is_outlier" decoration-info="is_manual">
+                <field name="product_id"/>
+                <field name="warehouse_id" optional="show"/>
+                <field name="date"/>
+                <field name="source" optional="hide"/>
+                <field name="qty_source" sum="Total" optional="show"/>
+                <field name="qty_imported" sum="Total" optional="hide"/>
+                <field name="qty_returns" sum="Total" optional="show"/>
+                <field name="qty_lost" sum="Total" optional="show"/>
+                <field name="qty_raw" sum="Total"/>
+                <field name="qty_clean" sum="Total"/>
+                <field name="is_outlier"/>
+                <field name="treatment" optional="show"/>
+                <field name="is_manual" column_invisible="1"/>
+                <field name="adjust_reason" optional="show"/>
+                <field name="adjusted_by" optional="hide"/>
+                <button name="action_open_adjust" type="object" icon="fa-pencil" title="Ajustar"
+                        groups="mrp_demand_planning.group_demand_planner"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="demand_planning_history_view_pivot" model="ir.ui.view">
+        <field name="name">demand.planning.history.pivot</field>
+        <field name="model">demand.planning.history</field>
+        <field name="arch" type="xml">
+            <pivot>
+                <field name="categ_id" type="row"/>
+                <field name="date" interval="month" type="col"/>
+                <field name="qty_clean" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="demand_planning_history_view_search" model="ir.ui.view">
+        <field name="name">demand.planning.history.search</field>
+        <field name="model">demand.planning.history</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="product_id"/>
+                <field name="categ_id"/>
+                <field name="warehouse_id"/>
+                <filter name="outlier" string="Atípicos" domain="[('is_outlier', '=', True)]"/>
+                <filter name="manual" string="Ajustados a mano" domain="[('is_manual', '=', True)]"/>
+                <filter name="lost" string="Con venta perdida" domain="[('qty_lost', '>', 0)]"/>
+                <filter name="group_product" string="Producto" context="{'group_by': 'product_id'}"/>
+                <filter name="group_date" string="Periodo" context="{'group_by': 'date'}"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_demand_planning_history" model="ir.actions.act_window">
+        <field name="name">Historia depurada</field>
+        <field name="res_model">demand.planning.history</field>
+        <field name="view_mode">list,pivot</field>
+    </record>
+
+    <record id="demand_planning_history_import_view_list" model="ir.ui.view">
+        <field name="name">demand.planning.history.import.list</field>
+        <field name="model">demand.planning.history.import</field>
+        <field name="arch" type="xml">
+            <list editable="bottom">
+                <field name="product_id"/>
+                <field name="warehouse_id"/>
+                <field name="date"/>
+                <field name="qty" sum="Total"/>
+                <field name="value" sum="Total"/>
+                <field name="currency_id" column_invisible="1"/>
+                <field name="note" optional="show"/>
+                <field name="company_id" groups="base.group_multi_company" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="demand_planning_history_import_view_search" model="ir.ui.view">
+        <field name="name">demand.planning.history.import.search</field>
+        <field name="model">demand.planning.history.import</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="product_id"/>
+                <field name="warehouse_id"/>
+                <filter name="group_product" string="Producto" context="{'group_by': 'product_id'}"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_demand_planning_history_import" model="ir.actions.act_window">
+        <field name="name">Historia importada</field>
+        <field name="res_model">demand.planning.history.import</field>
+        <field name="view_mode">list</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Importe la historia de un sistema anterior</p>
+            <p>Use Acciones › Importar registros con un CSV o Excel: producto, almacén, fecha, cantidad y valor.
+                Se suma a la historia de Odoo en el periodo de la fecha.</p>
+        </field>
+    </record>
+
+</odoo>

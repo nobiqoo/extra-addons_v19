@@ -9,4 +9,5 @@ class HrOvertimeType(models.Model):
     _description = 'Categoría de Horas Extras'
     _order = 'name'
 
+    name = fields.Char(string='Nombre de concepto')
     rate = fields.Float(string='Factor')

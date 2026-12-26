@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <record id="board_qms" model="safety.dashboard.board">
+            <field name="name">Calidad ISO 9001</field>
+            <field name="sequence">50</field>
+            <field name="management_system">quality</field>
+            <field name="description">PNC, PQRS, acciones, proveedores, documentos y metrología</field>
+        </record>
+        <record id="chart_qms_open_pnc" model="safety.dashboard.chart">
+            <field name="name">PNC abiertos</field>
+            <field name="board_id" ref="board_qms"/>
+            <field name="sequence">10</field>
+            <field name="chart_type">kpi</field>
+            <field name="size">sm</field>
+            <field name="model_name">qms.non.conforming</field>
+            <field name="aggregator">count</field>
+            <field name="decimals">0</field>
+            <field name="months_back">0</field>
+            <field name="domain">[('state', 'in', ('draft', 'evaluation', 'disposition'))]</field>
+        </record>
+        <record id="chart_qms_open_complaints" model="safety.dashboard.chart">
+            <field name="name">PQRS en trámite</field>
+            <field name="board_id" ref="board_qms"/>
+            <field name="sequence">20</field>
+            <field name="chart_type">kpi</field>
+            <field name="size">sm</field>
+            <field name="model_name">qms.customer.complaint</field>
+            <field name="aggregator">count</field>
+            <field name="decimals">0</field>
+            <field name="months_back">0</field>
+            <field name="domain">[('state', 'in', ('new', 'in_progress'))]</field>
+        </record>
+        <record id="chart_qms_overdue_actions" model="safety.dashboard.chart">
+            <field name="name">Acciones de calidad vencidas</field>
+            <field name="board_id" ref="board_qms"/>
+            <field name="sequence">30</field>
+            <field name="chart_type">kpi</field>
+            <field name="size">sm</field>
+            <field name="model_name">safety.action</field>
+            <field name="aggregator">count</field>
+            <field name="decimals">0</field>
+            <field name="months_back">0</field>
+            <field name="domain">[('is_overdue', '=', True), ('management_system', 'in', ('quality', 'integrated'))]</field>
+        </record>
+        <record id="chart_qms_pnc_month" model="safety.dashboard.chart">
+            <field name="name">Producto no conforme por mes y etapa de detección</field>
+            <field name="board_id" ref="board_qms"/>
+            <field name="sequence">40</field>
+            <field name="chart_type">bar</field>
+            <field name="size">lg</field>
+            <field name="model_name">qms.non.conforming</field>
+            <field name="aggregator">count</field>
+            <field name="groupby_field_id" ref="field_qms_non_conforming__date"/>
+            <field name="interval">month</field>
+            <field name="series_field_id" ref="field_qms_non_conforming__detection_stage"/>
+            <field name="stacked" eval="True"/>
+            <field name="date_field_id" ref="field_qms_non_conforming__date"/>
+            <field name="months_back">12</field>
+            <field name="decimals">0</field>
+            <field name="domain">[('state', '!=', 'cancelled')]</field>
+        </record>
+        <record id="chart_qms_complaints_type" model="safety.dashboard.chart">
+            <field name="name">PQRS por tipo</field>
+            <field name="board_id" ref="board_qms"/>
+            <field name="sequence">50</field>
+            <field name="chart_type">doughnut</field>
+            <field name="size">md</field>
+            <field name="model_name">qms.customer.complaint</field>
+            <field name="aggregator">count</field>
+            <field name="groupby_field_id" ref="field_qms_customer_complaint__complaint_type"/>
+            <field name="date_field_id" ref="field_qms_customer_complaint__received_date"/>
+            <field name="months_back">12</field>
+            <field name="decimals">0</field>
+        </record>
+        <record id="chart_qms_response_days" model="safety.dashboard.chart">
+            <field name="name">Días promedio de respuesta de PQRS</field>
+            <field name="board_id" ref="board_qms"/>
+            <field name="sequence">60</field>
+            <field name="chart_type">line</field>
+            <field name="size">md</field>
+            <field name="model_name">qms.customer.complaint</field>
+            <field name="aggregator">avg</field>
+            <field name="measure_field_id" ref="field_qms_customer_complaint__response_days"/>
+            <field name="groupby_field_id" ref="field_qms_customer_complaint__received_date"/>
+            <field name="interval">month</field>
+            <field name="date_field_id" ref="field_qms_customer_complaint__received_date"/>
+            <field name="months_back">12</field>
+            <field name="target_value">15</field>
+            <field name="target_mode">max</field>
+            <field name="unit">días</field>
+            <field name="decimals">1</field>
+            <field name="domain">[('response_date', '!=', False)]</field>
+        </record>
+        <record id="chart_qms_satisfaction" model="safety.dashboard.chart">
+            <field name="name">Satisfacción del cliente</field>
+            <field name="board_id" ref="board_qms"/>
+            <field name="sequence">70</field>
+            <field name="chart_type">line</field>
+            <field name="size">md</field>
+            <field name="model_name">qms.satisfaction.measurement</field>
+            <field name="aggregator">avg</field>
+            <field name="measure_field_id" ref="field_qms_satisfaction_measurement__average_score"/>
+            <field name="groupby_field_id" ref="field_qms_satisfaction_measurement__date_to"/>
+            <field name="interval">quarter</field>
+            <field name="date_field_id" ref="field_qms_satisfaction_measurement__date_to"/>
+            <field name="months_back">24</field>
+            <field name="target_value">85</field>
+            <field name="target_mode">min</field>
+            <field name="unit">%</field>
+            <field name="decimals">1</field>
+        </record>
+        <record id="chart_qms_suppliers" model="safety.dashboard.chart">
+            <field name="name">Resultado de las evaluaciones de proveedores</field>
+            <field name="board_id" ref="board_qms"/>
+            <field name="sequence">80</field>
+            <field name="chart_type">doughnut</field>
+            <field name="size">md</field>
+            <field name="model_name">qms.supplier.evaluation</field>
+            <field name="aggregator">count</field>
+            <field name="groupby_field_id" ref="field_qms_supplier_evaluation__status"/>
+            <field name="date_field_id" ref="field_qms_supplier_evaluation__date"/>
+            <field name="months_back">12</field>
+            <field name="decimals">0</field>
+            <field name="domain">[('state', '=', 'done')]</field>
+        </record>
+        <record id="chart_qms_actions_origin" model="safety.dashboard.chart">
+            <field name="name">Acciones de calidad por estado</field>
+            <field name="board_id" ref="board_qms"/>
+            <field name="sequence">90</field>
+            <field name="chart_type">bar</field>
+            <field name="size">md</field>
+            <field name="model_name">safety.action</field>
+            <field name="aggregator">count</field>
+            <field name="groupby_field_id" ref="field_safety_action__state"/>
+            <field name="series_field_id" ref="field_safety_action__action_type"/>
+            <field name="months_back">0</field>
+            <field name="decimals">0</field>
+            <field name="domain">[('management_system', 'in', ('quality', 'integrated'))]</field>
+        </record>
+        <record id="chart_qms_equipment_state" model="safety.dashboard.chart">
+            <field name="name">Equipos de medición por estado</field>
+            <field name="board_id" ref="board_qms"/>
+            <field name="sequence">100</field>
+            <field name="chart_type">pie</field>
+            <field name="size">md</field>
+            <field name="model_name">qms.metrology.equipment</field>
+            <field name="aggregator">count</field>
+            <field name="groupby_field_id" ref="field_qms_metrology_equipment__state"/>
+            <field name="months_back">0</field>
+            <field name="decimals">0</field>
+        </record>
+    </data>
+</odoo>

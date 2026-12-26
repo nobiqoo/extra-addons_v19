@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="action_report_orden_corte" model="ir.actions.report">
+        <field name="name">Orden de corte</field>
+        <field name="model">mrp.production</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">safra_mrp_formula.report_orden_corte</field>
+        <field name="report_file">safra_mrp_formula.report_orden_corte</field>
+        <field name="print_report_name">'Orden de corte - %s' % object.name</field>
+        <field name="binding_model_id" ref="mrp.model_mrp_production"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <template id="report_orden_corte">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <t t-call="web.external_layout">
+                    <t t-set="persiana" t-value="o.safra_quote_line_id"/>
+                    <t t-set="piezas" t-value="o.move_raw_ids.filtered(lambda m: m.state != 'cancel' and (m.safra_campo_id.en_orden_corte or (not m.safra_campo_id and m.safra_tipo_pieza in ('tela', 'cenefa', 'tubo', 'perfil', 'cabezal'))))"/>
+                    <div class="page">
+                        <h3>Orden de corte <span t-field="o.name"/></h3>
+                        <table class="table table-sm table-borderless mb-3">
+                            <tr>
+                                <td><strong>Pedido:</strong> <span t-esc="o.sale_line_id.order_id.name or o.origin"/></td>
+                                <td><strong>Cliente:</strong> <span t-esc="o.sale_line_id.order_id.partner_id.display_name"/></td>
+                                <td><strong>Cotización:</strong> <span t-esc="o.safra_quote_id.name"/></td>
+                            </tr>
+                            <tr>
+                                <td><strong>Sistema:</strong> <span t-esc="o.safra_sistema_id.name"/></td>
+                                <td><strong>Medidas:</strong> <span t-out="o.safra_ancho" t-options="{'widget': 'float', 'precision': 3}"/> × <span t-out="o.safra_alto" t-options="{'widget': 'float', 'precision': 3}"/> m</td>
+                                <td><strong>Cantidad:</strong> <span t-field="o.product_qty"/></td>
+                            </tr>
+                            <tr t-if="persiana">
+                                <td><strong>Color coordinado:</strong> <span t-esc="dict(persiana._fields['coordinado'].selection).get(persiana.coordinado, persiana.coordinado or '')"/></td>
+                                <td><strong>Lado del mando:</strong> <span t-esc="dict(persiana._fields['mando_position'].selection).get(persiana.mando_position, persiana.mando_position or '') if persiana._fields['mando_position'].type == 'selection' else persiana.mando_position"/></td>
+                                <td><strong>Enrolle:</strong> <span t-esc="dict(persiana._fields['orientation'].selection).get(persiana.orientation, persiana.orientation or '')"/></td>
+                            </tr>
+                            <tr t-if="persiana">
+                                <td colspan="3"><strong>Tela:</strong> <span t-esc="persiana.color_id.product_tmpl_id.display_name or persiana.color_id.display_name"/>
+                                    <t t-if="persiana.color_id_2"> · <strong>Tela 2:</strong> <span t-esc="persiana.color_id_2.product_tmpl_id.display_name or persiana.color_id_2.display_name"/></t>
+                                    <t t-if="persiana.location"> · <strong>Ubicación:</strong> <span t-esc="persiana.location"/></t>
+                                </td>
+                            </tr>
+                        </table>
+                        <table class="table table-sm table-bordered">
+                            <thead>
+                                <tr>
+                                    <th>Código de corte</th>
+                                    <th>Campo</th>
+                                    <th>Producto</th>
+                                    <th class="text-end">Cortes</th>
+                                    <th class="text-end">Ancho (m)</th>
+                                    <th class="text-end">Alto / largo (m)</th>
+                                    <th class="text-end">Consumo</th>
+                                    <th>Nota de planta</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr t-foreach="piezas" t-as="m">
+                                    <td><span t-esc="m.safra_tipo_corte"/></td>
+                                    <td><span t-esc="m.safra_campo_id.name or m.safra_tipo_pieza"/></td>
+                                    <td><span t-esc="m.product_id.display_name"/></td>
+                                    <td class="text-end"><span t-esc="m.safra_cantidad_piezas"/></td>
+                                    <td class="text-end"><span t-if="m.safra_ancho_corte" t-out="m.safra_ancho_corte" t-options="{'widget': 'float', 'precision': 3}"/></td>
+                                    <td class="text-end"><span t-if="m.safra_alto_corte" t-out="m.safra_alto_corte" t-options="{'widget': 'float', 'precision': 3}"/></td>
+                                    <td class="text-end"><span t-field="m.product_uom_qty"/> <span t-field="m.product_uom"/></td>
+                                    <td>
+                                        <span t-esc="m.safra_nota_planta"/>
+                                        <t t-if="m.safra_ancho_estampado or m.safra_alto_estampado">
+                                            Estampado <span t-out="m.safra_ancho_estampado" t-options="{'widget': 'float', 'precision': 3}"/> × <span t-out="m.safra_alto_estampado" t-options="{'widget': 'float', 'precision': 3}"/>
+                                        </t>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                        <p t-if="not piezas" class="text-muted">La orden no tiene piezas de corte.</p>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+</odoo>

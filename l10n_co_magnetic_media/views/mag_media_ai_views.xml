@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="mag_media_resolution_view_form_ai" model="ir.ui.view">
+        <field name="name">mag.media.resolution.form.ai</field>
+        <field name="model">mag.media.resolution</field>
+        <field name="inherit_id" ref="l10n_co_magnetic_media.mag_media_resolution_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header/button[@name='action_compare']" position="before">
+                <button name="action_ai_analyze" type="object" string="Analizar con el asistente" class="oe_highlight"
+                        invisible="state in ('cancel', 'applied')"
+                        confirm="El asistente leerá la resolución y sus anexos y propondrá cambios. No se aplica nada sin su aceptación. ¿Continuar?"/>
+            </xpath>
+            <xpath expr="//page[@name='summary']" position="after">
+                <page string="Llamadas al asistente" name="ai_runs" invisible="not ai_run_ids">
+                    <field name="ai_run_ids" readonly="1"/>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="mag_media_propose_wizard_view_ai" model="ir.ui.view">
+        <field name="name">mag.media.propose.wizard.form.ai</field>
+        <field name="model">mag.media.propose.wizard</field>
+        <field name="inherit_id" ref="l10n_co_magnetic_media.mag_media_propose_wizard_view"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='pending_count']" position="after">
+                <field name="use_ai"/>
+                <div colspan="2" class="text-muted" invisible="not use_ai">
+                    Al proveedor de IA se envían solo el plan de cuentas con sus totales del año, el catálogo de conceptos y las lecciones aprendidas. No se envían datos de terceros.
+                </div>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="mag_media_account_proposal_view_form_ai" model="ir.ui.view">
+        <field name="name">mag.media.account.proposal.form.ai</field>
+        <field name="model">mag.media.account.proposal</field>
+        <field name="inherit_id" ref="l10n_co_magnetic_media.mag_media_account_proposal_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='lesson_id']" position="after">
+                <field name="ai_run_id" invisible="not ai_run_id"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="magnetic_media_view_form_ai" model="ir.ui.view">
+        <field name="name">mag.media.form.ai</field>
+        <field name="model">mag.media</field>
+        <field name="inherit_id" ref="l10n_co_magnetic_media.magnetic_media_view_form_view"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header/button[@name='action_suggest_sources']" position="after">
+                <button name="action_ai_suggest_accounts" type="object" string="Sugerir cuentas con el agente"
+                        icon="fa-magic" class="btn-secondary" invisible="not tax_year"/>
+                <button name="action_open_ai_assistant" type="object" string="Preguntar al asistente" icon="fa-comments"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="mag_media_ai_suggest_wizard_view" model="ir.ui.view">
+        <field name="name">mag.media.ai.suggest.wizard.form</field>
+        <field name="model">mag.media.ai.suggest.wizard</field>
+        <field name="arch" type="xml">
+            <form>
+                <p class="text-muted">
+                    El agente revisa las cuentas con movimiento del periodo y, con el negocio de la compañía, la forma en que se mueve cada cuenta (diarios, impuestos, terceros) y la norma del formato, propone en qué concepto y columna va cada una o cuáles sobran. Las sugerencias quedan en Relación de cuentas para aprobarlas; no se aplica nada sin aprobación. Al proveedor de IA no se envían datos de terceros.
+                </p>
+                <group>
+                    <group>
+                        <field name="format_id"/>
+                        <field name="tax_year" options="{'enable_formatting': false}"/>
+                        <field name="date_from"/>
+                        <field name="date_to"/>
+                    </group>
+                    <group>
+                        <field name="account_prefixes" placeholder="5,6,7,2365"/>
+                        <field name="include_mapped"/>
+                    </group>
+                </group>
+                <group>
+                    <field name="business_description" placeholder="Sin descripción del negocio: complétela en Asistente: configuración para mejores sugerencias."/>
+                    <field name="extra_context" placeholder="Ej.: este año se importó maquinaria; los arriendos se pagan a personas naturales."/>
+                </group>
+                <footer>
+                    <button name="action_suggest" type="object" string="Sugerir cuentas" class="oe_highlight"/>
+                    <button string="Cancelar" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>

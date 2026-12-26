@@ -1,0 +1,705 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- =============================================================== Acciones -->
+    <record id="view_safety_action_form_qms" model="ir.ui.view">
+        <field name="name">safety.action.form.qms</field>
+        <field name="model">safety.action</field>
+        <field name="inherit_id" ref="view_safety_action_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//button[@name='action_verify']" position="attributes">
+                <attribute name="groups">hseq_colombia.group_safety_user,hseq_colombia.group_qms_manager</attribute>
+            </xpath>
+            <xpath expr="//button[@name='action_cancel']" position="attributes">
+                <attribute name="groups">hseq_colombia.group_safety_user,hseq_colombia.group_qms_auditor</attribute>
+            </xpath>
+            <xpath expr="//button[@name='action_reset_draft']" position="attributes">
+                <attribute name="groups">hseq_colombia.group_safety_user,hseq_colombia.group_qms_auditor</attribute>
+            </xpath>
+            <xpath expr="//field[@name='action_type']" position="before">
+                <field name="management_system"/>
+            </xpath>
+            <xpath expr="//field[@name='department_id']" position="after">
+                <field name="process_id" invisible="management_system not in ('quality', 'integrated')"/>
+            </xpath>
+            <xpath expr="//group[@name='origin_fields']" position="inside">
+                <field name="pnc_id" invisible="not pnc_id"/>
+                <field name="complaint_id" invisible="not complaint_id"/>
+                <field name="context_analysis_id" invisible="not context_analysis_id"/>
+                <field name="iso_assessment_id" invisible="not iso_assessment_id"/>
+                <field name="supplier_evaluation_id" invisible="not supplier_evaluation_id"/>
+                <field name="metrology_equipment_id" invisible="not metrology_equipment_id"/>
+                <field name="origin" string="Origen registrado"/>
+            </xpath>
+            <xpath expr="//page[@name='origin']" position="after">
+                <page string="Causa raíz (10.2)" name="root_cause"
+                      invisible="management_system not in ('quality', 'integrated')">
+                    <field name="root_cause" placeholder="Análisis de causa: 5 porqués, espina de pescado, etc. ¿Existen no conformidades similares o podrían ocurrir?"/>
+                    <group>
+                        <field name="update_risks"/>
+                        <field name="update_qms"/>
+                    </group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_safety_action_list_qms" model="ir.ui.view">
+        <field name="name">safety.action.list.qms</field>
+        <field name="model">safety.action</field>
+        <field name="inherit_id" ref="view_safety_action_list"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='action_type']" position="after">
+                <field name="management_system" optional="hide"/>
+                <field name="process_id" optional="hide"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_safety_action_search_qms" model="ir.ui.view">
+        <field name="name">safety.action.search.qms</field>
+        <field name="model">safety.action</field>
+        <field name="inherit_id" ref="view_safety_action_search"/>
+        <field name="arch" type="xml">
+            <xpath expr="//filter[@name='to_verify']" position="after">
+                <separator/>
+                <filter name="corrective" string="Correctivas" domain="[('action_type', '=', 'corrective')]"/>
+                <filter name="improvement" string="De mejora" domain="[('action_type', '=', 'improvement')]"/>
+                <field name="process_id"/>
+            </xpath>
+            <xpath expr="//filter[@name='group_state']" position="after">
+                <filter name="group_system" string="Sistema de gestión" context="{'group_by': 'management_system'}"/>
+                <filter name="group_process" string="Proceso" context="{'group_by': 'process_id'}"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="action_qms_action" model="ir.actions.act_window">
+        <field name="name">Acciones correctivas y de mejora</field>
+        <field name="res_model">safety.action</field>
+        <field name="view_mode">list,kanban,form</field>
+        <field name="domain">[('management_system', 'in', ('quality', 'integrated'))]</field>
+        <field name="context">{'default_management_system': 'quality', 'search_default_open': 1}</field>
+        <field name="help" type="html"><p class="o_view_nocontent_smiling_face">Registre la primera acción correctiva o de mejora del SGC</p>
+            <p>Las acciones también se crean desde el producto no conforme, las PQRS, las auditorías, la autoevaluación ISO 9001, los riesgos y la evaluación de proveedores.</p></field>
+    </record>
+    <record id="action_qms_action_mine" model="ir.actions.act_window">
+        <field name="name">Mis acciones</field>
+        <field name="res_model">safety.action</field>
+        <field name="view_mode">list,kanban,form</field>
+        <field name="domain">[('management_system', 'in', ('quality', 'integrated'))]</field>
+        <field name="context">{'default_management_system': 'quality', 'search_default_mine': 1, 'search_default_open': 1}</field>
+    </record>
+
+    <!-- ============================================================ Auditorías -->
+    <record id="view_qms_audit_list" model="ir.ui.view">
+        <field name="name">hse.audit.list.qms</field>
+        <field name="model">hse.audit</field>
+        <field name="priority">30</field>
+        <field name="arch" type="xml">
+            <list decoration-muted="state == 'cancelled'">
+                <field name="name"/>
+                <field name="year" options="{'enable_formatting': false}"/>
+                <field name="management_system" optional="show"/>
+                <field name="audit_type"/>
+                <field name="process_ids" widget="many2many_tags"/>
+                <field name="planned_date"/>
+                <field name="auditor_employee_id" optional="show"/>
+                <field name="compliance_rate" widget="progressbar"/>
+                <field name="nc_count"/>
+                <field name="state" widget="badge" decoration-success="state == 'closed'"
+                       decoration-info="state in ('in_progress', 'report')"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_qms_audit_calendar" model="ir.ui.view">
+        <field name="name">hse.audit.calendar.qms</field>
+        <field name="model">hse.audit</field>
+        <field name="arch" type="xml">
+            <calendar string="Programa de auditorías" date_start="planned_date" color="audit_type" mode="month">
+                <field name="name"/>
+                <field name="process_ids" widget="many2many_tags"/>
+                <field name="auditor_employee_id"/>
+            </calendar>
+        </field>
+    </record>
+
+    <record id="view_qms_audit_form" model="ir.ui.view">
+        <field name="name">hse.audit.form.qms</field>
+        <field name="model">hse.audit</field>
+        <field name="priority">30</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_start" string="Iniciar auditoría" type="object" class="btn-primary"
+                            invisible="state != 'planned'"/>
+                    <button name="action_to_report" string="Pasar a informe" type="object" class="btn-primary"
+                            invisible="state != 'in_progress'"/>
+                    <button name="action_generate_actions" string="Generar acciones" type="object"
+                            invisible="state not in ('in_progress', 'report')"/>
+                    <button name="action_close" string="Cerrar auditoría" type="object" class="btn-primary"
+                            invisible="state != 'report'"/>
+                    <button name="action_cancel" string="Cancelar" type="object" invisible="state in ('closed', 'cancelled')"/>
+                    <button name="action_reset" string="Volver a planificada" type="object" invisible="state != 'cancelled'"/>
+                    <field name="state" widget="statusbar" statusbar_visible="planned,in_progress,report,closed"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
+                    <group>
+                        <group string="Programa de auditoría (9.2)">
+                            <field name="management_system" readonly="state != 'planned'"/>
+                            <field name="year" options="{'enable_formatting': false}"/>
+                            <field name="audit_type"/>
+                            <field name="process_ids" widget="many2many_tags"/>
+                            <field name="planned_date"/>
+                            <field name="date_start"/>
+                            <field name="date_end"/>
+                            <field name="previous_audit_id"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                        <group string="Equipo auditor">
+                            <field name="auditor_employee_id" string="Auditor líder" invisible="audit_type != 'internal'"/>
+                            <field name="auditor_partner_id" invisible="audit_type == 'internal'"/>
+                            <field name="audit_team_ids" widget="many2many_avatar_user"/>
+                            <field name="auditor_competence" string="Competencia de los auditores"/>
+                            <field name="process_leaders"/>
+                        </group>
+                    </group>
+                    <group>
+                        <group>
+                            <field name="compliance_rate" widget="progressbar"/>
+                            <field name="pending_lines"/>
+                            <field name="nc_count"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Lista de verificación" name="lines">
+                            <field name="line_ids" readonly="state in ('closed', 'cancelled')">
+                                <list editable="bottom" decoration-danger="result == 'non_compliant'"
+                                      decoration-success="result == 'compliant'">
+                                    <field name="sequence" widget="handle"/>
+                                    <field name="criterion_id"/>
+                                    <field name="result"/>
+                                    <field name="evidence"/>
+                                    <field name="legal_reference" optional="hide"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Hallazgos" name="findings">
+                            <field name="finding_ids" readonly="state in ('closed', 'cancelled')">
+                                <list editable="bottom" decoration-danger="finding_type == 'nc_major'"
+                                      decoration-warning="finding_type == 'nc_minor'" decoration-success="finding_type == 'strength'">
+                                    <field name="finding_type"/>
+                                    <field name="process_id" optional="show"/>
+                                    <field name="clause_id" optional="show"/>
+                                    <field name="name"/>
+                                    <field name="evidence" optional="show"/>
+                                    <field name="requirement" optional="hide"/>
+                                    <field name="responsible_id"/>
+                                    <field name="action_id"/>
+                                    <field name="action_state" optional="show"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Objetivo, alcance y criterios" name="program">
+                            <group>
+                                <field name="objective"/>
+                                <field name="scope"/>
+                                <field name="methodology"/>
+                            </group>
+                        </page>
+                        <page string="Informe y comunicación" name="report">
+                            <field name="conclusions" placeholder="Conclusiones, fortalezas, eficacia del SGC y oportunidades de mejora"/>
+                            <group>
+                                <field name="communicated_user_ids" widget="many2many_tags"/>
+                                <field name="communication_date"/>
+                            </group>
+                        </page>
+                        <page string="Acciones" name="actions">
+                            <field name="action_ids" readonly="1"/>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_qms_audit" model="ir.actions.act_window">
+        <field name="name">Auditorías internas</field>
+        <field name="res_model">hse.audit</field>
+        <field name="view_mode">list,calendar,form</field>
+        <field name="domain">[('management_system', 'in', ('quality', 'integrated'))]</field>
+        <field name="context">{'default_management_system': 'quality'}</field>
+        <field name="view_ids" eval="[(5, 0, 0),
+            (0, 0, {'view_mode': 'list', 'view_id': ref('view_qms_audit_list')}),
+            (0, 0, {'view_mode': 'calendar', 'view_id': ref('view_qms_audit_calendar')}),
+            (0, 0, {'view_mode': 'form', 'view_id': ref('view_qms_audit_form')})]"/>
+        <field name="help" type="html"><p class="o_view_nocontent_smiling_face">Planifique el programa de auditorías internas del SGC</p>
+            <p>Cada auditoría carga la lista de verificación de ISO 9001 (capítulos 4 a 10). Odoo no deja que un líder audite su propio proceso.</p></field>
+    </record>
+
+    <!-- ============================================ Revisión por la dirección -->
+    <record id="view_qms_review_form" model="ir.ui.view">
+        <field name="name">hse.management.review.form.qms</field>
+        <field name="model">hse.management.review</field>
+        <field name="priority">30</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_done" string="Marcar realizada" type="object" class="btn-primary"
+                            invisible="state != 'draft'" groups="hseq_colombia.group_qms_manager,hseq_colombia.group_ems_manager"/>
+                    <button name="action_reset" string="Reabrir" type="object" invisible="state != 'done'"
+                            groups="hseq_colombia.group_qms_manager,hseq_colombia.group_ems_manager"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="management_system" readonly="1"/>
+                            <field name="year" options="{'enable_formatting': false}"/>
+                            <field name="date"/>
+                            <field name="chaired_by"/>
+                            <field name="participant_user_ids" widget="many2many_tags"/>
+                            <field name="previous_review_id"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                        <group string="Datos de entrada calculados" name="qms_inputs">
+                            <field name="qms_context_id"/>
+                            <field name="qms_assessment_id"/>
+                            <field name="qms_assessment_score" widget="progressbar"/>
+                            <field name="qms_satisfaction" widget="progressbar"/>
+                            <field name="qms_objective_rate" widget="progressbar"/>
+                            <field name="qms_supplier_rate" widget="progressbar"/>
+                            <field name="qms_complaint_count"/>
+                            <field name="qms_pnc_count"/>
+                            <field name="audit_ids" widget="many2many_tags"/>
+                            <field name="qms_audit_nc_count"/>
+                            <field name="qms_open_action_count"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Entradas (9.3.2)" name="inputs">
+                            <field name="input_line_ids" readonly="state == 'done'">
+                                <list editable="bottom" create="0" delete="0">
+                                    <field name="sequence" widget="handle"/>
+                                    <field name="topic_id" readonly="1"/>
+                                    <field name="conclusion" string="Análisis"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Salidas (9.3.3)" name="outputs">
+                            <field name="output_line_ids" readonly="state == 'done'">
+                                <list editable="bottom" create="0" delete="0">
+                                    <field name="sequence" widget="handle"/>
+                                    <field name="topic_id" readonly="1"/>
+                                    <field name="conclusion" string="Decisión"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Conclusiones" name="conclusions">
+                            <group>
+                                <field name="resources_sufficient"/>
+                                <field name="policy_change"/>
+                            </group>
+                            <field name="conclusions" placeholder="Conveniencia, adecuación, eficacia y alineación del SGC con la dirección estratégica"/>
+                        </page>
+                        <page string="Acciones de mejora" name="actions">
+                            <field name="action_ids" context="{'default_company_id': company_id, 'default_action_type': 'improvement', 'default_management_system': management_system}">
+                                <list editable="bottom">
+                                    <field name="name"/>
+                                    <field name="action_type"/>
+                                    <field name="assigned_to"/>
+                                    <field name="due_date"/>
+                                    <field name="state"/>
+                                    <field name="company_id" column_invisible="1"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_qms_review_list" model="ir.ui.view">
+        <field name="name">hse.management.review.list.qms</field>
+        <field name="model">hse.management.review</field>
+        <field name="priority">30</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="date"/>
+                <field name="chaired_by"/>
+                <field name="management_system" optional="show"/>
+                <field name="state" widget="badge" decoration-success="state == 'done'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="action_qms_review" model="ir.actions.act_window">
+        <field name="name">Revisión por la dirección</field>
+        <field name="res_model">hse.management.review</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('management_system', 'in', ('quality', 'integrated'))]</field>
+        <field name="context">{'default_management_system': 'quality'}</field>
+        <field name="view_ids" eval="[(5, 0, 0),
+            (0, 0, {'view_mode': 'list', 'view_id': ref('view_qms_review_list')}),
+            (0, 0, {'view_mode': 'form', 'view_id': ref('view_qms_review_form')})]"/>
+    </record>
+
+    <!-- ================================================ Riesgos y oportunidades -->
+    <record id="view_qms_risk_list" model="ir.ui.view">
+        <field name="name">risk.assessment.list.qms</field>
+        <field name="model">risk.assessment</field>
+        <field name="priority">30</field>
+        <field name="arch" type="xml">
+            <list decoration-danger="risk_level == 'extreme'" decoration-warning="risk_level == 'high'"
+                  decoration-success="record_type == 'opportunity'">
+                <field name="name"/>
+                <field name="record_type" widget="badge" decoration-success="record_type == 'opportunity'"
+                       decoration-warning="record_type == 'risk'"/>
+                <field name="title"/>
+                <field name="process_id"/>
+                <field name="score"/>
+                <field name="risk_level" widget="badge"/>
+                <field name="treatment" optional="show"/>
+                <field name="residual_level" optional="show"/>
+                <field name="next_review_date" optional="hide"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_qms_risk_form" model="ir.ui.view">
+        <field name="name">risk.assessment.form.qms</field>
+        <field name="model">risk.assessment</field>
+        <field name="priority">30</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_submit_review" string="Enviar a revisión" type="object" class="btn-primary"
+                            invisible="state != 'draft'"/>
+                    <button name="action_approve" string="Aprobar" type="object" class="btn-primary"
+                            invisible="state != 'in_review'" groups="hseq_colombia.group_qms_manager,hseq_colombia.group_ems_manager"/>
+                    <button name="action_reset" string="Volver a borrador" type="object" invisible="state == 'draft'"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,in_review,approved"/>
+                </header>
+                <sheet>
+                    <div class="oe_title">
+                        <field name="name" readonly="1" class="text-muted"/>
+                        <h1><field name="title" placeholder="Riesgo u oportunidad"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="record_type" widget="radio" options="{'horizontal': true}"/>
+                            <field name="management_system"/>
+                            <field name="process_id"/>
+                            <field name="context_analysis_id"/>
+                            <field name="date"/>
+                            <field name="assessor_id"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                        <group string="Valoración (matriz 5×5)">
+                            <field name="likelihood"/>
+                            <field name="impact" string="Consecuencia / beneficio"/>
+                            <field name="score"/>
+                            <field name="risk_level" widget="badge" string="Nivel"/>
+                        </group>
+                        <group string="Tratamiento">
+                            <field name="treatment"/>
+                            <field name="plan_owner_id"/>
+                            <field name="plan_due_date"/>
+                            <field name="next_review_date"/>
+                            <field name="approved_by"/>
+                        </group>
+                        <group string="Valoración residual" invisible="record_type == 'opportunity'">
+                            <field name="residual_likelihood"/>
+                            <field name="residual_impact"/>
+                            <field name="residual_level" widget="badge"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Descripción" name="description">
+                            <field name="description" placeholder="Causa, evento y efecto sobre la conformidad de los productos o la satisfacción del cliente"/>
+                        </page>
+                        <page string="Plan de mitigación / aprovechamiento" name="plan">
+                            <field name="treatment_plan"/>
+                            <group>
+                                <field name="effectiveness_review"/>
+                            </group>
+                        </page>
+                        <page string="Controles existentes" name="controls" invisible="record_type == 'opportunity'">
+                            <field name="control_ids">
+                                <list editable="bottom">
+                                    <field name="control_type"/>
+                                    <field name="name"/>
+                                    <field name="effectiveness"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Acciones" name="actions">
+                            <field name="action_ids" context="{'default_company_id': company_id, 'default_management_system': management_system, 'default_process_id': process_id}">
+                                <list editable="bottom">
+                                    <field name="name"/>
+                                    <field name="action_type"/>
+                                    <field name="assigned_to"/>
+                                    <field name="due_date"/>
+                                    <field name="state"/>
+                                    <field name="company_id" column_invisible="1"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_qms_risk_search" model="ir.ui.view">
+        <field name="name">risk.assessment.search.qms</field>
+        <field name="model">risk.assessment</field>
+        <field name="priority">30</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="title"/>
+                <field name="process_id"/>
+                <filter name="risks" string="Riesgos" domain="[('record_type', '=', 'risk')]"/>
+                <filter name="opportunities" string="Oportunidades" domain="[('record_type', '=', 'opportunity')]"/>
+                <separator/>
+                <filter name="high" string="Altos y extremos" domain="[('risk_level', 'in', ('high', 'extreme'))]"/>
+                <group>
+                    <filter name="group_process" string="Proceso" context="{'group_by': 'process_id'}"/>
+                    <filter name="group_type" string="Tipo" context="{'group_by': 'record_type'}"/>
+                    <filter name="group_level" string="Nivel" context="{'group_by': 'risk_level'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="view_qms_risk_pivot" model="ir.ui.view">
+        <field name="name">risk.assessment.pivot.qms</field>
+        <field name="model">risk.assessment</field>
+        <field name="priority">30</field>
+        <field name="arch" type="xml">
+            <pivot string="Mapa de calor">
+                <field name="likelihood" type="row"/>
+                <field name="impact" type="col"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="action_qms_risk" model="ir.actions.act_window">
+        <field name="name">Riesgos y oportunidades</field>
+        <field name="res_model">risk.assessment</field>
+        <field name="view_mode">list,pivot,form</field>
+        <field name="domain">[('management_system', 'in', ('quality', 'integrated'))]</field>
+        <field name="context">{'default_management_system': 'quality'}</field>
+        <field name="search_view_id" ref="view_qms_risk_search"/>
+        <field name="view_ids" eval="[(5, 0, 0),
+            (0, 0, {'view_mode': 'list', 'view_id': ref('view_qms_risk_list')}),
+            (0, 0, {'view_mode': 'pivot', 'view_id': ref('view_qms_risk_pivot')}),
+            (0, 0, {'view_mode': 'form', 'view_id': ref('view_qms_risk_form')})]"/>
+        <field name="help" type="html"><p class="o_view_nocontent_smiling_face">Valore los riesgos y oportunidades de los procesos</p>
+            <p>Se crean a mano o desde el análisis de contexto (DOFA / PESTEL). Al aprobarlos, los riesgos altos o extremos y las oportunidades generan su acción.</p></field>
+    </record>
+
+    <!-- ===================================================== Gestión del cambio -->
+    <record id="view_qms_change_form" model="ir.ui.view">
+        <field name="name">hse.change.request.form.qms</field>
+        <field name="model">hse.change.request</field>
+        <field name="priority">30</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_assess" type="object" string="Evaluar impacto" class="btn-primary" invisible="state != 'draft'"/>
+                    <button name="action_approve" type="object" string="Aprobar" class="btn-primary" invisible="state != 'assessment'" groups="hseq_colombia.group_qms_manager,hseq_colombia.group_ems_manager"/>
+                    <button name="action_implement" type="object" string="Marcar implementado" class="btn-primary" invisible="state != 'approved'"/>
+                    <button name="action_close" type="object" string="Verificar y cerrar" class="btn-primary" invisible="state != 'implemented'"/>
+                    <button name="action_reject" type="object" string="Rechazar" invisible="state not in ('draft', 'assessment')"/>
+                    <button name="action_reset" type="object" string="Volver a solicitado" invisible="state not in ('rejected', 'approved')"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,assessment,approved,implemented,closed"/>
+                </header>
+                <sheet>
+                    <div class="alert alert-warning" role="alert" invisible="pending_before == 0 or state not in ('assessment', 'approved')">
+                        Hay <field name="pending_before" class="d-inline"/> tareas obligatorias pendientes antes de implementar el cambio.
+                    </div>
+                    <div class="oe_title"><h1><field name="name" readonly="1"/></h1><h2><field name="title" placeholder="Cambio"/></h2></div>
+                    <group>
+                        <group>
+                            <field name="management_system"/>
+                            <field name="origin"/>
+                            <field name="category"/>
+                            <field name="temporary"/>
+                            <field name="requested_by"/>
+                            <field name="responsible_id"/>
+                        </group>
+                        <group>
+                            <field name="planned_date"/>
+                            <field name="implemented_date"/>
+                            <field name="impact_level" string="Impacto en el SGC"/>
+                            <field name="approver_id"/>
+                            <field name="approval_date"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Cambio" name="description">
+                            <field name="description"/>
+                            <field name="justification" placeholder="Justificación"/>
+                            <group>
+                                <field name="affected_process_ids" widget="many2many_tags"/>
+                                <field name="affected_document_ids" widget="many2many_tags"/>
+                            </group>
+                        </page>
+                        <page string="Planificación del cambio (6.3)" name="qms_planning">
+                            <group>
+                                <field name="qms_purpose"/>
+                                <field name="qms_integrity"/>
+                                <field name="qms_resources"/>
+                                <field name="qms_responsibilities"/>
+                            </group>
+                        </page>
+                        <page string="Tareas" name="checklist">
+                            <field name="checklist_ids">
+                                <list editable="bottom" decoration-success="done" decoration-danger="required and not done">
+                                    <field name="stage"/>
+                                    <field name="name"/>
+                                    <field name="required"/>
+                                    <field name="done"/>
+                                    <field name="evidence"/>
+                                    <field name="done_by"/>
+                                    <field name="done_date"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Verificación" name="verification">
+                            <field name="verification_notes" placeholder="Verificación posterior: el cambio logró su propósito y los productos siguen conformes"/>
+                        </page>
+                        <page string="Acciones" name="actions">
+                            <field name="action_ids" context="{'default_company_id': company_id, 'default_hse_change_id': id, 'default_management_system': management_system}">
+                                <list editable="bottom"><field name="name"/><field name="assigned_to"/><field name="due_date"/><field name="state"/><field name="company_id" column_invisible="1"/></list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_qms_change" model="ir.actions.act_window">
+        <field name="name">Gestión del cambio</field>
+        <field name="res_model">hse.change.request</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('management_system', 'in', ('quality', 'integrated'))]</field>
+        <field name="context">{'default_management_system': 'quality'}</field>
+        <field name="view_ids" eval="[(5, 0, 0),
+            (0, 0, {'view_mode': 'list', 'view_id': ref('view_hse_change_list')}),
+            (0, 0, {'view_mode': 'form', 'view_id': ref('view_qms_change_form')})]"/>
+    </record>
+
+    <!-- ============================================== Políticas y objetivos -->
+    <record id="view_hse_objective_form_qms" model="ir.ui.view">
+        <field name="name">hse.objective.form.qms</field>
+        <field name="model">hse.objective</field>
+        <field name="inherit_id" ref="view_hse_objective_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='policy_id']" position="before">
+                <field name="management_system"/>
+                <field name="process_id" invisible="management_system not in ('quality', 'integrated')"/>
+            </xpath>
+            <xpath expr="//field[@name='responsible_id']" position="after">
+                <field name="action_plan" invisible="management_system not in ('quality', 'integrated')"/>
+                <field name="resources" invisible="management_system not in ('quality', 'integrated')"/>
+                <field name="date_deadline" invisible="management_system not in ('quality', 'integrated')"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_hse_objective_list_qms" model="ir.ui.view">
+        <field name="name">hse.objective.list.qms</field>
+        <field name="model">hse.objective</field>
+        <field name="inherit_id" ref="view_hse_objective_list"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='name']" position="after">
+                <field name="process_id" optional="show"/>
+                <field name="management_system" optional="hide"/>
+            </xpath>
+            <xpath expr="//field[@name='year']" position="attributes">
+                <attribute name="options">{'enable_formatting': false}</attribute>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_hse_policy_form_qms" model="ir.ui.view">
+        <field name="name">hse.policy.form.qms</field>
+        <field name="model">hse.policy</field>
+        <field name="inherit_id" ref="view_hse_policy_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='policy_type']" position="after">
+                <field name="management_system" readonly="policy_type in ('quality', 'integrated')"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="action_qms_policy" model="ir.actions.act_window">
+        <field name="name">Política de la calidad</field>
+        <field name="res_model">hse.policy</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('management_system', 'in', ('quality', 'integrated'))]</field>
+        <field name="context">{'default_policy_type': 'quality'}</field>
+    </record>
+
+    <record id="action_qms_objective" model="ir.actions.act_window">
+        <field name="name">Objetivos e indicadores de calidad</field>
+        <field name="res_model">hse.objective</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('management_system', 'in', ('quality', 'integrated'))]</field>
+        <field name="context">{'default_management_system': 'quality'}</field>
+    </record>
+
+    <!-- ===================================== Catálogos compartidos (configuración) -->
+    <record id="action_qms_audit_criterion" model="ir.actions.act_window">
+        <field name="name">Lista de verificación ISO 9001</field>
+        <field name="res_model">hse.audit.criterion</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('management_system', '=', 'quality')]</field>
+        <field name="context">{'default_management_system': 'quality'}</field>
+    </record>
+    <record id="action_qms_review_topic" model="ir.actions.act_window">
+        <field name="name">Entradas y salidas de la revisión</field>
+        <field name="res_model">hse.review.topic</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('management_system', '=', 'quality')]</field>
+        <field name="context">{'default_management_system': 'quality'}</field>
+    </record>
+    <record id="action_qms_change_tpl" model="ir.actions.act_window">
+        <field name="name">Tareas de gestión del cambio</field>
+        <field name="res_model">hse.change.checklist.template</field>
+        <field name="view_mode">list</field>
+        <field name="domain">[('management_system', '=', 'quality')]</field>
+        <field name="context">{'default_management_system': 'quality'}</field>
+    </record>
+
+    <!-- Indicadores: tablero filtrado por sistema -->
+    <record id="action_qms_indicator_dashboard" model="ir.actions.client">
+        <field name="name">Tablero de calidad</field>
+        <field name="tag">hseq_colombia.indicator_dashboard</field>
+        <field name="context">{'hseq_management_system': 'quality'}</field>
+    </record>
+
+    <record id="view_safety_dashboard_board_form_qms" model="ir.ui.view">
+        <field name="name">safety.dashboard.board.form.qms</field>
+        <field name="model">safety.dashboard.board</field>
+        <field name="inherit_id" ref="view_safety_dashboard_board_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='name']" position="after">
+                <field name="management_system"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

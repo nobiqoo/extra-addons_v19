@@ -10,6 +10,7 @@ class HrLoan(models.Model):
     _description = 'Préstamos'
     _order = 'name'
 
+    name = fields.Char(string='Secuencia de préstamos')
     quotas = fields.Integer(string='Cuotas')
     novelty_ids = fields.One2many(
         comodel_name='hr.novelty', inverse_name='loan_id', readonly=True, string='Novedades')
@@ -224,12 +225,14 @@ class HrLoan(models.Model):
         config = self.env['res.config.settings'].sudo().search([])
         novelty = self.novelty_ids.filtered(lambda n: n.state != 'paid' and n.novelty_type_id.id == self.novelty_type_loan_id.id)
 
-        # Crear la nueva línea de novedad
+        # Crear la nueva línea de novedad. Puede haber más de una novedad
+        # pendiente del mismo tipo (expected singleton); el saldo se carga
+        # una sola vez, en la primera.
         if novelty:
             vals = {
                 'state': 'validated',
                 'contract_id': self.contract_id.id,
-                'novelty_id': novelty.id,
+                'novelty_id': novelty[:1].id,
                 'period_id': period.id,
                 'amount': self.paid_balance,
             }

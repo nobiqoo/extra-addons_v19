@@ -1,0 +1,222 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_hse_equipment_form" model="ir.ui.view">
+        <field name="name">view_hse_equipment_form</field>
+        <field name="model">hse.emergency.equipment</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <widget name="web_ribbon" title="Fuera de servicio" bg_color="text-bg-danger" invisible="status != 'out'"/>
+                    <widget name="web_ribbon" title="Vencido" bg_color="text-bg-danger" invisible="status != 'overdue'"/>
+                    <widget name="web_ribbon" title="Por vencer" bg_color="text-bg-warning" invisible="status != 'due'"/>
+                    <div class="oe_title"><h1><field name="name"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="code"/>
+                            <field name="equipment_type"/>
+                            <field name="location_id"/>
+                            <field name="exact_location"/>
+                            <field name="brand"/>
+                            <field name="serial"/>
+                            <field name="out_of_service"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                        <group>
+                            <field name="status" widget="badge"/>
+                            <field name="check_months"/>
+                            <field name="last_check_date"/>
+                            <field name="next_check_date"/>
+                        </group>
+                        <group string="Extintor" invisible="equipment_type != 'extinguisher'">
+                            <field name="agent"/>
+                            <field name="capacity"/>
+                            <field name="provider_id"/>
+                            <field name="last_recharge_date"/>
+                            <field name="recharge_months"/>
+                            <field name="next_recharge_date"/>
+                            <field name="last_hydrostatic_date"/>
+                            <field name="hydrostatic_years"/>
+                            <field name="next_hydrostatic_date"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Contenido" name="items" invisible="equipment_type not in ('first_aid_kit', 'spill_kit', 'stretcher', 'other')">
+                            <field name="item_ids">
+                                <list editable="bottom" decoration-danger="quantity &lt; min_quantity"><field name="name"/><field name="quantity"/><field name="min_quantity"/><field name="lot"/><field name="expiry_date"/></list>
+                            </field>
+                        </page>
+                        <page string="Inspecciones" name="checks">
+                            <field name="check_ids">
+                                <list decoration-danger="result == 'fail'"><field name="date"/><field name="inspector_id"/><field name="result"/><field name="notes"/><field name="action_id"/></list>
+                                <form>
+                                    <group>
+                                        <group><field name="date"/><field name="inspector_id"/><field name="result"/></group>
+                                        <group><field name="accessible"/><field name="signage"/><field name="physical_ok"/><field name="pressure_ok"/><field name="seal_ok"/><field name="supplies_ok"/></group>
+                                    </group>
+                                    <field name="notes"/>
+                                    <field name="photo" widget="image"/>
+                                </form>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="view_hse_equipment_list" model="ir.ui.view">
+        <field name="name">view_hse_equipment_list</field>
+        <field name="model">hse.emergency.equipment</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="code"/>
+                <field name="name"/>
+                <field name="equipment_type"/>
+                <field name="location_id"/>
+                <field name="exact_location"/>
+                <field name="next_check_date"/>
+                <field name="next_recharge_date"/>
+                <field name="next_hydrostatic_date" optional="hide"/>
+                <field name="status" widget="badge" decoration-danger="status in ('overdue', 'out')" decoration-warning="status == 'due'"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_hse_equipment_search" model="ir.ui.view">
+        <field name="name">view_hse_equipment_search</field>
+        <field name="model">hse.emergency.equipment</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="code"/>
+                <field name="name"/>
+                <field name="location_id"/>
+                <filter name="extinguisher" string="Extintores" domain="[('equipment_type', '=', 'extinguisher')]"/>
+                <filter name="kits" string="Botiquines" domain="[('equipment_type', '=', 'first_aid_kit')]"/>
+                <group><filter name="g_type" string="Tipo" context="{'group_by': 'equipment_type'}"/><filter name="g_loc" string="Ubicación" context="{'group_by': 'location_id'}"/></group>
+            </search>
+        </field>
+    </record>
+    <record id="view_hse_equipment_check_list" model="ir.ui.view">
+        <field name="name">view_hse_equipment_check_list</field>
+        <field name="model">hse.emergency.equipment.check</field>
+        <field name="arch" type="xml">
+            <list decoration-danger="result == 'fail'">
+                <field name="date"/>
+                <field name="equipment_id"/>
+                <field name="inspector_id"/>
+                <field name="result" widget="badge"/>
+                <field name="notes"/>
+            </list>
+        </field>
+    </record>
+    <record id="action_hse_equipment" model="ir.actions.act_window">
+        <field name="name">Equipos de emergencia</field>
+        <field name="res_model">hse.emergency.equipment</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <record id="action_hse_equipment_check" model="ir.actions.act_window">
+        <field name="name">Inspecciones de equipos de emergencia</field>
+        <field name="res_model">hse.emergency.equipment.check</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <record id="view_hse_furat_list" model="ir.ui.view">
+        <field name="name">view_hse_furat_list</field>
+        <field name="model">hse.furat.catalog</field>
+        <field name="arch" type="xml">
+            <list editable="bottom">
+                <field name="catalog_type"/>
+                <field name="code"/>
+                <field name="name"/>
+                <field name="active" optional="hide"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_hse_furat_search" model="ir.ui.view">
+        <field name="name">view_hse_furat_search</field>
+        <field name="model">hse.furat.catalog</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <group><filter name="g_type" string="Catálogo" context="{'group_by': 'catalog_type'}"/></group>
+            </search>
+        </field>
+    </record>
+    <record id="view_hse_furat_export_form" model="ir.ui.view">
+        <field name="name">view_hse_furat_export_form</field>
+        <field name="model">hse.furat.export</field>
+        <field name="arch" type="xml">
+            <form>
+                <group>
+                    <group><field name="date_from"/><field name="date_to"/></group>
+                    <group><field name="arl_id"/><field name="separator"/></group>
+                </group>
+                <div invisible="not file">
+                    <field name="file" filename="file_name" readonly="1"/>
+                    <field name="file_name" invisible="1"/>
+                    <p class="text-muted">Valide el orden de las columnas con la estructura de cargue de su ARL.</p>
+                </div>
+                <footer>
+                    <button name="action_export" type="object" string="Generar archivo" class="btn-primary"/>
+                    <button special="cancel" string="Cerrar"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+    <record id="action_hse_furat_catalog" model="ir.actions.act_window">
+        <field name="name">Catálogos FURAT</field>
+        <field name="res_model">hse.furat.catalog</field>
+        <field name="view_mode">list</field>
+        <field name="context">{'search_default_g_type': 1}</field>
+    </record>
+    <record id="action_hse_furat_export" model="ir.actions.act_window">
+        <field name="name">Exportar AT/EL (FURAT)</field>
+        <field name="res_model">hse.furat.export</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+    <record id="view_safety_incident_form_furat" model="ir.ui.view">
+        <field name="name">view_safety_incident_form_furat</field>
+        <field name="model">safety.incident</field>
+        <field name="inherit_id" ref="hseq_colombia.view_safety_incident_form_co"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='hse_injury_type']" position="replace">
+                <field name="hse_injury_type_ids" widget="many2many_tags" options="{'no_create': True}"/>
+            </xpath>
+            <xpath expr="//field[@name='hse_body_part']" position="replace">
+                <field name="hse_body_part_ids" widget="many2many_tags" options="{'no_create': True}"/>
+            </xpath>
+            <xpath expr="//field[@name='hse_agent']" position="replace">
+                <field name="hse_agent_id" options="{'no_create': True}"/>
+            </xpath>
+            <xpath expr="//field[@name='hse_mechanism']" position="replace">
+                <field name="hse_mechanism_id" options="{'no_create': True}"/>
+                <field name="hse_site_id" options="{'no_create': True}"/>
+                <field name="hse_workday"/>
+                <field name="hse_inside_company"/>
+                <field name="hse_zone"/>
+                <field name="hse_vehicle_id" invisible="hse_at_type != 'traffic'"/>
+                <field name="hse_change_id"/>
+            </xpath>
+        </field>
+    </record>
+    <record id="view_hse_committee_form_composition" model="ir.ui.view">
+        <field name="name">view_hse_committee_form_composition</field>
+        <field name="model">hse.committee</field>
+        <field name="inherit_id" ref="hseq_colombia.view_hse_committee_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet/div[hasclass('oe_title')]" position="before">
+                <div class="alert alert-danger" role="alert" invisible="not composition_issues">
+                    <strong>La conformación no cumple la norma:</strong>
+                    <field name="composition_issues" class="d-block"/>
+                </div>
+                <div class="alert alert-success" role="alert" invisible="composition_issues or not composition_validated">Conformación validada.</div>
+            </xpath>
+            <xpath expr="//field[@name='election_date']" position="after">
+                <field name="worker_count"/>
+                <field name="required_per_side" invisible="committee_type == 'brigada'"/>
+                <field name="alternates_required" invisible="committee_type == 'brigada'"/>
+                <field name="composition_validated" invisible="committee_type == 'brigada'"/>
+                <button name="action_validate_composition" type="object" string="Validar conformación" class="btn-secondary" invisible="committee_type == 'brigada'" colspan="2"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

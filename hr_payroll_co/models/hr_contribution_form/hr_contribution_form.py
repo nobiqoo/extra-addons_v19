@@ -49,7 +49,7 @@ class HrContributionForm(models.Model):
     _description = 'Planilla de aportes'
     _order = 'name'
 
-    name = fields.Char(string='Nombre', readonly=True)
+    name = fields.Char(string='Secuencia de autoliquidación', readonly=True)
     state = fields.Selection(string='Estado', selection=STATE, default='draft')
     period_id = fields.Many2one(
         comodel_name='hr.period', string='Periodo',
@@ -239,6 +239,7 @@ class HrContributionForm(models.Model):
 
             record.error_log = ''
             contribution_line_delete += record.contribution_line_ids.ids
+            num_contracts = len(record.contracts_ids)
             for contract in record.contracts_ids:
                 main_count = 0
                 amount = 0
@@ -248,6 +249,7 @@ class HrContributionForm(models.Model):
                 lines_pila = []
                 data = {}
                 data.update(politics)
+                data['num_contracts'] = num_contracts
                 period = {
                     'start': record.period_id.start,
                     'end': record.period_id.end,
@@ -287,10 +289,13 @@ class HrContributionForm(models.Model):
                     'fiscal_code': data['f_type'],
                 }
                 if data['hr_payroll_co.apply_parafiscal_pila']:
-                    template_line['exonerated'] = not global_ibc >= 10 * \
-                        data['smmlv'] and not data['int'] and not data['apr']
+                    # T9813: con menos de 3 contratos no aplica la exoneracion
+                    # del art. 114-1 E.T.
+                    template_line['exonerated'] = not (global_ibc >= 10 * data['smmlv']
+                        or data['num_contracts'] <= 2) and not data['int'] and not data['apr']
                 else:
-                    template_line['exonerated'] = not data['exceeds_limit_10_smmlv'] and not data['int'] and not data['apr']
+                    # T9813: sin la politica marcada nadie queda exonerado.
+                    template_line['exonerated'] = False
                 if data['f_type'] == '23':
                     template_line['exonerated'] = True
                 template_line.update(CONTRIBUTION_LINE)
@@ -313,6 +318,7 @@ class HrContributionForm(models.Model):
                     }
                     data_prod_line = {}
                     data_prod_line.update(politics)
+                    data_prod_line['num_contracts'] = num_contracts
                     lines_pila_prod = []
                     amount_prod = 0
                     main_count_prod = 0
@@ -345,10 +351,11 @@ class HrContributionForm(models.Model):
                     }
 
                     if data_prod_line['hr_payroll_co.apply_parafiscal_pila']:
-                        template_line_prod['exonerated'] = not global_ibc >= 10 * \
-                            data_prod_line['smmlv'] and not data_prod_line['int'] and not data_prod_line['apr']
+                        template_line_prod['exonerated'] = not (global_ibc >= 10 * data_prod_line['smmlv']
+                            or data_prod_line['num_contracts'] <= 2) and not data_prod_line['int'] and not data_prod_line['apr']
                     else:
-                        template_line_prod['exonerated'] = not data_prod_line['exceeds_limit_10_smmlv'] and not data_prod_line['int'] and not data_prod_line['apr']
+                        # T9813: politica desmarcada -> nadie exonerado.
+                        template_line_prod['exonerated'] = False
 
                     template_line_prod.update(CONTRIBUTION_LINE)
                     for lp in lines_pila_prod:
@@ -560,7 +567,8 @@ class HrContributionForm(models.Model):
                     date_ref, smmlv, exclude_vac_money=True)
                 # El dia 31 no cotiza (no suma en dias) pero cuando el tipo de
                 # ausencia aplica dia 31 si se paga, por lo que debe integrar el IBC.
-                ibc_leave = ibc / 30 * bl[8]
+                days_previous = contract.get_worked_days_previous(date_ref)
+                ibc_leave = ibc / days_previous * bl[8]
                 is_from_prvious_leave = False
                 if data['hr_payroll_co.pay_advance_vacation']:
                     if bl[4].year > bl[6].year:
@@ -598,7 +606,7 @@ class HrContributionForm(models.Model):
                 if contract.apprentice_to_worker_date.day < 31 else 30
             if is_prod_line:
                 first_day = max(first_day, apprentice_day)
-            else:
+            elif is_sen_line:
                 last_day = min(last_day, apprentice_day - 1)
         max_days = max(last_day - first_day + 1, 0)
 
@@ -616,7 +624,7 @@ class HrContributionForm(models.Model):
                 ON PP.id = HP.period_id
             WHERE 
                 HP.contract_id = %(contract)s AND
-                PP.start < %(end)s AND PP.end > %(start)s AND
+                PP.start <= %(end)s AND PP.end >= %(start)s AND
                 HPL.category IN %(categories)s AND
                 (HC.code IS NULL OR HC.code NOT IN %(excludes)s) AND
                 HPL.leave_id IS NULL;
@@ -626,7 +634,7 @@ class HrContributionForm(models.Model):
             'start': period['start'],
             'end': period['end'],
             'categories': categories,
-            'excludes': ('PRIMA', 'PRIMA_LIQ', 'VAC_LIQ')
+            'excludes': ('PRIMA', 'PRIMA_LIQ', 'VAC_LIQ', 'ICES_LIQ')
         }
         earnings = orm._fetchall(cr, query, params)[0][0]
         leave_earning = current_period_leave_earning
@@ -683,7 +691,9 @@ class HrContributionForm(models.Model):
             total_days = last_leave[3]
             start_date = last_leave[4]
             end_date = last_leave[5]
-            if last_leave[1] == 'NO_PAY' and len(last_leave) == 8:
+            # VAC/NO_PAY/PAY se arman con 8 posiciones (valor en [6]);
+            # el resto de ausencias con 9 (valor en [8]).
+            if len(last_leave) == 8:
                 amount = last_leave[6]
             else:
                 amount = last_leave[8]
@@ -849,8 +859,13 @@ class HrContributionForm(models.Model):
             else:
                 new_line['wage_type'] = 'F'
             data['wage_type'] = new_line['wage_type']
+        # Dia de la familia (DF) y licencia de luto (LUT) cotizan con el IBC
+        # del mes anterior y no con el valor pagado en la nomina.
+        prev_ibc_leave = lp[1] == 'PAY' and lp[0] and self.env['hr.leave'].browse(
+            lp[0]).leave_type_id.code in ('DF', 'LUT')
         new_line['eps_ibc'] = self.set_limits_ibc(
-            lp[2] if lp[1] != 'PAY' or data['int'] else lp[6], data['smmlv'] / 30 * lp[3])
+            lp[2] if lp[1] != 'PAY' or data['int'] or prev_ibc_leave else lp[6],
+            data['smmlv'] / 30 * lp[3])
 
         if data['f_type'] == '01' and data['f_subtype'] in ['01', '03', '06', '04', '05']:
             new_line['pens_ibc'] = 0
@@ -928,8 +943,9 @@ class HrContributionForm(models.Model):
         self._apply_pension_reform_calculation(lp, new_line, data)
 
         if data['hr_payroll_co.apply_parafiscal_pila']:
+            # T9813: con menos de 3 contratos no hay exoneracion -> EPS plena.
             rule_eps_condition = new_line['global_ibc'] >= 10 * \
-                data['smmlv'] or data['int'] or data['apr']
+                data['smmlv'] or data['num_contracts'] <= 2 or data['int'] or data['apr']
         else:
             rule_eps_condition = data['exceeds_limit_10_smmlv'] or data['int'] or data['apr']
 
@@ -978,7 +994,8 @@ class HrContributionForm(models.Model):
         new_line['ccf_cot'] = new_line['ccf_ibc'] * new_line['ccf_rate']
 
         if data['hr_payroll_co.apply_parafiscal_pila']:
-            pay_sena = new_line['global_ibc'] >= 10 * data['smmlv']
+            # T9813: con menos de 3 contratos no hay exoneracion -> paga SENA/ICBF.
+            pay_sena = new_line['global_ibc'] >= 10 * data['smmlv'] or data['num_contracts'] <= 2
         else:
             pay_sena = data['exceeds_limit_10_smmlv']
         pay_sena |= data['int']
@@ -1662,9 +1679,15 @@ class HrContributionForm(models.Model):
             if line.leave_id.date_start < self.period_id.start:
                 total_previous = {}
                 previous_pila_value = 0
-                lines_previous = line.leave_id.leave_line_ids.filtered(
-                    lambda x: x.date < self.period_id.start)
-                periods = list(set([x.period_id for x in lines_previous]))
+                dates_previous = line.leave_id.leave_line_ids.filtered(
+                    lambda x: x.date < self.period_id.start).mapped('date')
+                if not dates_previous:
+                    continue
+                periods = self.env['hr.contribution.form'].search([
+                    ('state', '=', 'paid'),
+                    ('period_id.start', '<=', max(dates_previous)),
+                    ('period_id.end', '>=', min(dates_previous)),
+                ]).period_id
                 for period in periods:
                     self.env['hr.concept']._get_total_concepts(
                         self._cr, total_previous, {'start': period.start, 'end': period.end}, line.contract_id.id, ('DED_EPS',))
@@ -1675,8 +1698,8 @@ class HrContributionForm(models.Model):
                     ])
                     previous_pila_value += sum(
                         [x.eps_cot for x in previous_pila])
-                eps_advanced_total += sum(total_previous.values()
-                                          ) - previous_pila_value
+                eps_advanced_total += max(
+                    sum(total_previous.values()) - previous_pila_value, 0)
         return eps_advanced_total
 
     def _apply_pension_reform_calculation(self, lp, new_line, data):

@@ -17,7 +17,7 @@ class WkSchoolColomboClassModality(models.Model):
 
     _name = 'wk.school.colombo.class.modality'
     _inherit = 'wk.company.visibility.mixin'
-    _description = 'Modalidad'
+    _description = 'Programa'
     _order = 'sequence, name'
 
     name = fields.Char(string="Nombre", required=True)

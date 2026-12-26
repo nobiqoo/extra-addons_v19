@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <record id="seq_qms_non_conforming" model="ir.sequence">
+            <field name="name">Producto no conforme</field>
+            <field name="code">qms.non.conforming</field>
+            <field name="prefix">PNC/%(year)s/</field>
+            <field name="padding">5</field>
+            <field name="company_id" eval="False"/>
+        </record>
+        <record id="seq_qms_customer_complaint" model="ir.sequence">
+            <field name="name">PQRS</field>
+            <field name="code">qms.customer.complaint</field>
+            <field name="prefix">PQRS/%(year)s/</field>
+            <field name="padding">5</field>
+            <field name="company_id" eval="False"/>
+        </record>
+        <record id="seq_qms_supplier_evaluation" model="ir.sequence">
+            <field name="name">Evaluación de proveedores</field>
+            <field name="code">qms.supplier.evaluation</field>
+            <field name="prefix">EVP/%(year)s/</field>
+            <field name="padding">5</field>
+            <field name="company_id" eval="False"/>
+        </record>
+        <record id="seq_qms_product_release" model="ir.sequence">
+            <field name="name">Liberación de producto</field>
+            <field name="code">qms.product.release</field>
+            <field name="prefix">LIB/%(year)s/</field>
+            <field name="padding">5</field>
+            <field name="company_id" eval="False"/>
+        </record>
+
+        <record id="cron_qms_calibration" model="ir.cron">
+            <field name="name">Calidad ISO 9001: calibraciones por vencer y equipos vencidos</field>
+            <field name="model_id" ref="model_qms_metrology_equipment"/>
+            <field name="state">code</field>
+            <field name="code">model._cron_calibration()</field>
+            <field name="interval_number">1</field>
+            <field name="interval_type">days</field>
+        </record>
+        <record id="cron_qms_supplier_reevaluation" model="ir.cron">
+            <field name="name">Calidad ISO 9001: reevaluación de proveedores</field>
+            <field name="model_id" ref="model_qms_supplier_evaluation"/>
+            <field name="state">code</field>
+            <field name="code">model._cron_reevaluation()</field>
+            <field name="interval_number">1</field>
+            <field name="interval_type">days</field>
+        </record>
+        <record id="cron_qms_complaint_sla" model="ir.cron">
+            <field name="name">Calidad ISO 9001: PQRS a 48 horas de vencer</field>
+            <field name="model_id" ref="model_qms_customer_complaint"/>
+            <field name="state">code</field>
+            <field name="code">model._cron_sla_warning()</field>
+            <field name="interval_number">1</field>
+            <field name="interval_type">hours</field>
+        </record>
+        <record id="cron_qms_document_review" model="ir.cron">
+            <field name="name">Calidad ISO 9001: revisión de documentos del listado maestro</field>
+            <field name="model_id" ref="model_qms_document"/>
+            <field name="state">code</field>
+            <field name="code">model._cron_review_due()</field>
+            <field name="interval_number">1</field>
+            <field name="interval_type">days</field>
+        </record>
+        <record id="cron_qms_context_review" model="ir.cron">
+            <field name="name">Calidad ISO 9001: revisión del análisis de contexto</field>
+            <field name="model_id" ref="model_qms_context_analysis"/>
+            <field name="state">code</field>
+            <field name="code">model._cron_review_reminder()</field>
+            <field name="interval_number">1</field>
+            <field name="interval_type">days</field>
+        </record>
+    </data>
+</odoo>

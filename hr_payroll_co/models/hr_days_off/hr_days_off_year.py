@@ -12,7 +12,7 @@ class HrDaysOffYear(models.Model):
     _name = 'hr.days.off.year'
     _description = 'Days off year'
 
-    name = fields.Char(string='Nombre', readonly=True)
+    name = fields.Char(string='Nombre del festivo', readonly=True)
     year = fields.Selection(string='Año', selection=get_years, required=True)
     days_off = fields.One2many(
         comodel_name='hr.day.off', inverse_name='year_id', string='Festivos')

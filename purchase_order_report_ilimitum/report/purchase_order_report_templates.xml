@@ -1,0 +1,149 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <template id="report_purchaseorder_document_ilimitum" inherit_id="purchase.report_purchaseorder_document">
+
+        <!-- Center the page number in the footer. Scoped to this report only. -->
+        <xpath expr="(//div[hasclass('page')]/div[hasclass('oe_structure')])[1]" position="before">
+            <style>
+                .footer .o_footer_content { position: relative; }
+                .footer .o_footer_content div:has(&gt; .page),
+                .footer .o_footer_content span:has(&gt; .page) {
+                    position: absolute;
+                    left: 0;
+                    right: 0;
+                    bottom: 0;
+                    width: 100%;
+                    text-align: center;
+                }
+            </style>
+        </xpath>
+
+        <!-- Title + Purpose (partner_ref), moved next to the vendor's address so they show near the top on every report layout. Set once, before information_block, so the shipping address can reuse it as a spacer. -->
+        <xpath expr="//t[@t-set='address']" position="before">
+            <t t-set="ilimitum_title_block">
+                <div class="text-end mb-2">
+                    <h3 class="mb-1">
+                        <t t-if="o.state in ['draft', 'sent', 'to approve']">Request for Quotation #<span t-field="o.name"/></t>
+                        <t t-if="o.state == 'purchase'">Purchase Order #<span t-field="o.name"/></t>
+                        <t t-if="o.state == 'cancel'">Cancelled Purchase Order #<span t-field="o.name"/></t>
+                    </h3>
+                    <div t-if="o.partner_ref" class="mt-3">
+                        <strong class="d-block mb-2">Purpose</strong>
+                        <div t-field="o.partner_ref"/>
+                    </div>
+                </div>
+            </t>
+            <!-- Invisible copy of the title, as wide as the vendor's column (col-10 of col-6 = col-5), so the shipping address lines start exactly at the vendor's first line whatever the title's height. The heading is pulled up to sit right above them: -1em, measured under wkhtmltopdf (its 1.5em line minus the 0.5em the copy ends short of the vendor's first line). -->
+            <t t-set="ilimitum_title_spacer">
+                <style>
+                    div[name='information_block'] > strong:first-of-type { margin-top: 0 !important; line-height: 1.5; }
+                </style>
+                <div class="row" style="visibility: hidden; margin-bottom: -1em;">
+                    <div class="col-10"><t t-out="ilimitum_title_block"/></div>
+                </div>
+            </t>
+        </xpath>
+        <xpath expr="//div[@t-field='o.partner_id']" position="before">
+            <t t-out="ilimitum_title_block"/>
+        </xpath>
+        <xpath expr="//div[@name='purchase_shipping_address']/../preceding-sibling::strong[1]" position="before">
+            <t t-out="ilimitum_title_spacer"/>
+        </xpath>
+        <xpath expr="//div[@t-field='o.picking_type_id.warehouse_id.partner_id']/../preceding-sibling::strong[1]" position="before">
+            <t t-out="ilimitum_title_spacer"/>
+        </xpath>
+
+        <!-- Vendor email, below the VAT: adding "email" to the contact widget would place it before the VAT and without an icon (no_marker). -->
+        <xpath expr="//div[@t-field='o.partner_id']" position="after">
+            <div t-if="o.partner_id.email" class="d-flex align-items-center gap-1">
+                <i class="fa fa-envelope fa-fw" role="img" aria-label="Email" title="Email"/>
+                <span t-field="o.partner_id.email"/>
+            </div>
+        </xpath>
+
+        <!-- Shipping address email: explicit delivery address. -->
+        <xpath expr="//div[@name='purchase_shipping_address']" position="after">
+            <div t-if="o.dest_address_id.email" class="d-flex align-items-center gap-1">
+                <i class="fa fa-envelope fa-fw" role="img" aria-label="Email" title="Email"/>
+                <span t-field="o.dest_address_id.email"/>
+            </div>
+        </xpath>
+
+        <!-- Shipping address email: warehouse fallback, added by purchase_stock. -->
+        <xpath expr="//div[@t-field='o.picking_type_id.warehouse_id.partner_id']" position="after">
+            <div t-if="o.picking_type_id.warehouse_id.partner_id.email" class="d-flex align-items-center gap-1">
+                <i class="fa fa-envelope fa-fw" role="img" aria-label="Email" title="Email"/>
+                <span t-field="o.picking_type_id.warehouse_id.partner_id.email"/>
+            </div>
+        </xpath>
+
+        <!-- Title now shown above; drop the shared full-width heading everywhere. -->
+        <xpath expr="//t[@t-set='layout_document_title']" position="replace">
+            <t t-set="layout_document_title"/>
+        </xpath>
+
+        <!-- Created by / Authorized by, next to the Buyer. -->
+        <xpath expr="//div[@id='informations']/div[@t-if='o.user_id']" position="after">
+            <div class="col">
+                <strong>Created by</strong>
+                <div t-field="o.create_uid"/>
+            </div>
+            <t t-set="ilimitum_authorized_by" t-value="o._get_ilimitum_report_authorized_by()"/>
+            <div t-if="ilimitum_authorized_by" class="col">
+                <strong>Authorized by</strong>
+                <div t-out="ilimitum_authorized_by.name"/>
+            </div>
+        </xpath>
+
+        <!-- Already shown as "Purpose" above; drop the duplicate here. -->
+        <xpath expr="//div[@id='informations']/div[@t-if='o.partner_ref']" position="replace"/>
+
+        <!-- Product code column. -->
+        <xpath expr="//th[@name='th_description']" position="before">
+            <th name="th_code" class="text-start"><strong>Code</strong></th>
+        </xpath>
+        <xpath expr="//td[@id='product']" position="before">
+            <td class="text-start">
+                <span t-field="line.product_id.default_code"/>
+            </td>
+        </xpath>
+
+        <!-- Analytic distribution column. -->
+        <xpath expr="//th[@name='th_quantity']" position="before">
+            <th name="th_analytic_distribution" class="text-start"><strong>Analytic Distribution</strong></th>
+        </xpath>
+        <xpath expr="//td[@id='product']" position="after">
+            <td class="text-start">
+                <span t-out="', '.join(line.distribution_analytic_account_ids.mapped('display_name'))"/>
+            </td>
+        </xpath>
+
+        <!-- Total in words. "d-block" is required for "mb-2" to have any effect on an inline <strong>. -->
+        <xpath expr="//div[@id='total']/div[hasclass('col-4')]" position="before">
+            <div class="col-8">
+                <strong class="d-block mb-2">Amount in words</strong>
+                <p t-out="o._get_ilimitum_report_amount_in_words()"/>
+            </div>
+        </xpath>
+
+        <!-- Use a div instead of <p>: o.note is Html and usually starts with its own <p>, and nested <p> tags get split by the browser, showing as a stray blank line. -->
+        <xpath expr="//p[@t-field='o.note']" position="replace">
+            <div t-field="o.note"/>
+        </xpath>
+        <xpath expr="//div[@t-field='o.note']" position="before">
+            <strong class="d-block mt-4 mb-2">Observations</strong>
+        </xpath>
+        <!-- Company-wide observations (Purchase settings), on their own line after the order's. -->
+        <xpath expr="//div[@t-field='o.note']" position="after">
+            <div t-if="o.company_id.purchase_report_observations" t-field="o.company_id.purchase_report_observations" class="mt-2"/>
+        </xpath>
+
+        <!-- Rename "Payment Terms". Matched via the adjacent t-field, not the label text: that text is translated per partner language before this view is combined, so a text-based xpath breaks for any non-default language. -->
+        <xpath expr="//span[@t-field='o.payment_term_id']/preceding-sibling::strong[1]" position="replace">
+            <strong class="d-block mt-4 mb-2">Payment Details: </strong>
+        </xpath>
+
+    </template>
+
+</odoo>

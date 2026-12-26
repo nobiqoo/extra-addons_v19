@@ -10,6 +10,7 @@
                 <field name="eligible_student_ids" invisible="1"/>
                 <group string="Información del certificado">
                     <group>
+                        <field name="modality_id" options="{'no_create_edit': True, 'no_create': True, 'no_edit': True}"/>
                         <field name="program_type_id" options="{'no_create_edit': True, 'no_create': True, 'no_edit': True}"/>
                         <field name="population_type" invisible="is_advanced"
                                required="not is_advanced"/>
@@ -34,7 +35,15 @@
                            widget="many2many_tags"/>
                 </group>
 
-                <group string="Datos de registro (manuales)" invisible="is_advanced">
+                <!-- Programa Avanzado: no lleva Libro/Folio/Acta; en su lugar se
+                     escribe la mención honorífica, el énfasis o las
+                     habilidades que se imprimen bajo el nombre del curso. -->
+                <group string="Mención honorífica / información adicional" invisible="not is_advanced">
+                    <field name="texto_adicional" nolabel="1" colspan="2"
+                           placeholder="Mención honorífica, énfasis o habilidades específicas que se imprimen bajo el nombre del curso"/>
+                </group>
+
+                <group string="Datos de registro (manuales): Libro, Folio y Acta" invisible="is_advanced">
                     <field name="libro_folio_mode" widget="radio"/>
                     <group invisible="libro_folio_mode == 'individual'">
                         <field name="libro"/>

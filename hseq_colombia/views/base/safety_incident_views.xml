@@ -1,0 +1,248 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_safety_incident_list" model="ir.ui.view">
+        <field name="name">safety.incident.list</field>
+        <field name="model">safety.incident</field>
+        <field name="arch" type="xml">
+            <list decoration-danger="risk_level == 'extreme'" decoration-warning="risk_level == 'high'"
+                  decoration-muted="state == 'cancelled'">
+                <field name="reference"/>
+                <field name="name"/>
+                <field name="date"/>
+                <field name="incident_type"/>
+                <field name="severity"/>
+                <field name="risk_level" widget="badge"
+                       decoration-success="risk_level == 'low'" decoration-info="risk_level == 'medium'"
+                       decoration-warning="risk_level == 'high'" decoration-danger="risk_level == 'extreme'"/>
+                <field name="location_id" optional="show"/>
+                <field name="department_id" optional="hide"/>
+                <field name="reporter_id" optional="hide"/>
+                <field name="company_id" groups="base.group_multi_company" optional="hide"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_safety_incident_form" model="ir.ui.view">
+        <field name="name">safety.incident.form</field>
+        <field name="model">safety.incident</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_investigate" string="Iniciar investigación" type="object"
+                            class="btn-primary" invisible="state != 'draft'"
+                            groups="hseq_colombia.group_safety_user"/>
+                    <button name="action_require_action" string="Terminar investigación" type="object"
+                            class="btn-primary" invisible="state != 'investigating'"
+                            groups="hseq_colombia.group_safety_user"/>
+                    <button name="action_resolve" string="Marcar resuelto" type="object"
+                            class="btn-primary" invisible="state != 'action'"
+                            groups="hseq_colombia.group_safety_user"/>
+                    <button name="action_close" string="Cerrar" type="object" class="btn-primary"
+                            invisible="state not in ('resolved', 'draft') or (state == 'draft' and incident_type != 'near_miss')"
+                            groups="hseq_colombia.group_safety_manager"/>
+                    <button name="action_send_report" string="Enviar por correo" type="object"
+                            invisible="state == 'cancelled'"
+                            groups="hseq_colombia.group_safety_user"/>
+                    <button name="action_cancel" string="Anular" type="object"
+                            invisible="state not in ('draft', 'investigating', 'action')"
+                            groups="hseq_colombia.group_safety_manager"/>
+                    <button name="action_reset_draft" string="Reabrir" type="object"
+                            invisible="state != 'cancelled'"
+                            groups="hseq_colombia.group_safety_manager"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,investigating,action,resolved,closed"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_actions" type="object" class="oe_stat_button" icon="fa-tasks"
+                                groups="hseq_colombia.group_safety_user">
+                            <field name="action_count" widget="statinfo" string="Acciones"/>
+                        </button>
+                        <button name="action_view_similar" type="object" class="oe_stat_button" icon="fa-clone"
+                                groups="hseq_colombia.group_safety_user">
+                            <field name="similar_incident_count" widget="statinfo" string="Similares"/>
+                        </button>
+                        <button name="action_view_attachments" type="object" class="oe_stat_button" icon="fa-paperclip">
+                            <field name="attachment_count" widget="statinfo" string="Adjuntos"/>
+                        </button>
+                    </div>
+                    <div class="oe_title">
+                        <field name="reference" readonly="1" class="text-muted"/>
+                        <h1><field name="name" placeholder="Qué ocurrió (resumen)"/></h1>
+                    </div>
+                    <group name="main">
+                        <group name="event">
+                            <field name="date"/>
+                            <field name="incident_type"/>
+                            <field name="severity"/>
+                            <field name="risk_level" widget="badge"/>
+                        </group>
+                        <group name="place">
+                            <field name="location_id"/>
+                            <field name="location_detail"/>
+                            <field name="department_id"/>
+                            <field name="reporter_id"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Descripción" name="description">
+                            <field name="description" placeholder="Describa los hechos: qué, cómo, dónde y quiénes."/>
+                            <group>
+                                <group>
+                                    <field name="injury_involved"/>
+                                    <field name="injured_employee_ids" widget="many2many_tags"
+                                           invisible="not injury_involved"/>
+                                </group>
+                                <group>
+                                    <field name="witness_ids" widget="many2many_tags"/>
+                                </group>
+                            </group>
+                        </page>
+                        <page string="Investigación" name="investigation"
+                              groups="hseq_colombia.group_safety_user">
+                            <group>
+                                <group>
+                                    <field name="investigation_lead_id"/>
+                                    <field name="investigation_team_ids" widget="many2many_tags"/>
+                                    <field name="root_cause_category"/>
+                                </group>
+                                <group>
+                                    <field name="likelihood"/>
+                                    <field name="impact"/>
+                                    <field name="investigation_start_date"/>
+                                    <field name="investigation_end_date"/>
+                                </group>
+                            </group>
+                            <label for="investigation_findings"/>
+                            <field name="investigation_findings"/>
+                        </page>
+                        <page string="Acciones" name="actions"
+                              groups="hseq_colombia.group_safety_user">
+                            <field name="action_ids" context="{'default_company_id': company_id}">
+                                <list editable="bottom">
+                                    <field name="name"/>
+                                    <field name="action_type"/>
+                                    <field name="assigned_to"/>
+                                    <field name="due_date"/>
+                                    <field name="priority" widget="priority"/>
+                                    <field name="state" widget="badge"/>
+                                    <field name="company_id" column_invisible="1"/>
+                                </list>
+                            </field>
+                            <group>
+                                <field name="corrective_actions"/>
+                                <field name="preventive_measures"/>
+                                <field name="lessons_learned"/>
+                            </group>
+                        </page>
+                        <page string="Respuesta y costos" name="costs"
+                              groups="hseq_colombia.group_safety_user">
+                            <group>
+                                <group string="Respuesta">
+                                    <field name="emergency_team_id"/>
+                                    <field name="response_time"/>
+                                    <field name="equipment_involved"/>
+                                    <field name="downtime_hours"/>
+                                </group>
+                                <group string="Costos">
+                                    <field name="currency_id" invisible="1"/>
+                                    <field name="repair_cost"/>
+                                    <field name="production_loss"/>
+                                    <field name="other_cost"/>
+                                    <field name="total_cost"/>
+                                </group>
+                            </group>
+                        </page>
+                        <page string="Línea de tiempo" name="timeline"
+                              groups="hseq_colombia.group_safety_user">
+                            <field name="timeline_ids">
+                                <list editable="bottom">
+                                    <field name="date"/>
+                                    <field name="user_id"/>
+                                    <field name="action"/>
+                                    <field name="notes"/>
+                                </list>
+                            </field>
+                            <group>
+                                <field name="closed_date"/>
+                                <field name="days_to_close"/>
+                            </group>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_safety_incident_search" model="ir.ui.view">
+        <field name="name">safety.incident.search</field>
+        <field name="model">safety.incident</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="reference"/>
+                <field name="location_id"/>
+                <field name="department_id"/>
+                <field name="injured_employee_ids"/>
+                <filter name="open" string="Abiertos" domain="[('state', 'in', ('draft', 'investigating', 'action'))]"/>
+                <filter name="closed" string="Cerrados" domain="[('state', '=', 'closed')]"/>
+                <separator/>
+                <filter name="lost_time" string="Con incapacidad o mortales" domain="[('incident_type', 'in', ('lost_time', 'fatality'))]"/>
+                <filter name="near_miss" string="Casi accidentes" domain="[('incident_type', '=', 'near_miss')]"/>
+                <filter name="high_risk" string="Riesgo alto o extremo" domain="[('risk_level', 'in', ('high', 'extreme'))]"/>
+                <separator/>
+                <filter name="this_year" string="Este año" date="date" default_period="year"/>
+                <filter name="my" string="Reportados por mí" domain="[('reporter_id', '=', uid)]"/>
+                <group>
+                    <filter name="group_type" string="Tipo" context="{'group_by': 'incident_type'}"/>
+                    <filter name="group_state" string="Estado" context="{'group_by': 'state'}"/>
+                    <filter name="group_department" string="Departamento" context="{'group_by': 'department_id'}"/>
+                    <filter name="group_month" string="Mes" context="{'group_by': 'date:month'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="view_safety_incident_pivot" model="ir.ui.view">
+        <field name="name">safety.incident.pivot</field>
+        <field name="model">safety.incident</field>
+        <field name="arch" type="xml">
+            <pivot>
+                <field name="date" interval="month" type="col"/>
+                <field name="incident_type" type="row"/>
+                <field name="total_cost" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="view_safety_incident_graph" model="ir.ui.view">
+        <field name="name">safety.incident.graph</field>
+        <field name="model">safety.incident</field>
+        <field name="arch" type="xml">
+            <graph type="bar" stacked="1">
+                <field name="date" interval="month"/>
+                <field name="incident_type"/>
+            </graph>
+        </field>
+    </record>
+
+    <record id="action_safety_incident" model="ir.actions.act_window">
+        <field name="name">Eventos</field>
+        <field name="res_model">safety.incident</field>
+        <field name="view_mode">list,form,pivot,graph</field>
+        <field name="context">{'search_default_open': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Reporte el primer evento de SST</p>
+            <p>Incidentes, casi accidentes, accidentes y daños a la propiedad.</p>
+        </field>
+    </record>
+
+    <record id="action_safety_incident_report_mine" model="ir.actions.act_window">
+        <field name="name">Reportar un evento</field>
+        <field name="res_model">safety.incident</field>
+        <field name="view_mode">form,list</field>
+        <field name="target">current</field>
+    </record>
+</odoo>

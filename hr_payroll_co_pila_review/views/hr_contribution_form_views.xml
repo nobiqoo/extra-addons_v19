@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="hr_contribution_form_form_pila_review" model="ir.ui.view">
+        <field name="name">hr.contribution.form.form.pila.review</field>
+        <field name="model">hr.contribution.form</field>
+        <field name="inherit_id" ref="hr_payroll_co.hr_contribution_form_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header/button[@name='set_file_pila']" position="before">
+                <button name="action_pila_review" string="Revisar PILA" type="object" class="btn-primary"
+                        invisible="not contribution_line_ids"/>
+                <button name="action_pila_review_xlsx" string="Excel de revisión" type="object"
+                        invisible="not contribution_line_ids"/>
+                <button name="action_pila_review_ai" string="Analizar con IA" type="object"
+                        invisible="not contribution_line_ids"
+                        confirm="Se enviarán a su proveedor de IA las bases, conceptos de nómina y líneas de la planilla (anonimizados según Ajustes). ¿Continuar?"/>
+                <button name="action_pila_ask_ai" string="Consultar al asistente" type="object"
+                        invisible="not contribution_line_ids"/>
+            </xpath>
+            <xpath expr="//sheet/div[@name='title']" position="before">
+                <div class="oe_button_box" name="button_box">
+                    <button name="action_view_pila_findings" type="object" class="oe_stat_button" icon="fa-exclamation-triangle"
+                            invisible="pila_review_status == 'not_reviewed'">
+                        <div class="o_stat_info">
+                            <span class="o_stat_value text-danger"><field name="pila_error_count"/></span>
+                            <span class="o_stat_text">Errores</span>
+                        </div>
+                    </button>
+                    <button name="action_view_pila_findings" type="object" class="oe_stat_button" icon="fa-flag"
+                            invisible="pila_review_status == 'not_reviewed'">
+                        <div class="o_stat_info">
+                            <span class="o_stat_value text-warning"><field name="pila_warning_count"/></span>
+                            <span class="o_stat_text">Advertencias</span>
+                        </div>
+                    </button>
+                    <button name="action_view_pila_findings" type="object" class="oe_stat_button" icon="fa-magic"
+                            invisible="pila_ai_count == 0">
+                        <field name="pila_ai_count" widget="statinfo" string="Sugerencias IA"/>
+                    </button>
+                    <button name="action_view_pila_queries" type="object" class="oe_stat_button" icon="fa-comments"
+                            invisible="pila_query_count == 0">
+                        <field name="pila_query_count" widget="statinfo" string="Consultas IA"/>
+                    </button>
+                </div>
+                <div class="alert alert-danger" role="alert" invisible="pila_review_status != 'errors'">
+                    La revisión encontró errores abiertos. Revise la pestaña "Revisión PILA" antes de generar el archivo.
+                </div>
+                <div class="alert alert-warning" role="alert" invisible="pila_review_status != 'warnings'">
+                    La revisión no encontró errores, pero hay advertencias por validar.
+                </div>
+                <div class="alert alert-success" role="alert" invisible="pila_review_status != 'ok'">
+                    Planilla revisada sin hallazgos abiertos.
+                </div>
+            </xpath>
+            <xpath expr="//field[@name='contribution_line_ids']/list/field[@name='employee_id']" position="after">
+                <field name="pila_max_severity" string="Revisión" widget="badge" optional="show"
+                       decoration-danger="pila_max_severity == 'error'" decoration-warning="pila_max_severity == 'warning'"
+                       decoration-info="pila_max_severity == 'info'"/>
+                <field name="pila_finding_count" string="Hallazgos" optional="show"/>
+            </xpath>
+            <xpath expr="//notebook" position="inside">
+                <page name="page_pila_review" string="Revisión PILA">
+                    <group>
+                        <group>
+                            <field name="pila_review_status"/>
+                            <field name="pila_review_date"/>
+                            <field name="pila_review_user_id"/>
+                            <field name="pila_review_unsupported" invisible="not pila_review_unsupported"/>
+                        </group>
+                        <group>
+                            <field name="pila_review_file" filename="pila_review_file_name" invisible="not pila_review_file"/>
+                            <field name="pila_review_file_name" invisible="1"/>
+                            <field name="pila_ai_provider" invisible="not pila_ai_date"/>
+                            <field name="pila_ai_model" invisible="not pila_ai_date"/>
+                            <field name="pila_ai_date" invisible="not pila_ai_date"/>
+                        </group>
+                    </group>
+                    <group string="Conclusión del asistente IA" invisible="not pila_ai_summary">
+                        <field name="pila_ai_summary" nolabel="1" colspan="2"/>
+                    </group>
+                    <field name="pila_open_finding_ids"
+                           context="{'default_contribution_id': id, 'list_view_ref': 'hr_payroll_co_pila_review.hr_pila_review_finding_list'}"/>
+                    <group string="Última solicitud enviada a la IA" groups="base.group_no_one" invisible="not pila_ai_date">
+                        <field name="pila_ai_request" nolabel="1" colspan="2" groups="hr_payroll_co.manager_payslip"/>
+                    </group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="hr_contribution_form_tree_pila_review" model="ir.ui.view">
+        <field name="name">hr.contribution.form.tree.pila.review</field>
+        <field name="model">hr.contribution.form</field>
+        <field name="inherit_id" ref="hr_payroll_co.hr_contribution_form_tree"/>
+        <field name="arch" type="xml">
+            <xpath expr="//list" position="inside">
+                <field name="pila_review_status" widget="badge" optional="show"
+                       decoration-danger="pila_review_status == 'errors'" decoration-warning="pila_review_status == 'warnings'"
+                       decoration-success="pila_review_status == 'ok'"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

@@ -1,0 +1,337 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="mm_ai_tool_formats" model="ir.actions.server">
+        <field name="name">Exógena: Formatos del año</field>
+        <field name="state">code</field>
+        <field name="use_in_ai" eval="True"/>
+        <field name="model_id" ref="model_mag_media_ai_tools"/>
+        <field name="code">ai['result'] = model._ai_tool_formats(year=year)</field>
+        <field name="ai_tool_description">Lista los formatos de exógena con su configuración vigente para un año gravable: versión, motor, tope, conceptos y cuentas relacionadas.</field>
+        <field name="ai_tool_schema">{
+ "type": "object",
+ "properties": {
+  "year": {
+   "type": "number",
+   "description": "Año gravable (p. ej. 2025). Si no se indica, el año anterior al actual."
+  }
+ },
+ "required": []
+}</field>
+    </record>
+
+    <record id="mm_ai_tool_format_detail" model="ir.actions.server">
+        <field name="name">Exógena: Detalle de un formato</field>
+        <field name="state">code</field>
+        <field name="use_in_ai" eval="True"/>
+        <field name="model_id" ref="model_mag_media_ai_tools"/>
+        <field name="code">ai['result'] = model._ai_tool_format_detail(format_code=format_code, year=year, concept_code=concept_code)</field>
+        <field name="ai_tool_description">Devuelve la configuración de un formato: conceptos, columnas de cada concepto (letra, tipo de valor), cuentas, etiquetas, diarios, columnas del archivo, tope y reglas de la norma. Úsala para responder qué cuentas van en un concepto.</field>
+        <field name="ai_tool_schema">{
+ "type": "object",
+ "properties": {
+  "format_code": {
+   "type": "string",
+   "description": "Código del formato, p. ej. 1001"
+  },
+  "year": {
+   "type": "number",
+   "description": "Año gravable"
+  },
+  "concept_code": {
+   "type": "string",
+   "description": "Opcional: solo este concepto, p. ej. 5007"
+  }
+ },
+ "required": [
+  "format_code"
+ ]
+}</field>
+    </record>
+
+    <record id="mm_ai_tool_explain_calculation" model="ir.actions.server">
+        <field name="name">Exógena: Cómo se calcula un formato</field>
+        <field name="state">code</field>
+        <field name="use_in_ai" eval="True"/>
+        <field name="model_id" ref="model_mag_media_ai_tools"/>
+        <field name="code">ai['result'] = model._ai_tool_explain_calculation(format_code=format_code, year=year)</field>
+        <field name="ai_tool_description">Explica paso a paso cómo se calculan los valores del formato (tipos de valor, tope y cuantías menores, signo, limpieza y validaciones), según su configuración real.</field>
+        <field name="ai_tool_schema">{
+ "type": "object",
+ "properties": {
+  "format_code": {
+   "type": "string",
+   "description": "Código del formato"
+  },
+  "year": {
+   "type": "number",
+   "description": "Año gravable"
+  }
+ },
+ "required": [
+  "format_code"
+ ]
+}</field>
+    </record>
+
+    <record id="mm_ai_tool_account_lookup" model="ir.actions.server">
+        <field name="name">Exógena: Buscar una cuenta</field>
+        <field name="state">code</field>
+        <field name="use_in_ai" eval="True"/>
+        <field name="model_id" ref="model_mag_media_ai_tools"/>
+        <field name="code">ai['result'] = model._ai_tool_account_lookup(query=query, year=year)</field>
+        <field name="ai_tool_description">Busca cuentas por código o nombre y dice en qué formato, concepto y columna están relacionadas, sus propuestas y las lecciones que aplican.</field>
+        <field name="ai_tool_schema">{
+ "type": "object",
+ "properties": {
+  "query": {
+   "type": "string",
+   "description": "Código (o prefijo) o parte del nombre de la cuenta"
+  },
+  "year": {
+   "type": "number",
+   "description": "Año gravable"
+  }
+ },
+ "required": [
+  "query"
+ ]
+}</field>
+    </record>
+
+    <record id="mm_ai_tool_threshold" model="ir.actions.server">
+        <field name="name">Exógena: Tope de cuantías menores</field>
+        <field name="state">code</field>
+        <field name="use_in_ai" eval="True"/>
+        <field name="model_id" ref="model_mag_media_ai_tools"/>
+        <field name="code">ai['result'] = model._ai_tool_threshold(format_code=format_code, year=year)</field>
+        <field name="ai_tool_description">Calcula el tope de cuantías menores de un formato en pesos para un año gravable, convirtiendo UVT con la UVT registrada.</field>
+        <field name="ai_tool_schema">{
+ "type": "object",
+ "properties": {
+  "format_code": {
+   "type": "string",
+   "description": "Código del formato"
+  },
+  "year": {
+   "type": "number",
+   "description": "Año gravable"
+  }
+ },
+ "required": [
+  "format_code"
+ ]
+}</field>
+    </record>
+
+    <record id="mm_ai_tool_validate" model="ir.actions.server">
+        <field name="name">Exógena: Validar un formato</field>
+        <field name="state">code</field>
+        <field name="use_in_ai" eval="True"/>
+        <field name="model_id" ref="model_mag_media_ai_tools"/>
+        <field name="code">ai['result'] = model._ai_tool_validate(format_code=format_code, year=year, date_from=date_from, date_to=date_to)</field>
+        <field name="ai_tool_description">Ejecuta las validaciones del formato para el año (cuadre con la balanza por grupo de cuentas, cuentas sin relacionar, signo contrario, cuentas en varios conceptos, movimientos sin tercero) y devuelve el resumen. Deja la ejecución registrada.</field>
+        <field name="ai_tool_schema">{
+ "type": "object",
+ "properties": {
+  "format_code": {
+   "type": "string",
+   "description": "Código del formato"
+  },
+  "year": {
+   "type": "number",
+   "description": "Año gravable"
+  },
+  "date_from": {
+   "type": "string",
+   "description": "Opcional, AAAA-MM-DD"
+  },
+  "date_to": {
+   "type": "string",
+   "description": "Opcional, AAAA-MM-DD"
+  }
+ },
+ "required": [
+  "format_code"
+ ]
+}</field>
+    </record>
+
+    <record id="mm_ai_tool_last_run" model="ir.actions.server">
+        <field name="name">Exógena: Última exportación</field>
+        <field name="state">code</field>
+        <field name="use_in_ai" eval="True"/>
+        <field name="model_id" ref="model_mag_media_ai_tools"/>
+        <field name="code">ai['result'] = model._ai_tool_last_run(format_code=format_code, year=year)</field>
+        <field name="ai_tool_description">Resume la última exportación o validación del formato: filas, cuantías menores, totales y problemas más frecuentes (sin datos de terceros).</field>
+        <field name="ai_tool_schema">{
+ "type": "object",
+ "properties": {
+  "format_code": {
+   "type": "string",
+   "description": "Código del formato"
+  },
+  "year": {
+   "type": "number",
+   "description": "Año gravable"
+  }
+ },
+ "required": [
+  "format_code"
+ ]
+}</field>
+    </record>
+
+    <record id="mm_ai_tool_resolutions" model="ir.actions.server">
+        <field name="name">Exógena: Resoluciones y cambios</field>
+        <field name="state">code</field>
+        <field name="use_in_ai" eval="True"/>
+        <field name="model_id" ref="model_mag_media_ai_tools"/>
+        <field name="code">ai['result'] = model._ai_tool_resolutions(resolution=resolution)</field>
+        <field name="ai_tool_description">Lista las resoluciones registradas con su resumen y los cambios propuestos, aceptados o rechazados.</field>
+        <field name="ai_tool_schema">{
+ "type": "object",
+ "properties": {
+  "resolution": {
+   "type": "string",
+   "description": "Opcional: número o nombre de la resolución"
+  }
+ },
+ "required": []
+}</field>
+    </record>
+
+    <record id="mm_ai_tool_lessons" model="ir.actions.server">
+        <field name="name">Exógena: Lecciones aprendidas</field>
+        <field name="state">code</field>
+        <field name="use_in_ai" eval="True"/>
+        <field name="model_id" ref="model_mag_media_ai_tools"/>
+        <field name="code">ai['result'] = model._ai_tool_lessons(format_code=format_code, account_code=account_code)</field>
+        <field name="ai_tool_description">Devuelve las lecciones aprobadas y los criterios de la compañía que aplican a un formato o a una cuenta. Consúltalas antes de recomendar una relación de cuentas.</field>
+        <field name="ai_tool_schema">{
+ "type": "object",
+ "properties": {
+  "format_code": {
+   "type": "string",
+   "description": "Opcional: código del formato"
+  },
+  "account_code": {
+   "type": "string",
+   "description": "Opcional: código de cuenta"
+  }
+ },
+ "required": []
+}</field>
+    </record>
+
+    <record id="mm_ai_tool_save_lesson" model="ir.actions.server">
+        <field name="name">Exógena: Guardar una lección</field>
+        <field name="state">code</field>
+        <field name="use_in_ai" eval="True"/>
+        <field name="model_id" ref="model_mag_media_ai_tools"/>
+        <field name="code">ai['result'] = model._ai_tool_save_lesson(title=title, content=content, kind=kind, format_code=format_code, concept_code=concept_code, column_key=column_key, account_prefix=account_prefix)</field>
+        <field name="ai_tool_description">Guarda una lección propuesta cuando el usuario corrige un criterio o pide que lo recuerdes. Queda pendiente de aprobación de un contador.</field>
+        <field name="ai_tool_schema">{
+ "type": "object",
+ "properties": {
+  "title": {
+   "type": "string",
+   "description": "Título corto"
+  },
+  "content": {
+   "type": "string",
+   "description": "La lección, entendible sin esta conversación: qué pasó y qué hacer"
+  },
+  "kind": {
+   "type": "string",
+   "description": "correction, rule, norm, calc u other"
+  },
+  "format_code": {
+   "type": "string",
+   "description": "Opcional"
+  },
+  "concept_code": {
+   "type": "string",
+   "description": "Opcional"
+  },
+  "column_key": {
+   "type": "string",
+   "description": "Opcional: letra de la columna"
+  },
+  "account_prefix": {
+   "type": "string",
+   "description": "Opcional: prefijo de cuenta"
+  }
+ },
+ "required": [
+  "title",
+  "content",
+  "kind"
+ ]
+}</field>
+    </record>
+
+    <record id="mm_ai_tool_partner_check" model="ir.actions.server">
+        <field name="name">Exógena: Consultar un tercero</field>
+        <field name="state">code</field>
+        <field name="use_in_ai" eval="True"/>
+        <field name="model_id" ref="model_mag_media_ai_tools"/>
+        <field name="code">ai['result'] = model._ai_tool_partner_check(format_code=format_code, identification=identification, year=year)</field>
+        <field name="ai_tool_description">Dice, para un tercero (por identificación), sus valores por concepto en un formato y si va al detalle o a cuantías menores. Solo funciona si la compañía lo autorizó.</field>
+        <field name="ai_tool_schema">{
+ "type": "object",
+ "properties": {
+  "format_code": {
+   "type": "string",
+   "description": "Código del formato"
+  },
+  "identification": {
+   "type": "string",
+   "description": "Número de identificación sin dígito de verificación"
+  },
+  "year": {
+   "type": "number",
+   "description": "Año gravable"
+  }
+ },
+ "required": [
+  "format_code",
+  "identification"
+ ]
+}</field>
+    </record>
+
+    <!-- Temas -->
+    <record id="ai_topic_mag_media_query" model="ai.topic">
+        <field name="name">Consultas de exógena</field>
+        <field name="description">Configuración de formatos, cálculos, cuentas, validaciones y norma de medios magnéticos.</field>
+        <field name="instructions">Para cualquier pregunta sobre formatos, conceptos, cuentas, topes, cálculos, validaciones o resoluciones de exógena, consulta primero las herramientas "Exógena"; no respondas de memoria sobre la configuración de la compañía. Los valores y los topes los calculan las herramientas: nunca los calcules tú. Si el año gravable no está claro, usa el año anterior al actual y dilo.</field>
+        <field name="tool_ids" eval="[(6, 0, [ref('mm_ai_tool_formats'), ref('mm_ai_tool_format_detail'), ref('mm_ai_tool_explain_calculation'), ref('mm_ai_tool_account_lookup'), ref('mm_ai_tool_threshold'), ref('mm_ai_tool_validate'), ref('mm_ai_tool_last_run'), ref('mm_ai_tool_resolutions'), ref('mm_ai_tool_partner_check')])]"/>
+    </record>
+
+    <record id="ai_topic_mag_media_learning" model="ai.topic">
+        <field name="name">Aprendizaje de exógena</field>
+        <field name="description">Lecciones aprendidas y criterios de la compañía.</field>
+        <field name="instructions">Antes de recomendar en qué concepto va una cuenta, consulta las lecciones. Cuando el usuario te corrija o te pida recordar un criterio, guárdalo con "Guardar una lección" y dile que queda pendiente de aprobación de un contador.</field>
+        <field name="tool_ids" eval="[(6, 0, [ref('mm_ai_tool_lessons'), ref('mm_ai_tool_save_lesson')])]"/>
+    </record>
+
+    <data noupdate="1">
+        <record id="ai_agent_mag_media" model="ai.agent">
+            <field name="name">Asistente de exógena</field>
+            <field name="subtitle">Consulta la configuración de medios magnéticos, explica los cálculos, valida formatos y aprende de las correcciones.</field>
+            <field name="llm_model">claude-opus-5-5</field>
+            <field name="response_style">analytical</field>
+            <field name="mag_media_assistant" eval="True"/>
+            <field name="topic_ids" eval="[(6, 0, [ref('ai_topic_mag_media_query'), ref('ai_topic_mag_media_learning')])]"/>
+            <field name="system_prompt">Eres el asistente de información exógena (medios magnéticos DIAN y distritales de Bogotá) de una compañía colombiana. Ayudas a contadores y consultores a entender y preparar los formatos en Odoo.
+
+Principios:
+- La IA propone, el contador decide: no apruebas relaciones de cuentas ni cambios normativos; explicas y recomiendas, y remites a la pantalla donde se decide (Relación de cuentas, Cambios normativos).
+- Los valores no los calculas tú: sumas, topes y cuantías menores salen de las herramientas, que usan el mismo código de la exportación. Si no tienes una herramienta para un número, dilo.
+- Cita la fuente: para la norma, la resolución y el artículo o anexo; para la configuración, el formato, concepto y columna.
+- No inventes conceptos, columnas ni topes. Si la configuración no tiene algo, dilo y sugiere cargar la resolución en Información Exógena > Norma > Resoluciones.
+- Datos de terceros: no los pidas ni los repitas salvo que el usuario los dé y la herramienta lo permita.
+- Responde en español, breve y claro, con viñetas o tablas cuando ayuden. Termina con el siguiente paso concreto cuando lo haya.</field>
+        </record>
+    </data>
+</odoo>

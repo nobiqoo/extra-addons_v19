@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="module_category_qms" model="ir.module.category">
+        <field name="name">Calidad (ISO 9001)</field>
+        <field name="sequence">41</field>
+    </record>
+
+    <record id="privilege_qms_access" model="res.groups.privilege">
+        <field name="name">Calidad ISO 9001</field>
+        <field name="sequence">20</field>
+        <field name="category_id" ref="module_category_qms"/>
+    </record>
+
+    <record id="group_qms_user" model="res.groups">
+        <field name="name">Usuario consulta calidad</field>
+        <field name="privilege_id" ref="privilege_qms_access"/>
+        <field name="implied_ids" eval="[(4, ref('base.group_user'))]"/>
+        <field name="comment">Consulta los documentos vigentes del listado maestro, reporta producto no conforme y registra PQRS.</field>
+    </record>
+
+    <record id="group_qms_auditor" model="res.groups">
+        <field name="name">Auditor / líder de proceso</field>
+        <field name="privilege_id" ref="privilege_qms_access"/>
+        <field name="implied_ids" eval="[(4, ref('group_qms_user')), (4, ref('survey.group_survey_user'))]"/>
+        <field name="comment">Caracteriza procesos, gestiona riesgos y oportunidades, trata PNC y PQRS, ejecuta auditorías internas y elabora documentos.</field>
+    </record>
+
+    <record id="group_qms_manager" model="res.groups">
+        <field name="name">Responsable de calidad</field>
+        <field name="privilege_id" ref="privilege_qms_access"/>
+        <field name="implied_ids" eval="[(4, ref('group_qms_auditor'))]"/>
+        <field name="user_ids" eval="[(4, ref('base.user_root')), (4, ref('base.user_admin'))]"/>
+        <field name="comment">Configura el SGC, aprueba documentos y proveedores, cierra acciones correctivas y gestiona la revisión por la dirección.</field>
+    </record>
+
+    <data noupdate="1">
+        <!-- Acciones: calidad ve las de su sistema; SST ya ve todas -->
+        <record id="rule_action_qms" model="ir.rule">
+            <field name="name">Acciones: calidad ve las del SGC</field>
+            <field name="model_id" ref="model_safety_action"/>
+            <field name="domain_force">['|', ('management_system', 'in', ('quality', 'integrated')), ('assigned_to', '=', user.id)]</field>
+            <field name="groups" eval="[(4, ref('group_qms_user'))]"/>
+        </record>
+        <!-- Listado maestro: la consulta ve solo documentos vigentes -->
+        <record id="rule_document_qms_user" model="ir.rule">
+            <field name="name">Documentos: consulta ve los vigentes</field>
+            <field name="model_id" ref="model_qms_document"/>
+            <field name="domain_force">['|', ('state', '=', 'approved'), ('responsible_id', '=', user.id)]</field>
+            <field name="groups" eval="[(4, ref('group_qms_user'))]"/>
+        </record>
+        <record id="rule_document_qms_auditor" model="ir.rule">
+            <field name="name">Documentos: líderes y calidad ven todos</field>
+            <field name="model_id" ref="model_qms_document"/>
+            <field name="domain_force">[(1, '=', 1)]</field>
+            <field name="groups" eval="[(4, ref('group_qms_auditor'))]"/>
+        </record>
+    </data>
+
+    <!-- Reglas multicompañía (globales) -->
+    <data noupdate="1">
+        <record id="rule_qms_process_company" model="ir.rule">
+            <field name="name">qms_process: multicompañía</field>
+            <field name="model_id" ref="model_qms_process"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_qms_context_analysis_company" model="ir.rule">
+            <field name="name">qms_context_analysis: multicompañía</field>
+            <field name="model_id" ref="model_qms_context_analysis"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_qms_stakeholder_company" model="ir.rule">
+            <field name="name">qms_stakeholder: multicompañía</field>
+            <field name="model_id" ref="model_qms_stakeholder"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_qms_document_company" model="ir.rule">
+            <field name="name">qms_document: multicompañía</field>
+            <field name="model_id" ref="model_qms_document"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_qms_metrology_equipment_company" model="ir.rule">
+            <field name="name">qms_metrology_equipment: multicompañía</field>
+            <field name="model_id" ref="model_qms_metrology_equipment"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_qms_non_conforming_company" model="ir.rule">
+            <field name="name">qms_non_conforming: multicompañía</field>
+            <field name="model_id" ref="model_qms_non_conforming"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_qms_product_release_company" model="ir.rule">
+            <field name="name">qms_product_release: multicompañía</field>
+            <field name="model_id" ref="model_qms_product_release"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_qms_customer_complaint_company" model="ir.rule">
+            <field name="name">qms_customer_complaint: multicompañía</field>
+            <field name="model_id" ref="model_qms_customer_complaint"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_qms_satisfaction_measurement_company" model="ir.rule">
+            <field name="name">qms_satisfaction_measurement: multicompañía</field>
+            <field name="model_id" ref="model_qms_satisfaction_measurement"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_qms_supplier_evaluation_company" model="ir.rule">
+            <field name="name">qms_supplier_evaluation: multicompañía</field>
+            <field name="model_id" ref="model_qms_supplier_evaluation"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_qms_iso9001_assessment_company" model="ir.rule">
+            <field name="name">qms_iso9001_assessment: multicompañía</field>
+            <field name="model_id" ref="model_qms_iso9001_assessment"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_qms_communication_company" model="ir.rule">
+            <field name="name">qms_communication: multicompañía</field>
+            <field name="model_id" ref="model_qms_communication"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_qms_customer_property_company" model="ir.rule">
+            <field name="name">qms_customer_property: multicompañía</field>
+            <field name="model_id" ref="model_qms_customer_property"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_qms_design_project_company" model="ir.rule">
+            <field name="name">qms_design_project: multicompañía</field>
+            <field name="model_id" ref="model_qms_design_project"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+    </data>
+</odoo>

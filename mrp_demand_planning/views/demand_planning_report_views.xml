@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="demand_planning_report_view_graph" model="ir.ui.view">
+        <field name="name">demand.planning.report.graph</field>
+        <field name="model">demand.planning.report</field>
+        <field name="arch" type="xml">
+            <graph type="line" stacked="0">
+                <field name="date" interval="month"/>
+                <field name="kind"/>
+                <field name="qty_demand" type="measure"/>
+            </graph>
+        </field>
+    </record>
+
+    <record id="demand_planning_report_view_pivot" model="ir.ui.view">
+        <field name="name">demand.planning.report.pivot</field>
+        <field name="model">demand.planning.report</field>
+        <field name="arch" type="xml">
+            <pivot>
+                <field name="categ_id" type="row"/>
+                <field name="date" interval="month" type="col"/>
+                <field name="qty_history" type="measure"/>
+                <field name="qty_clean" type="measure"/>
+                <field name="qty_statistical" type="measure"/>
+                <field name="qty_plan" type="measure"/>
+                <field name="qty_last_year" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="demand_planning_report_view_list" model="ir.ui.view">
+        <field name="name">demand.planning.report.list</field>
+        <field name="model">demand.planning.report</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="date"/>
+                <field name="kind"/>
+                <field name="product_id"/>
+                <field name="warehouse_id" optional="show"/>
+                <field name="qty_history" sum="Total"/>
+                <field name="qty_clean" sum="Total"/>
+                <field name="qty_lost" sum="Total" optional="hide"/>
+                <field name="qty_low" sum="Total" optional="hide"/>
+                <field name="qty_statistical" sum="Total"/>
+                <field name="qty_high" sum="Total" optional="hide"/>
+                <field name="qty_plan" sum="Total"/>
+                <field name="qty_last_year" sum="Total" optional="show"/>
+                <field name="qty_demand" column_invisible="1"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="demand_planning_report_view_search" model="ir.ui.view">
+        <field name="name">demand.planning.report.search</field>
+        <field name="model">demand.planning.report</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="product_id"/>
+                <field name="categ_id"/>
+                <field name="warehouse_id"/>
+                <field name="run_id"/>
+                <filter name="last_run" string="Plan vigente" domain="[('is_last_run', '=', True)]"/>
+                <separator/>
+                <filter name="class_a" string="Clase A" domain="[('abc_class', '=', 'A')]"/>
+                <filter name="class_b" string="Clase B" domain="[('abc_class', '=', 'B')]"/>
+                <filter name="class_c" string="Clase C" domain="[('abc_class', '=', 'C')]"/>
+                <filter name="group_product" string="Producto" context="{'group_by': 'product_id'}"/>
+                <filter name="group_categ" string="Categoría" context="{'group_by': 'categ_id'}"/>
+                <filter name="group_warehouse" string="Almacén" context="{'group_by': 'warehouse_id'}"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_demand_planning_report" model="ir.actions.act_window">
+        <field name="name">Tablero de planeación</field>
+        <field name="res_model">demand.planning.report</field>
+        <field name="view_mode">graph,pivot,list</field>
+        <field name="context">{'search_default_last_run': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Sin datos</p>
+            <p>Calcule un plan de demanda: aquí verá la historia original, la depurada y el pronóstico en los
+                mismos periodos, por cualquier categoría, producto o almacén.</p>
+        </field>
+    </record>
+
+    <record id="action_demand_planning_analysis" model="ir.actions.client">
+        <field name="name">Análisis avanzado</field>
+        <field name="tag">mrp_demand_planning.analysis</field>
+        <field name="path">demand-analysis</field>
+    </record>
+
+</odoo>

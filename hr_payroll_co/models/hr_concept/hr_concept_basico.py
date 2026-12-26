@@ -62,7 +62,7 @@ class HrConcept(models.Model):
                 ('state', '=', 'validated'),
                 ('date', '>=', data_payslip['period'].start),
                 ('date', '<=', data_payslip['period'].end),
-                ('leave_id.category_type', 'in', ('MAT_LIC', 'PAT_LIC', 'SICKNESS')),
+                ('leave_id.category_type', 'in', ('MAT_LIC', 'PAT_LIC', 'SICKNESS', 'AT_EP')),
             ], order='date desc', limit=1)
 
             wage = 0
@@ -113,7 +113,7 @@ class HrConcept(models.Model):
                 days_to_add = 2 if data_payslip['period'].end.day == 28 else 1
                 if (leave and assumed_disability_february and data_payslip['period'].end.month == 2
                         and data_payslip['period'].end.day == leave.date.day
-                        and leave.leave_id.category_type in ('MAT_LIC', 'PAT_LIC', 'SICKNESS')):
+                        and leave.leave_id.category_type in ('MAT_LIC', 'PAT_LIC', 'SICKNESS', 'AT_EP')):
                     if leave_days[-1] == data_payslip['period'].end.day:
                         days_to_add = 0
                 wage += get_ordinary_day_wage(
@@ -122,12 +122,16 @@ class HrConcept(models.Model):
 
             rest_days_payable = data_payslip['contract'].get_rest_days_payable(
             )
-            if rest_days_payable and days + rest_days_payable <= 30:
+            if rest_days_payable:
                 current_wage = max(filter(lambda x: x.date <= data_payslip['period'].end, wage_history),
                                    key=lambda x: x.date)
                 days += rest_days_payable
                 wage += get_ordinary_day_wage(
                     current_wage, rate, data_payslip['period'].end) * rest_days_payable
+
+            # Ausencias por horas remuneradas: se pagan como concepto aparte
+            wage -= self.env['hr.hour.leave']._get_basic_discount(
+                data_payslip['contract'], data_payslip['period'], data_payslip['payslip_id'])
 
             query = '''
                 SELECT COALESCE(SUM(HPL.total), 0), COALESCE(SUM(HPL.qty), 0)            
@@ -245,7 +249,15 @@ class HrConcept(models.Model):
 
         return rates[sena_phase]
 
-    def _get_wage_in_teaching_phase(self, data_payslip):
+    def _get_wage_in_teaching_phase(self, data_payslip, include_full_teaching=False):
+        """
+        Salario devengado en etapa lectiva dentro del mes de la nomina.
+
+        Por defecto solo aplica al mes del cambio a etapa productiva. Con
+        include_full_teaching=True tambien aplica cuando todo el rango del mes
+        es lectivo (contrato tipo 19 cuya fecha de cambio es posterior al
+        periodo), para que el IBD de deducciones excluya la etapa lectiva.
+        """
         wage = 0
         contract_id = data_payslip['contract']
 
@@ -264,15 +276,27 @@ class HrConcept(models.Model):
             start_date = data_payslip['contract'].date_start
         if data_payslip['contract'].settlement_date and data_payslip['contract'].settlement_date < end_date:
             end_date = data_payslip['contract'].settlement_date
-        if not (start_date < contract_id.apprentice_to_worker_date < end_date):
-            return wage
+        transition_date = contract_id.apprentice_to_worker_date
+        if include_full_teaching:
+            if transition_date <= start_date:
+                return wage
+            if transition_date <= end_date:
+                work_days_as_teaching = days360(start_date, transition_date) - 1
+            else:
+                work_days_as_teaching = days360(start_date, end_date)
+        else:
+            if not (start_date < transition_date < end_date):
+                return wage
+            if data_payslip['period'].start <= transition_date <= data_payslip['period'].end:
+                # get_general_ibc ya restringio la base al salario de etapa
+                # productiva para esta nomina; restar aqui duplicaria el descuento.
+                return wage
+            work_days_as_teaching = days360(start_date, transition_date) - 1
 
         year_month = (start_date.year, start_date.month)
         smmlv = data_payslip['economic_variables']['SMMLV'][year_month]
 
         rate = self.wage_rate_by_contract_type(data_payslip, TEACHING_PHASE)
-        work_days_as_teaching = days360(
-            start_date, contract_id.apprentice_to_worker_date) - 1
         wage = smmlv / 30 * work_days_as_teaching * rate
 
         return wage

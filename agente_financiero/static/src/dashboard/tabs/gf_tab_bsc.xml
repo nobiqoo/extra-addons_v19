@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <t t-name="agente_financiero.GfTabBsc">
+        <div class="o_gf_tab o_gf_tab_bsc">
+            <div t-if="!perspectives.length" class="text-muted text-center py-5">
+                No hay indicadores asignados al Balanced Scorecard.
+            </div>
+            <t t-else="">
+                <div class="row g-3">
+                    <div class="col-12">
+                        <div class="o_gf_card card h-100">
+                            <div class="card-body">
+                                <h2 class="o_gf_section_title mb-0">Cumplimiento por perspectiva</h2>
+                                <p class="small text-muted mb-2">
+                                    Puntaje de 0 a 100 de cada perspectiva frente a la meta (100 = todos sus indicadores sanos).
+                                </p>
+                                <GfChart option="option" height="320" cssClass="'o_gf_bsc_radar mx-auto'"/>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-12">
+                        <div class="o_gf_bsc_columns">
+                            <t t-foreach="perspectives" t-as="perspective" t-key="perspective.code">
+                                <div class="o_gf_card card h-100" t-attf-class="o_gf_zone_{{perspectiveZone(perspective.score)}}">
+                                    <div class="card-body p-3">
+                                        <div class="d-flex justify-content-between align-items-start gap-2">
+                                            <h3 class="h6 fw-bold mb-1" t-esc="perspective.name"/>
+                                            <span class="badge rounded-pill o_gf_zone_badge text-nowrap"
+                                                  t-attf-class="o_gf_zone_bg_{{perspectiveZone(perspective.score)}}"
+                                                  t-esc="scoreText(perspective.score)"/>
+                                        </div>
+                                        <p t-if="!perspective.indicators.length" class="small text-muted mb-0">Sin indicadores.</p>
+                                        <ul class="list-unstyled mb-0 mt-2">
+                                            <t t-foreach="perspective.indicators" t-as="ind" t-key="ind.id">
+                                                <li class="o_gf_bsc_indicator py-1 border-bottom">
+                                                    <div class="d-flex align-items-start gap-2">
+                                                        <i t-attf-class="fa {{zoneIcon(ind.zone)}} mt-1" t-attf-style="color: {{zoneColor(ind.zone)}}"
+                                                           role="img" t-att-aria-label="zoneLabel(ind.zone)" t-att-title="zoneLabel(ind.zone)"/>
+                                                        <div class="flex-grow-1">
+                                                            <div class="small fw-semibold" t-esc="ind.name"/>
+                                                            <div t-if="ind.available" class="small">
+                                                                <span t-esc="ind.value_fmt"/>
+                                                                <span class="text-muted"> · meta <t t-esc="ind.target_fmt"/></span>
+                                                            </div>
+                                                            <div t-else="" class="small text-muted fst-italic">Sin datos de este módulo</div>
+                                                        </div>
+                                                    </div>
+                                                </li>
+                                            </t>
+                                        </ul>
+                                    </div>
+                                </div>
+                            </t>
+                        </div>
+                    </div>
+                </div>
+            </t>
+        </div>
+    </t>
+
+</templates>

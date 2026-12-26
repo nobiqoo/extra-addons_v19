@@ -7,10 +7,10 @@ consolidated) del Programa/Periodo/Sede seleccionados -sin recalcular
 Final Grade, Pass/Fail ni rango de desempeño, ya calculados por el
 Consolidado-.
 
-El filtro "Programa" vive en la Escala de calificación aplicada a cada
-Clase ofertada (grading_scale_id.program_type_id, ver models/
-grade_consolidated.py), por lo que el alcance real de este wizard son los
-Consolidados cuyo program_type_id/academic_year_id (y, si se indica,
+El filtro "Programa" es la Modalidad de la Clase ofertada (sesión
+12-nov-2026; antes era el Tipo de programa de la Escala), por lo que el
+alcance real de este wizard son los Consolidados cuyo class_modality_id/
+academic_year_id (y, si se indica,
 populate_class_id.sede_id) coincidan: eso ya incluye automáticamente todos
 los niveles, módulos, clases ofertadas y horarios del Programa, tal como
 pide el requerimiento.
@@ -38,8 +38,8 @@ class WkSchoolColomboAcademicAnalysisWizard(models.TransientModel):
         default='distribution', required=True)
     academic_year_id = fields.Many2one(
         'wk.academic.year', string="Periodo académico", required=True)
-    program_type_id = fields.Many2one(
-        'wk.school.colombo.program.type', string="Programa", required=True,
+    modality_id = fields.Many2one(
+        'wk.school.colombo.class.modality', string="Programa", required=True,
         help="Agrupador principal: incluye automáticamente todos los "
              "niveles, módulos, clases ofertadas y horarios asociados al "
              "programa dentro del periodo seleccionado.")
@@ -51,7 +51,7 @@ class WkSchoolColomboAcademicAnalysisWizard(models.TransientModel):
     def _wk_get_consolidated(self):
         self.ensure_one()
         domain = [
-            ('program_type_id', '=', self.program_type_id.id),
+            ('class_modality_id', '=', self.modality_id.id),
             ('academic_year_id', '=', self.academic_year_id.id),
         ]
         if self.sede_id:
@@ -79,7 +79,7 @@ class WkSchoolColomboAcademicAnalysisWizard(models.TransientModel):
     def _wk_write_meta_block(self, sheet, bold, title):
         sheet.write(0, 0, title, bold)
         sheet.write(1, 0, "PROGRAMA:", bold)
-        sheet.write(1, 1, self.program_type_id.name or '')
+        sheet.write(1, 1, self.modality_id.name or '')
         sheet.write(2, 0, "SEDE:", bold)
         sheet.write(2, 1, self.sede_id.name or "Todas")
         sheet.write(3, 0, "PERIODO ACADÉMICO:", bold)

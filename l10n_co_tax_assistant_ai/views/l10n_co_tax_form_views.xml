@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="view_l10n_co_tax_form_list" model="ir.ui.view">
+        <field name="name">l10n_co.tax.form.list</field>
+        <field name="model">l10n_co.tax.form</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="form_type"/>
+                <field name="authority"/>
+                <field name="version"/>
+                <field name="norm" optional="show"/>
+                <field name="date_from"/>
+                <field name="date_to"/>
+                <field name="city_id" optional="show"/>
+                <field name="company_id" groups="base.group_multi_company" optional="hide"/>
+                <field name="line_count"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_l10n_co_tax_form_form" model="ir.ui.view">
+        <field name="name">l10n_co.tax.form.form</field>
+        <field name="model">l10n_co.tax.form</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <widget name="web_ribbon" title="Archivado" bg_color="text-bg-danger" invisible="active"/>
+                    <div class="oe_title">
+                        <h1><field name="name" placeholder="Formulario 350 - Retención en la fuente"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="form_type"/>
+                            <field name="authority"/>
+                            <field name="version"/>
+                            <field name="norm"/>
+                            <field name="source_url" widget="url"/>
+                        </group>
+                        <group>
+                            <field name="date_from"/>
+                            <field name="date_to"/>
+                            <field name="city_id" invisible="form_type not in ('reteica_municipal', 'fun_ica')" options="{'no_create': True}"/>
+                            <field name="company_id" groups="base.group_multi_company" options="{'no_create': True}"/>
+                            <field name="payment_line_code"/>
+                            <field name="favor_line_code"/>
+                            <field name="penalty_base_code"/>
+                            <field name="income_base_code"/>
+                            <field name="ica_taxable_code" invisible="form_type not in ('fun_ica', 'ica_bogota')"/>
+                            <field name="ica_tax_code" invisible="form_type not in ('fun_ica', 'ica_bogota')"/>
+                            <field name="active" invisible="1"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Renglones" name="lines">
+                            <field name="line_ids">
+                                <list editable="bottom" limit="300">
+                                    <control>
+                                        <create name="add_line_control" string="Agregar renglón"/>
+                                        <create name="add_section_control" string="Agregar sección" context="{'default_display_type': 'section'}"/>
+                                    </control>
+                                    <field name="sequence" widget="handle"/>
+                                    <field name="display_type" column_invisible="1"/>
+                                    <field name="code" required="not display_type"/>
+                                    <field name="name" widget="section_and_note_text"/>
+                                    <field name="compute_method" invisible="display_type"/>
+                                    <field name="concept_ids" widget="many2many_tags" invisible="display_type or compute_method not in ('concept_base', 'concept_tax')"/>
+                                    <field name="partner_type" invisible="display_type or compute_method not in ('concept_base', 'concept_tax')"/>
+                                    <field name="move_scope" invisible="display_type or compute_method in ('formula', 'system', 'manual')" optional="show"/>
+                                    <field name="account_codes" invisible="display_type or compute_method != 'account'"/>
+                                    <field name="tag_ids" widget="many2many_tags" invisible="display_type or compute_method != 'tag'" optional="hide"/>
+                                    <field name="amount_field" invisible="display_type or compute_method not in ('account', 'tag')" optional="hide"/>
+                                    <field name="formula" invisible="display_type or compute_method != 'formula'"/>
+                                    <field name="system_key" invisible="display_type or compute_method != 'system'"/>
+                                    <field name="sign" invisible="display_type" optional="hide"/>
+                                    <field name="rounding" invisible="display_type" optional="hide"/>
+                                    <field name="is_control" invisible="display_type" optional="hide"/>
+                                    <field name="control_account_codes" invisible="display_type or not is_control" optional="hide"/>
+                                    <field name="pdf_ref" invisible="display_type" optional="hide"/>
+                                    <field name="explanation" invisible="display_type" optional="hide"/>
+                                    <field name="pdf_page" invisible="display_type" optional="hide"/>
+                                    <field name="pdf_x" invisible="display_type" optional="hide"/>
+                                    <field name="pdf_y" invisible="display_type" optional="hide"/>
+                                    <field name="pdf_width" invisible="display_type" optional="hide"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="PDF oficial" name="pdf">
+                            <group>
+                                <field name="pdf_template" filename="pdf_template_name"/>
+                                <field name="pdf_template_name" invisible="1"/>
+                                <field name="pdf_template_path"/>
+                                <field name="pdf_layout" widget="code" options="{'mode': 'javascript'}"/>
+                            </group>
+                        </page>
+                        <page string="Notas" name="note">
+                            <field name="note"/>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_l10n_co_tax_form_search" model="ir.ui.view">
+        <field name="name">l10n_co.tax.form.search</field>
+        <field name="model">l10n_co.tax.form</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="form_type"/>
+                <field name="city_id"/>
+                <filter name="current" string="Vigentes" domain="['|', ('date_to', '=', False), ('date_to', '&gt;=', context_today().strftime('%Y-%m-%d'))]"/>
+                <filter name="inactive" string="Archivados" domain="[('active', '=', False)]"/>
+                <separator/>
+                <filter name="group_form_type" string="Declaración" context="{'group_by': 'form_type'}"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_l10n_co_tax_form" model="ir.actions.act_window">
+        <field name="name">Formularios</field>
+        <field name="res_model">l10n_co.tax.form</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_current': 1}</field>
+    </record>
+
+</odoo>

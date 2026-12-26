@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="helpdesk_ticket_view_form_ia" model="ir.ui.view">
+        <field name="name">helpdesk.ticket.form.ia</field>
+        <field name="model">helpdesk.ticket</field>
+        <field name="inherit_id" ref="helpdesk.helpdesk_ticket_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//form/header" position="inside">
+                <field name="ia_diag_state" invisible="1"/>
+                <field name="ia_is_payroll" invisible="1"/>
+                <button name="action_ia_send_diagnosis" type="object"
+                        string="🤖 Resolver con IA"
+                        class="btn-primary"
+                        groups="odone_ia_helpdesk.group_ia_user"
+                        invisible="ia_diag_state in ('waiting', 'done')"/>
+                <button name="action_ia_send_diagnosis" type="object"
+                        string="🔁 Reenviar a IA"
+                        groups="odone_ia_helpdesk.group_ia_manager"
+                        invisible="not ia_is_payroll or ia_diag_state != 'done'"/>
+                <button name="action_ia_refresh" type="object"
+                        string="⏳ Esperando diagnóstico… (actualizar)"
+                        class="btn-secondary"
+                        groups="odone_ia_helpdesk.group_ia_user"
+                        invisible="ia_diag_state != 'waiting'"/>
+            </xpath>
+            <xpath expr="//sheet" position="before">
+                <div class="alert alert-info mb-0" role="alert"
+                     invisible="ia_diag_state != 'waiting'">
+                    ⏳ <b>Esperando diagnóstico:</b> el ticket fue enviado al
+                    servidor de IA y está siendo analizado. El resultado
+                    aparecerá automáticamente en la pestaña
+                    <i>Diagnóstico IA</i>.
+                </div>
+                <div class="alert alert-danger mb-0" role="alert"
+                     invisible="ia_diag_state != 'error'">
+                    ❌ <b>El diagnóstico IA falló:</b>
+                    <field name="ia_diag_error" readonly="1" class="ms-1"/>
+                </div>
+            </xpath>
+            <xpath expr="//sheet/notebook" position="inside">
+                <page string="Diagnóstico IA" name="ia_diagnosis"
+                      invisible="ia_diag_state == 'none'"
+                      groups="odone_ia_helpdesk.group_ia_user">
+                    <group>
+                        <group>
+                            <field name="ia_diag_state" readonly="1"/>
+                            <field name="ia_diag_request_date" readonly="1"/>
+                            <field name="ia_diag_user_id" readonly="1"/>
+                        </group>
+                        <group>
+                            <field name="ia_has_code_fix" readonly="1"/>
+                            <field name="ia_branch" readonly="1"
+                                   invisible="not ia_has_code_fix"/>
+                            <field name="ia_pr_url" widget="url" readonly="1"
+                                   invisible="not ia_pr_url"/>
+                            <field name="ia_job_id" readonly="1"
+                                   groups="odone_ia_helpdesk.group_ia_manager"/>
+                        </group>
+                    </group>
+                    <field name="ia_diag_result" readonly="1" nolabel="1"/>
+                </page>
+            </xpath>
+        </field>
+    </record>
+</odoo>

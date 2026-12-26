@@ -180,6 +180,9 @@ class EnrollWizard(models.TransientModel):
         elif not self.student_id:
             raise UserError(
                 _("Seleccione el alumno que desea vincular a la inscripción."))
+        else:
+            # Ajustes nov-2026: estudiante con restricción o retirado.
+            self.student_id._wk_check_student_restriction()
         # Si el usuario eligio reutilizar un contacto desde la pantalla de
         # posibles coincidencias (requerimiento 2.7), se pasa como pista para
         # que student.student._ensure_related_partner() lo use directamente
@@ -200,6 +203,17 @@ class EnrollWizard(models.TransientModel):
             wizard = wizard.with_context(
                 active_id=application.id, active_model='wk.application.form')
         result = super(EnrollWizard, wizard).enroll_now()
+        # Sesión 12-nov-2026: la inscripción hereda el Programa elegido en la
+        # solicitud (si el Nivel tiene varios, no se podría deducir solo).
+        if application and application.modality_id:
+            enrolled_student = (application.student_id
+                                if self.enroll_action == 'new' else self.student_id)
+            enrollment = self.env['student.enrollment'].search([
+                ('student_id', '=', enrolled_student.id),
+                ('grade_id', '=', application.grade_id.id),
+            ], order='id desc', limit=1)
+            if enrollment and not enrollment.modality_id:
+                enrollment.modality_id = application.modality_id
         if self.enroll_action == 'new':
             self._wk_copy_application_fields_to_student(
                 application, application.student_id, only_empty=False)

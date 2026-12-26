@@ -468,7 +468,6 @@ class AccountMove(models.Model):
         for line in vals.get('lines', []):
             text, out = self._validate_cw_mapping_fields_section(
                 line, INVOICE_LINES, 'L{:02d}-MP'.format(l), l)
-            out['tax_ids'] = []
             msg += text
             lines.append(out)
             l += 1

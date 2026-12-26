@@ -1,0 +1,239 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<odoo>
+    <!-- Filtros del informe -->
+    <record id="project_occupancy_report_view_form" model="ir.ui.view">
+        <field name="name">project.occupancy.report.view.form</field>
+        <field name="model">project.occupancy.report</field>
+        <field name="arch" type="xml">
+            <form string="Ocupación">
+                <group>
+                    <group>
+                        <field name="date_from" string="Periodo" widget="daterange" options="{'end_date_field': 'date_to'}"/>
+                        <field name="date_to" invisible="1"/>
+                    </group>
+                    <group>
+                        <field name="role_ids" widget="many2many_tags" options="{'no_create': True, 'color_field': 'color'}" placeholder="Todos"/>
+                        <field name="employee_ids" widget="many2many_tags" options="{'no_create': True}" placeholder="Todas"/>
+                    </group>
+                </group>
+                <footer>
+                    <button name="action_view_summary" type="object" string="Ver resumen" class="btn-primary" data-hotkey="q"/>
+                    <button name="action_view_detail" type="object" string="Ver detalle por tarea" class="btn-secondary"/>
+                    <button name="action_export_xlsx" type="object" string="Descargar Excel" class="btn-secondary"/>
+                    <button special="cancel" string="Cancelar" class="btn-secondary" data-hotkey="x"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_project_occupancy_report" model="ir.actions.act_window">
+        <field name="name">Ocupación</field>
+        <field name="res_model">project.occupancy.report</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+    <!-- Resumen: una fila por persona -->
+    <record id="project_occupancy_report_line_view_tree" model="ir.ui.view">
+        <field name="name">project.occupancy.report.line.view.tree</field>
+        <field name="model">project.occupancy.report.line</field>
+        <field name="arch" type="xml">
+            <list string="Ocupación" create="false" edit="false" delete="false">
+                <header>
+                    <button name="action_view_detail" type="object" string="Detalle" display="always"/>
+                    <button name="action_export_xlsx" type="object" string="Excel" display="always"/>
+                    <button name="%(action_project_occupancy_report)d" type="action" string="Filtros" display="always"/>
+                </header>
+                <field name="employee_id"/>
+                <field name="role_names" optional="show"/>
+                <field name="work_hours" widget="float_time" sum="Total"/>
+                <field name="holiday_hours" widget="float_time" optional="hide" sum="Total"/>
+                <field name="absence_hours" widget="float_time" optional="hide" sum="Total"/>
+                <field name="assigned_hours" widget="float_time" sum="Total"/>
+                <field name="overlap_hours" widget="float_time" sum="Total" decoration-danger="overlap_hours &gt;= 0.01"/>
+                <field name="occupied_hours" widget="float_time" sum="Total"/>
+                <field name="available_hours" widget="float_time" sum="Total"/>
+                <field name="occupancy_rate" widget="progressbar" options="{'editable': false}"/>
+                <field
+                    name="status"
+                    widget="badge"
+                    decoration-danger="status == 'overloaded'"
+                    decoration-warning="status == 'busy'"
+                    decoration-success="status == 'balanced'"
+                    decoration-info="status == 'available'"
+                />
+                <field name="project_count" optional="hide"/>
+                <field name="task_count" optional="show"/>
+                <field name="ignored_hours" widget="float_time" optional="hide" sum="Total"/>
+                <field name="ignored_task_names" optional="hide"/>
+                <field name="free_day_count"/>
+                <field name="free_days" optional="show"/>
+                <field name="partial_days" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="project_occupancy_report_line_view_form" model="ir.ui.view">
+        <field name="name">project.occupancy.report.line.view.form</field>
+        <field name="model">project.occupancy.report.line</field>
+        <field name="arch" type="xml">
+            <form string="Ocupación" create="false" edit="false" delete="false">
+                <sheet>
+                    <field
+                        name="status"
+                        widget="badge"
+                        class="float-end"
+                        decoration-danger="status == 'overloaded'"
+                        decoration-warning="status == 'busy'"
+                        decoration-success="status == 'balanced'"
+                        decoration-info="status == 'available'"
+                    />
+                    <div class="oe_title">
+                        <h1><field name="employee_id" readonly="1" options="{'no_open': True}"/></h1>
+                        <field name="role_names" readonly="1"/>
+                    </div>
+                    <p class="lead"><field name="summary" readonly="1"/></p>
+                    <group>
+                        <group string="Horas">
+                            <field name="assigned_hours" widget="float_time" readonly="1"/>
+                            <field name="overlap_hours" widget="float_time" readonly="1"/>
+                            <field name="occupied_hours" widget="float_time" readonly="1"/>
+                            <field name="available_hours" widget="float_time" readonly="1"/>
+                            <field name="ignored_hours" widget="float_time" readonly="1" invisible="not ignored_task_names"/>
+                            <field name="ignored_task_names" readonly="1" invisible="not ignored_task_names"/>
+                        </group>
+                        <group string="Calendario">
+                            <field name="date_from" string="Periodo" widget="daterange" options="{'end_date_field': 'date_to'}" readonly="1"/>
+                            <field name="date_to" invisible="1"/>
+                            <field name="work_hours" widget="float_time" readonly="1"/>
+                            <field name="holiday_hours" widget="float_time" readonly="1"/>
+                            <field name="absence_hours" widget="float_time" readonly="1"/>
+                            <field name="free_days" readonly="1"/>
+                            <field name="partial_days" readonly="1"/>
+                        </group>
+                    </group>
+                    <field name="task_ids" readonly="1">
+                        <list decoration-danger="overlap_hours &gt;= 0.01">
+                            <field name="project_id" options="{'no_open': True}"/>
+                            <field name="task_id" options="{'no_open': True}"/>
+                            <field name="stage_id" optional="hide"/>
+                            <field name="date_start"/>
+                            <field name="date_end"/>
+                            <field name="hours" widget="float_time" sum="Total"/>
+                            <field name="overlap_hours" widget="float_time"/>
+                            <field name="overlap_task_names"/>
+                            <button name="action_open_task" type="object" icon="fa-external-link" title="Abrir tarea"/>
+                        </list>
+                    </field>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="project_occupancy_report_line_view_search" model="ir.ui.view">
+        <field name="name">project.occupancy.report.line.view.search</field>
+        <field name="model">project.occupancy.report.line</field>
+        <field name="arch" type="xml">
+            <search string="Ocupación">
+                <field name="employee_id"/>
+                <field name="role_names"/>
+                <filter string="Con días libres" name="with_free_days" domain="[('free_day_count', '&gt;', 0)]"/>
+                <filter string="Con tareas cruzadas" name="with_overlap" domain="[('overlap_hours', '&gt;=', 0.01)]"/>
+                <filter string="Sin tareas" name="without_tasks" domain="[('task_count', '=', 0)]"/>
+                <group>
+                    <filter string="Rol principal" name="group_role" context="{'group_by': 'role_id'}"/>
+                    <filter string="Estado" name="group_status" context="{'group_by': 'status'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_project_occupancy_report_line" model="ir.actions.act_window">
+        <field name="name">Ocupación</field>
+        <field name="res_model">project.occupancy.report.line</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('report_id.is_current', '=', True), ('create_uid', '=', uid)]</field>
+        <field name="search_view_id" ref="project_occupancy_report_line_view_search"/>
+    </record>
+
+    <!-- Detalle: una fila por persona y tarea -->
+    <record id="project_occupancy_report_task_view_tree" model="ir.ui.view">
+        <field name="name">project.occupancy.report.task.view.tree</field>
+        <field name="model">project.occupancy.report.task</field>
+        <field name="arch" type="xml">
+            <list string="Detalle de ocupación" create="false" edit="false" delete="false" expand="1"
+                action="action_open_task" type="object"
+                decoration-danger="overlap_hours &gt;= 0.01">
+                <header>
+                    <button name="action_view_summary" type="object" string="Resumen" display="always"/>
+                    <button name="action_export_xlsx" type="object" string="Excel" display="always"/>
+                    <button name="%(action_project_occupancy_report)d" type="action" string="Filtros" display="always"/>
+                </header>
+                <field name="employee_id" optional="show"/>
+                <field name="role_id" optional="hide"/>
+                <field name="project_id"/>
+                <field name="task_id"/>
+                <field name="stage_id" optional="hide"/>
+                <field name="date_start"/>
+                <field name="date_end"/>
+                <field name="hours" widget="float_time" sum="Total"/>
+                <field name="overlap_hours" widget="float_time"/>
+                <field name="overlap_task_names"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="project_occupancy_report_task_view_pivot" model="ir.ui.view">
+        <field name="name">project.occupancy.report.task.view.pivot</field>
+        <field name="model">project.occupancy.report.task</field>
+        <field name="arch" type="xml">
+            <pivot string="Detalle de ocupación">
+                <field name="employee_id" type="row"/>
+                <field name="project_id" type="row"/>
+                <field name="hours" type="measure" widget="float_time"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="project_occupancy_report_task_view_search" model="ir.ui.view">
+        <field name="name">project.occupancy.report.task.view.search</field>
+        <field name="model">project.occupancy.report.task</field>
+        <field name="arch" type="xml">
+            <search string="Detalle de ocupación">
+                <field name="employee_id"/>
+                <field name="project_id"/>
+                <field name="task_id"/>
+                <filter string="Tareas cruzadas" name="with_overlap" domain="[('overlap_hours', '&gt;=', 0.01)]"/>
+                <group>
+                    <filter string="Persona" name="group_employee" context="{'group_by': 'employee_id'}"/>
+                    <filter string="Proyecto" name="group_project" context="{'group_by': 'project_id'}"/>
+                    <filter string="Rol principal" name="group_role" context="{'group_by': 'role_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_project_occupancy_report_task" model="ir.actions.act_window">
+        <field name="name">Detalle de ocupación</field>
+        <field name="res_model">project.occupancy.report.task</field>
+        <field name="view_mode">list,pivot</field>
+        <field name="domain">[('report_id.is_current', '=', True), ('create_uid', '=', uid)]</field>
+        <field name="search_view_id" ref="project_occupancy_report_task_view_search"/>
+    </record>
+
+    <menuitem
+        name="Ocupación"
+        id="menu_fsm_occupancy_report"
+        parent="industry_fsm.fsm_menu_reporting"
+        action="action_project_occupancy_report"
+        groups="industry_fsm.group_fsm_manager"
+        sequence="5"/>
+
+    <menuitem
+        name="Roles"
+        id="menu_fsm_settings_roles"
+        parent="industry_fsm.fsm_menu_settings"
+        action="planning.planning_action_roles"
+        groups="planning.group_planning_manager"
+        sequence="12"/>
+</odoo>

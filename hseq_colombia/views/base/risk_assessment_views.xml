@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_risk_assessment_list" model="ir.ui.view">
+        <field name="name">risk.assessment.list</field>
+        <field name="model">risk.assessment</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="title"/>
+                <field name="date"/>
+                <field name="department_id"/>
+                <field name="risk_level" widget="badge" decoration-success="risk_level == 'low'"
+                       decoration-info="risk_level == 'medium'" decoration-warning="risk_level == 'high'"
+                       decoration-danger="risk_level == 'extreme'"/>
+                <field name="residual_level" optional="show"/>
+                <field name="next_review_date"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_risk_assessment_form" model="ir.ui.view">
+        <field name="name">risk.assessment.form</field>
+        <field name="model">risk.assessment</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_submit_review" string="Enviar a revisión" type="object" class="btn-primary"
+                            invisible="state != 'draft'"/>
+                    <button name="action_approve" string="Aprobar" type="object" class="btn-primary"
+                            invisible="state != 'in_review'" groups="hseq_colombia.group_safety_manager"/>
+                    <button name="action_reset" string="Volver a borrador" type="object"
+                            invisible="state == 'draft'"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,in_review,approved"/>
+                </header>
+                <sheet>
+                    <div class="oe_title">
+                        <field name="name" readonly="1" class="text-muted"/>
+                        <h1><field name="title" placeholder="Actividad evaluada"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="date"/>
+                            <field name="assessor_id"/>
+                            <field name="department_id"/>
+                            <field name="location_id"/>
+                            <field name="activity_type"/>
+                        </group>
+                        <group string="Riesgo inicial">
+                            <field name="likelihood"/>
+                            <field name="impact"/>
+                            <field name="score"/>
+                            <field name="risk_level" widget="badge"/>
+                        </group>
+                        <group string="Riesgo residual">
+                            <field name="residual_likelihood"/>
+                            <field name="residual_impact"/>
+                            <field name="residual_level" widget="badge"/>
+                        </group>
+                        <group>
+                            <field name="next_review_date"/>
+                            <field name="approved_by"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Peligros" name="hazards">
+                            <field name="hazard_ids">
+                                <list editable="bottom">
+                                    <field name="risk_type"/>
+                                    <field name="name"/>
+                                    <field name="description"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Controles" name="controls">
+                            <field name="control_ids">
+                                <list editable="bottom">
+                                    <field name="control_type"/>
+                                    <field name="name"/>
+                                    <field name="effectiveness"/>
+                                    <field name="implemented"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Acciones" name="actions">
+                            <field name="action_ids" context="{'default_company_id': company_id}"/>
+                        </page>
+                        <page string="Descripción" name="description">
+                            <field name="description"/>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_risk_assessment" model="ir.actions.act_window">
+        <field name="name">Evaluaciones de riesgo</field>
+        <field name="res_model">risk.assessment</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('management_system', 'in', ('sst', 'integrated'))]</field>
+    </record>
+</odoo>

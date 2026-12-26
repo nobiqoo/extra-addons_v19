@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="account_loan_adjust_wizard_view_form" model="ir.ui.view">
+        <field name="name">account.loan.adjust.wizard.form</field>
+        <field name="model">account.loan.adjust.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Ajustar amortización">
+                <field name="currency_id" invisible="1"/>
+                <field name="company_id" invisible="1"/>
+                <group>
+                    <group>
+                        <field name="loan_id"/>
+                        <field name="adjust_type" widget="radio"/>
+                    </group>
+                    <group>
+                        <field name="outstanding_balance"/>
+                        <field name="pending_count"/>
+                        <field name="current_payment"/>
+                    </group>
+                </group>
+                <group invisible="adjust_type != 'prepayment'">
+                    <group>
+                        <field name="date"/>
+                        <field name="amount" required="adjust_type == 'prepayment'"/>
+                        <field name="prepayment_mode" widget="radio" required="adjust_type == 'prepayment'"/>
+                    </group>
+                </group>
+                <group invisible="adjust_type != 'settlement'">
+                    <group>
+                        <field name="date" string="Fecha de liquidación"/>
+                        <field name="interest_amount"/>
+                        <field name="penalty_amount"/>
+                        <field name="penalty_account_id" invisible="not penalty_amount" options="{'no_create': True}"/>
+                    </group>
+                    <group>
+                        <field name="counterpart_account_id" required="adjust_type == 'settlement'" options="{'no_create': True}"/>
+                        <field name="counterpart_partner_id"/>
+                        <field name="settlement_total" class="fw-bold"/>
+                    </group>
+                </group>
+                <group invisible="adjust_type != 'restructuring'">
+                    <group>
+                        <field name="first_date" required="adjust_type == 'restructuring'"/>
+                        <field name="balance_to_refinance"/>
+                        <field name="new_term"/>
+                    </group>
+                    <group>
+                        <field name="capitalization_account_id" options="{'no_create': True}"/>
+                    </group>
+                </group>
+                <separator string="Vista previa" invisible="not preview"/>
+                <field name="preview" invisible="not preview" nolabel="1"/>
+                <p class="text-muted">
+                    Los ajustes solo afectan cuotas futuras sin asiento publicado y quedan en el historial del préstamo.
+                    Los cambios de tasa o del valor de una cuota se hacen editando el plan de amortización.
+                </p>
+                <footer>
+                    <button name="action_apply" string="Aplicar" type="object" class="btn-primary" data-hotkey="q"/>
+                    <button string="Descartar" class="btn-secondary" special="cancel" data-hotkey="x"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>

@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="hr_pila_review_finding_list" model="ir.ui.view">
+        <field name="name">hr.pila.review.finding.list</field>
+        <field name="model">hr.pila.review.finding</field>
+        <field name="arch" type="xml">
+            <list decoration-danger="severity == 'error' and state == 'open'"
+                  decoration-warning="severity == 'warning' and state == 'open'"
+                  decoration-info="severity == 'info' and state == 'open'"
+                  decoration-muted="state != 'open'" editable="bottom" create="0" delete="0">
+                <field name="contribution_id" column_invisible="context.get('default_contribution_id')" readonly="1"/>
+                <field name="severity" widget="badge" readonly="1"
+                       decoration-danger="severity == 'error'" decoration-warning="severity == 'warning'" decoration-info="severity == 'info'"/>
+                <field name="rule_code" readonly="1"/>
+                <field name="source" widget="badge" readonly="1"/>
+                <field name="employee_id" readonly="1"/>
+                <field name="title" readonly="1"/>
+                <field name="message" readonly="1" optional="hide"/>
+                <field name="current_value" readonly="1" optional="show"/>
+                <field name="expected_value" readonly="1" optional="show"/>
+                <field name="suggestion" readonly="1" optional="hide"/>
+                <field name="norm_text" readonly="1" optional="hide"/>
+                <field name="norm_validated" readonly="1" optional="hide" widget="boolean"/>
+                <field name="confidence" readonly="1" optional="hide" widget="percentage"/>
+                <field name="resolution_note" optional="show"/>
+                <field name="lesson_scope" optional="hide" string="Aprender para"/>
+                <field name="state" readonly="1" widget="badge"/>
+                <field name="can_apply" column_invisible="1"/>
+                <button name="action_apply" type="object" string="Aplicar" icon="fa-magic" invisible="not can_apply"
+                        confirm="Se modificará la línea de la planilla y se recalcularán sus cotizaciones. ¿Continuar?"/>
+                <button name="action_accept" type="object" string="Corregido" icon="fa-check" invisible="state != 'open'"/>
+                <button name="action_dismiss" type="object" string="Descartar" icon="fa-times" invisible="state != 'open'"/>
+                <button name="action_reopen" type="object" string="Reabrir" icon="fa-undo" invisible="state == 'open'"/>
+                <button name="action_ask_ai" type="object" string="Preguntar a la IA" icon="fa-comments"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="hr_pila_review_finding_form" model="ir.ui.view">
+        <field name="name">hr.pila.review.finding.form</field>
+        <field name="model">hr.pila.review.finding</field>
+        <field name="arch" type="xml">
+            <form create="0">
+                <header>
+                    <button name="action_apply" type="object" string="Aplicar corrección" class="btn-primary" invisible="not can_apply"
+                            confirm="Se modificará la línea de la planilla y se recalcularán sus cotizaciones. ¿Continuar?"/>
+                    <button name="action_accept" type="object" string="Marcar corregido" invisible="state != 'open'"/>
+                    <button name="action_dismiss" type="object" string="Descartar" invisible="state != 'open'"/>
+                    <button name="action_reopen" type="object" string="Reabrir" invisible="state == 'open'"/>
+                    <button name="action_open_line" type="object" string="Ver línea" invisible="not line_id"/>
+                    <button name="action_ask_ai" type="object" string="Preguntar a la IA" icon="fa-comments"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_queries" type="object" class="oe_stat_button" icon="fa-comments"
+                                invisible="query_count == 0">
+                            <field name="query_count" widget="statinfo" string="Consultas"/>
+                        </button>
+                    </div>
+                    <div class="oe_title"><h2><field name="title" readonly="1"/></h2></div>
+                    <div class="alert alert-info" role="alert" invisible="not lesson_id">
+                        Hay un antecedente aprobado para este caso: <field name="lesson_id" readonly="1" class="oe_inline"/>
+                    </div>
+                    <div class="alert alert-warning" role="alert" invisible="norm_validated">
+                        Sugerencia de IA sin sustento en la base normativa vigente: no la aplique sin validarla.
+                    </div>
+                    <group>
+                        <group>
+                            <field name="contribution_id" readonly="1"/>
+                            <field name="employee_id" readonly="1"/>
+                            <field name="contract_id" readonly="1"/>
+                            <field name="line_id" readonly="1"/>
+                        </group>
+                        <group>
+                            <field name="severity" readonly="1"/>
+                            <field name="rule_id" readonly="1"/>
+                            <field name="source" readonly="1"/>
+                            <field name="confidence" readonly="1" widget="percentage" invisible="source != 'ai'"/>
+                            <field name="norm_validated" invisible="1"/>
+                            <field name="can_apply" invisible="1"/>
+                        </group>
+                    </group>
+                    <group string="Detalle"><field name="message" nolabel="1" readonly="1" colspan="2"/></group>
+                    <group>
+                        <group string="Valores">
+                            <field name="field_label" readonly="1"/>
+                            <field name="field_name" readonly="1" groups="base.group_no_one"/>
+                            <field name="current_value" readonly="1"/>
+                            <field name="expected_value" readonly="1"/>
+                            <field name="difference" readonly="1"/>
+                        </group>
+                        <group string="Corrección automática" invisible="not apply_field">
+                            <field name="expected_value" readonly="1" string="Valor que se aplicará"/>
+                            <field name="apply_field" readonly="1" groups="base.group_no_one"/>
+                            <field name="apply_value" readonly="1" groups="base.group_no_one"/>
+                        </group>
+                    </group>
+                    <group string="Sugerencia"><field name="suggestion" nolabel="1" readonly="1" colspan="2"/></group>
+                    <group string="Sustento normativo">
+                        <field name="norm_text" nolabel="1" readonly="1" colspan="2"/>
+                        <field name="norm_ids" widget="many2many_tags" readonly="1"/>
+                    </group>
+                    <group string="Resolución">
+                        <field name="resolution_note" readonly="state != 'open'"/>
+                        <field name="lesson_scope" readonly="state != 'open'"/>
+                        <field name="resolved_by_id"/>
+                        <field name="resolved_date"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="hr_pila_review_finding_search" model="ir.ui.view">
+        <field name="name">hr.pila.review.finding.search</field>
+        <field name="model">hr.pila.review.finding</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="employee_id"/>
+                <field name="rule_code"/>
+                <field name="title"/>
+                <field name="contribution_id"/>
+                <filter name="open" string="Abiertos" domain="[('state', '=', 'open')]"/>
+                <separator/>
+                <filter name="errors" string="Errores" domain="[('severity', '=', 'error')]"/>
+                <filter name="warnings" string="Advertencias" domain="[('severity', '=', 'warning')]"/>
+                <filter name="infos" string="Informativos" domain="[('severity', '=', 'info')]"/>
+                <separator/>
+                <filter name="from_rule" string="Reglas" domain="[('source', '=', 'rule')]"/>
+                <filter name="from_ai" string="IA" domain="[('source', '=', 'ai')]"/>
+                <filter name="applicable" string="Con corrección automática" domain="[('apply_field', '!=', False)]"/>
+                <filter name="with_lesson" string="Con antecedente" domain="[('lesson_id', '!=', False)]"/>
+                <group>
+                    <filter name="g_employee" string="Empleado" context="{'group_by': 'employee_id'}"/>
+                    <filter name="g_rule" string="Regla" context="{'group_by': 'rule_code'}"/>
+                    <filter name="g_severity" string="Severidad" context="{'group_by': 'severity'}"/>
+                    <filter name="g_period" string="Periodo" context="{'group_by': 'period_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="hr_pila_review_finding_action" model="ir.actions.act_window">
+        <field name="name">Hallazgos de revisión PILA</field>
+        <field name="res_model">hr.pila.review.finding</field>
+        <field name="view_mode">list,form,pivot</field>
+        <field name="context">{'search_default_open': 1}</field>
+    </record>
+</odoo>

@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <record id="account_move_group_wizard_view_form" model="ir.ui.view">
+        <field name="name">account.move.group.wizard.view.form</field>
+        <field name="model">account.move.group.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Agrupar factura (PDF)">
+                <field name="readonly_mode" invisible="1"/>
+                <sheet>
+                    <div class="alert alert-info" role="alert" invisible="readonly_mode">
+                        Asigne un <b>Producto agrupado</b> a las líneas que desea consolidar.
+                        Las líneas con el mismo producto agrupado se imprimirán como una sola en
+                        el PDF. Las líneas que deje en blanco se imprimen individualmente.
+                        La <b>etiqueta</b> de cada grupo se crea automáticamente abajo y puede editarla.
+                    </div>
+                    <div class="alert alert-warning" role="alert" invisible="not readonly_mode">
+                        La factura no está en borrador: el asistente está en modo consulta.
+                    </div>
+                    <group>
+                        <field name="move_id" readonly="1"/>
+                    </group>
+                    <group invisible="readonly_mode">
+                        <field name="mass_group"
+                               help="Asigna el mismo producto agrupado a todas las líneas."/>
+                        <field name="mass_product_id" invisible="not mass_group"
+                               required="mass_group"/>
+                    </group>
+                    <notebook>
+                        <page string="Líneas de la factura" name="lines">
+                            <field name="line_ids" readonly="readonly_mode" nolabel="1">
+                                <list editable="bottom" create="false" delete="false">
+                                    <field name="original_product_id" string="Producto original"
+                                           readonly="1" force_save="1"/>
+                                    <field name="replace_product_id" string="Producto agrupado"
+                                           force_save="1" options="{'no_create': True}"/>
+                                    <field name="final_name" string="Etiqueta que saldrá en el PDF"
+                                           readonly="1" force_save="1"/>
+                                    <field name="original_line_id" column_invisible="True"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Etiquetas por grupo" name="labels">
+                            <div class="text-muted mb-2">
+                                Estas filas se generan automáticamente a partir de los productos
+                                agrupados asignados en la pestaña anterior.
+                            </div>
+                            <field name="label_ids" readonly="readonly_mode" nolabel="1">
+                                <list editable="bottom" create="false" delete="false">
+                                    <field name="product_id" string="Producto agrupado"
+                                           readonly="1" force_save="1"/>
+                                    <field name="name" string="Etiqueta a imprimir"
+                                           force_save="1"/>
+                                    <field name="quantity" string="Cantidad" force_save="1"/>
+                                    <field name="default_name" column_invisible="True"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <footer>
+                    <button string="Confirmar" type="object" name="action_confirm" class="btn-primary" invisible="readonly_mode" data-hotkey="q"/>
+                    <button string="Cancelar" special="cancel" class="btn-secondary" data-hotkey="z"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>

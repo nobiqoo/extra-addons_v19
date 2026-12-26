@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<templates xml:space="preserve">
+    <t t-name="odone_bi_dashboard.WorldMap">
+        <div class="o_bi_world_map" t-att-data-map-style="props.widget.world_map_style || 'filled'">
+            <div t-if="state.error" class="o_bi_map_error">
+                <span t-esc="state.error"/><button class="btn btn-sm btn-outline-primary" t-on-click="load">Reintentar</button>
+            </div>
+            <t t-else="">
+                <div class="o_bi_map_topbar">
+                    <div class="o_bi_map_country_info" aria-live="polite">
+                        <strong t-esc="state.hover?.label || (cities ? 'Ciudades y municipios de Colombia' : 'Distribución por país')"/>
+                        <span t-if="state.hover" t-esc="state.hover.value === null ? 'Sin datos' : formatted(state.hover.value)"/>
+                        <button t-if="props.interactive and state.hover?.domain" class="btn btn-sm btn-link"
+                                t-on-click="() => props.onDetail?.(state.hover)">Ver registros</button>
+                    </div>
+                    <div class="o_bi_map_zoom" aria-label="Controles de mapa">
+                        <button t-if="props.interactive and props.widget.map_can_show_cities" class="btn btn-sm btn-outline-primary" t-on-click="() => props.onLevelChange?.(cities ? 'countries' : 'cities')"
+                                t-esc="cities ? 'Ver países' : 'Ver ciudades de Colombia'"/>
+                        <button class="btn btn-sm btn-light" title="Acercar mapa" t-on-click="() => this.zoom(1.5)" t-att-disabled="state.zoom >= 8"><i class="fa fa-plus"/></button>
+                        <button class="btn btn-sm btn-light" title="Alejar mapa" t-on-click="() => this.zoom(1 / 1.5)" t-att-disabled="state.zoom &lt;= 1"><i class="fa fa-minus"/></button>
+                        <button class="btn btn-sm btn-light" t-att-title="cities ? 'Ver Colombia completa' : 'Ver mundo completo'" t-on-click="reset"><i class="fa fa-globe"/></button>
+                    </div>
+                </div>
+                <div t-att-class="'o_bi_map_body ' + (cities ? 'o_bi_map_with_cities' : '')">
+                <svg class="o_bi_map_svg" t-ref="svg" t-att-viewBox="viewBox" role="group" t-att-aria-label="cities ? 'Mapa de ciudades de Colombia' : 'Mapa mundial por país'"
+                     t-on-pointerdown="pointerDown" t-on-pointermove="pointerMove" t-on-pointerup="pointerUp" t-on-pointerleave="pointerUp">
+                    <rect x="0" y="0" width="960" height="480" fill="#f3f8fc"/>
+                    <path t-foreach="geometry" t-as="country" t-key="country.code" class="o_bi_map_country"
+                          t-att-data-country-code="country.code" t-att-d="country.path" t-att-fill="fill(country)"
+                          fill-rule="evenodd" t-att-stroke="isSelected(country) ? '#10233e' : '#ffffff'"
+                          t-att-stroke-width="isSelected(country) ? 2.5 : 0.5" vector-effect="non-scaling-stroke"
+                          t-att-class="rowIndex.has(country.code) ? 'has-data' : ''"
+                          t-att-role="rowIndex.has(country.code) and props.interactive ? 'button' : 'img'"
+                          t-att-tabindex="rowIndex.has(country.code) ? 0 : -1" t-att-aria-label="title(country)"
+                          t-on-mouseenter="() => this.hover(country)" t-on-focus="() => this.hover(country)"
+                          t-on-click="() => this.select(country)" t-on-keydown="(ev) => this.keySelect(ev, country)">
+                        <title t-esc="title(country)"/>
+                    </path>
+                    <circle t-foreach="points" t-as="country" t-key="country.code" t-if="bubbles"
+                            class="o_bi_map_bubble" t-att-data-bubble-code="country.code"
+                            t-att-cx="country.cx" t-att-cy="country.cy" t-att-r="radius(country)"
+                            t-att-fill="bubbleColor(country)" fill-opacity="0.65"
+                            t-att-stroke="isSelected(country) ? '#10233e' : '#ffffff'" t-att-stroke-width="isSelected(country) ? 2.5 : 1"
+                            vector-effect="non-scaling-stroke" role="button" tabindex="0" t-att-aria-label="title(country)"
+                            t-on-mouseenter="() => this.hover(country)" t-on-focus="() => this.hover(country)"
+                            t-on-click="() => this.select(country)" t-on-keydown="(ev) => this.keySelect(ev, country)">
+                        <title t-esc="title(country)"/>
+                    </circle>
+                    <text t-foreach="cityLabels" t-as="point" t-key="point.code" class="o_bi_city_label"
+                          t-att-x="point.labelX" t-att-y="point.labelY" t-att-font-size="12 * pixelUnit"
+                          t-att-stroke-width="3 * pixelUnit" stroke="#ffffff" paint-order="stroke" fill="#173552"
+                          pointer-events="none" t-esc="point.city_name"/>
+                </svg>
+                <aside t-if="cities" class="o_bi_city_list">
+                    <input class="form-control form-control-sm mb-2" placeholder="Buscar ciudad…" aria-label="Buscar ciudad" t-model="state.citySearch"/>
+                    <small class="o_bi_city_list_hint">Municipio de referencia</small>
+                    <button t-foreach="visibleCities" t-as="point" t-key="point.code" t-att-data-city-code="point.code"
+                            t-att-class="'o_bi_city_item ' + (isSelected(point) ? 'active' : '')" t-on-click="() => this.selectCity(point)">
+                        <span t-esc="point.label"/><strong t-esc="formatted(point.value)"/>
+                    </button>
+                </aside>
+                </div>
+                <div class="o_bi_map_footer">
+                    <div t-if="props.widget.show_legend !== false" class="o_bi_map_legend">
+                        <span t-esc="formatted(minimum)"/>
+                        <span class="o_bi_map_gradient" t-att-style="'background:linear-gradient(90deg,' + (minimum &lt; 0 ? '#e56a31,' : '') + '#edf3f9,' + (props.widget.color || '#075fc2') + ')'"/>
+                        <span t-esc="formatted(maximum)"/>
+                        <span class="o_bi_map_no_data_key"/>Sin datos
+                    </div>
+                    <a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener noreferrer" class="o_bi_map_attribution">Natural Earth</a>
+                    <a t-if="cities" href="https://www.datos.gov.co/d/gdxc-w37w" target="_blank" rel="noopener noreferrer" class="o_bi_map_attribution">DANE · DIVIPOLA · CC BY-SA 4.0</a>
+                </div>
+                <details t-if="unlocated.length" class="o_bi_map_unlocated">
+                    <summary>Sin ubicación en el mapa: <t t-esc="unlocated.length"/> <t t-esc="unlocated.length === 1 ? 'grupo' : 'grupos'"/></summary>
+                    <div class="o_bi_filter_chips">
+                        <button t-foreach="unlocated" t-as="row" t-key="row_index" t-att-class="'o_bi_filter_chip ' + (props.isSelected?.(row) ? 'active' : '')"
+                                t-att-disabled="!props.interactive" t-on-click="() => this.selectUnlocated(row)">
+                            <t t-esc="row.label"/> · <t t-esc="formatted(row.value)"/>
+                        </button>
+                    </div>
+                </details>
+                <div t-if="!rows.length" class="o_bi_map_empty">Sin información para los filtros seleccionados.</div>
+            </t>
+        </div>
+    </t>
+</templates>

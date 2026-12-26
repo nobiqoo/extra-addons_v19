@@ -11,6 +11,7 @@ from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests import new_test_user, tagged
 
 from odoo.addons.account.tests.common import AccountTestInvoicingCommon
+from odoo.addons.ai.utils.llm_api_service import LLMApiService
 from odoo.addons.ai_anthropic.utils import llm_api_service
 
 UBL_NS = (
@@ -229,7 +230,9 @@ class TestDianInvoiceAgent(AccountTestInvoicingCommon):
         failed = self._make_document(self._make_order(), number='ERR', xml_state='error')
         (approved | no_order | draft_order | pending | failed)._ai_classify()
         self.assertEqual(approved.ai_state, 'inbox')
-        self.assertEqual(no_order.ai_exception_code, 'no_purchase')
+        # Several open orders of the vendor match the XML: the agent chooses
+        self.assertFalse(no_order.purchase_id)
+        self.assertEqual(no_order.ai_state, 'inbox')
         self.assertEqual(draft_order.ai_exception_code, 'po_not_approved')
         self.assertEqual(pending.ai_exception_code, 'xml_pending')
         self.assertEqual(failed.ai_exception_code, 'xml_error')
@@ -294,7 +297,8 @@ class TestDianInvoiceAgent(AccountTestInvoicingCommon):
         self.assertEqual(body['model'], 'claude-opus-5-5')
         names = {tool['name'] for tool in body['tools']}
         self.assertEqual(names, {
-            'dian_ai_tool_get_document', 'dian_ai_tool_create_bill', 'dian_ai_tool_compare',
+            'dian_ai_tool_get_document', 'dian_ai_tool_find_purchase_orders', 'dian_ai_tool_link_purchase_order',
+            'dian_ai_tool_create_bill', 'dian_ai_tool_compare',
             'dian_ai_tool_review_taxes', 'dian_ai_tool_adjust_tax', 'dian_ai_tool_finish',
             'dian_ai_tool_propose_claim',
         })
@@ -402,6 +406,57 @@ class TestDianInvoiceAgent(AccountTestInvoicingCommon):
         self.assertEqual(document.ai_state, 'exception')
         self.assertEqual(document.ai_exception_code, 'not_invoiceable')
         self.assertEqual(document.ai_run_ids.outcome, 'exception')
+
+    # ── Aceptación de servicios (purchase_service_acceptance) ────────────────
+
+    def _acceptance_order(self):
+        if 'purchase.service.acceptance' not in self.env:
+            self.skipTest('purchase_service_acceptance no está instalado')
+        order = self._make_order()
+        order.user_id = self.user
+        self.assertEqual(order.service_acceptance_ids.state, 'draft', 'approving the order creates the acceptance')
+        return order
+
+    def test_service_without_acceptance_waits_without_ai(self):
+        order = self._acceptance_order()
+        acceptance = order.service_acceptance_ids
+        document = self._make_document(order)
+        self._run_agent(READ_AND_CREATE + [finish_step()])
+        self.assertEqual((document.ai_state, document.ai_exception_code), ('exception', 'service_not_accepted'))
+        self.assertIn(acceptance.name, document.ai_detail)
+        self.assertFalse(self.requests, 'the model does not run while the service waits for its acceptance')
+        self.assertFalse(document.move_id)
+        activity = acceptance.activity_ids
+        self.assertEqual(activity.summary, 'Aceptar el servicio para causar la factura FE-1')
+        self.assertEqual(activity.user_id, self.user)
+        # Classified again while it keeps waiting: no second activity
+        document._ai_classify()
+        self.assertEqual(len(acceptance.activity_ids), 1)
+
+    def test_accepted_service_goes_to_inbox_and_posts(self):
+        order = self._acceptance_order()
+        document = self._make_document(order)
+        document._ai_classify()
+        self.assertEqual(document.ai_exception_code, 'service_not_accepted')
+        acceptance = order.service_acceptance_ids
+        acceptance.line_ids.qty_accepted = 2
+        acceptance.action_validate()
+        self._run_agent(READ_AND_CREATE + [finish_step()])
+        self.assertEqual(document.ai_state, 'posted', document.ai_detail)
+        self.assertEqual(document.move_id.state, 'posted')
+        self.assertEqual(document.move_id.invoice_line_ids.quantity, 2)
+
+    def test_partial_acceptance_waits(self):
+        order = self._acceptance_order()
+        acceptance = order.service_acceptance_ids
+        acceptance.line_ids.qty_accepted = 1
+        acceptance.action_validate()
+        backorder = order.service_acceptance_ids.filtered(lambda a: a.state == 'draft')
+        document = self._make_document(order)
+        document._ai_classify()
+        self.assertEqual(document.ai_exception_code, 'service_not_accepted')
+        self.assertIn('tiene aceptados', document.ai_detail)
+        self.assertIn(backorder.name, document.ai_detail)
 
     def test_agent_stopping_early_leaves_draft(self):
         document = self._make_document(self._make_order())
@@ -571,6 +626,414 @@ class TestDianInvoiceAgent(AccountTestInvoicingCommon):
         self.assertIn(rule, self.env['dian.ai.rule']._ai_applicable(self.company, self.vendor, self.product))
         rule.active = False
         self.assertNotIn(rule, self.env['dian.ai.rule']._ai_applicable(self.company, self.vendor, self.product))
+
+    def test_explain_to_agent_for_all_companies(self):
+        self.config.mode = 'draft'
+        document = self._make_document(self._make_order())
+        self._run_agent(READ_AND_CREATE + [finish_step()])
+        wizard = self.env['dian.ai.explain.wizard'].with_user(self.user).create({
+            'move_id': document.move_id.id,
+            'explanation': 'El transporte de carga está excluido de IVA.',
+            'scope': 'general',
+            'operation': 'remove',
+            'tax_id': self.withholding.id,
+        })
+        wizard.action_confirm()
+        rule = self.env['dian.ai.rule'].search([('origin', '=', 'explanation')])
+        self.assertFalse(rule.company_id or rule.partner_id or rule.tax_id or rule.move_id)
+        other = self.company_data_2['company']
+        Rule = self.env['dian.ai.rule']
+        self.assertIn(rule, Rule._ai_applicable(self.company, self.vendor, self.product))
+        self.assertIn(rule, Rule._ai_applicable(other, self.env['res.partner'], self.env['product.product']))
+
+    def test_rules_of_all_companies(self):
+        Rule = self.env['dian.ai.rule']
+        rule = Rule.create({'scope': 'general', 'explanation': 'Norma para todas', 'partner_id': self.vendor.id})
+        self.assertFalse(rule.company_id or rule.partner_id)
+        self.assertTrue(Rule.with_user(self.user).search([('id', '=', rule.id)]))
+        self.assertIn(rule, Rule._ai_applicable(self.company_data_2['company'], self.vendor, self.product))
+        with self.assertRaises(ValidationError):
+            Rule.create({'scope': 'general'})
+        # Back to a scope of one company, the rule takes the current company
+        rule.scope = 'company'
+        self.assertEqual(rule.company_id, self.env.company)
+        # The bank of OD.ONE arrives as proposals: not applied until the accountant approves them
+        bank = self.env.ref('l10n_co_dian_invoice_ai.dian_ai_rule_bank_transport_excluded')
+        self.assertEqual((bank.scope, bank.state, bank.company_id), ('general', 'proposed', self.env['res.company']))
+        self.assertNotIn(bank, Rule._ai_applicable(self.company, self.vendor, self.product))
+        bank.state = 'learned'
+        self.assertIn(bank, Rule._ai_applicable(self.company, self.vendor, self.product))
+
+    # ── Sin orden de compra ──────────────────────────────────────────────────
+
+    def _allow_without_order(self, policy='not_required', product=None):
+        self.config.purchase_order_policy = policy
+        self.vendor.with_company(self.company).dian_ai_default_product_id = self.product if product is None else product
+
+    def test_order_is_required_by_default(self):
+        self.vendor.with_company(self.company).dian_ai_default_product_id = self.product
+        document = self._make_document()
+        document._ai_classify()
+        self.assertEqual(document.ai_exception_code, 'no_purchase')
+
+    def test_only_listed_vendors_skip_the_order(self):
+        self._allow_without_order(policy='except_partners')
+        document = self._make_document()
+        document._ai_classify()
+        self.assertEqual(document.ai_exception_code, 'no_purchase')
+        self.config.no_purchase_partner_ids = self.vendor
+        document._ai_classify()
+        self.assertEqual(document.ai_state, 'inbox')
+
+    def test_without_order_needs_a_vendor(self):
+        self._allow_without_order()
+        self.vendor.vat = '901999888'
+        document = self._make_document()
+        document._ai_classify()
+        self.assertEqual(document.ai_exception_code, 'no_vendor')
+
+    def test_storable_product_needs_an_order(self):
+        if 'is_storable' not in self.env['product.product']._fields:
+            self.skipTest('stock no está instalado')
+        storable = self.env['product.product'].create({
+            'name': 'Mercancía', 'type': 'consu', 'is_storable': True,
+            'supplier_taxes_id': [(6, 0, self.tax.ids)],
+        })
+        self._allow_without_order(product=storable)
+        document = self._make_document()
+        document._ai_classify()
+        self.assertEqual(document.ai_exception_code, 'storable_no_purchase')
+        self.assertIn('Mercancía', document.ai_detail)
+
+    def test_bill_without_order_is_created_from_xml_and_posted(self):
+        self._allow_without_order()
+        document = self._make_document(number='SIN-OC')
+        self._run_agent(READ_AND_CREATE + [finish_step()])
+        move = document.move_id
+        self.assertEqual(document.ai_state, 'posted', document.ai_detail)
+        self.assertEqual(move.state, 'posted')
+        self.assertEqual(move.partner_id, self.vendor)
+        self.assertEqual(move.ref, 'SIN-OC')
+        self.assertEqual(move.uuid_ei_ref, 'cufe-SIN-OC')
+        line = move.invoice_line_ids
+        self.assertEqual((line.product_id, line.quantity, line.price_unit), (self.product, 2.0, 100000.0))
+        self.assertEqual(line.tax_ids, self.tax)
+        self.assertFalse(line.purchase_line_id)
+
+        # A service without order counts as received once posted
+        self._run_agent([])
+        self.assertEqual(self.events, [(document.id, '030'), (document.id, '032')])
+
+    def test_line_without_product_leaves_draft(self):
+        self._allow_without_order(product=self.env['product.product'])
+        document = self._make_document(number='SIN-PROD')
+        document._ai_classify()
+        self.assertEqual(document.ai_state, 'inbox')
+        self._run_agent(READ_AND_CREATE + [finish_step(confidence=1.0)])
+        self.assertEqual(document.ai_state, 'draft')
+        self.assertEqual(document.move_id.state, 'draft')
+        self.assertIn('no tienen producto', document.ai_detail)
+
+    def test_services_skip_the_order(self):
+        self._allow_without_order(policy='except_partners')
+        document = self._make_document()
+        document._ai_classify()
+        self.assertEqual(document.ai_exception_code, 'no_purchase')
+        self.assertIn('Servicio de prueba', document.ai_detail)
+        self.config.no_purchase_service = True
+        document._ai_classify()
+        self.assertEqual(document.ai_state, 'inbox')
+
+    def test_listed_products_and_categories_skip_the_order(self):
+        self.product.type = 'consu'
+        self._allow_without_order(policy='except_partners')
+        document = self._make_document()
+        self.config.no_purchase_service = True
+        document._ai_classify()
+        self.assertEqual(document.ai_exception_code, 'no_purchase', 'No es un servicio')
+        self.config.no_purchase_product_ids = self.product
+        document._ai_classify()
+        self.assertEqual(document.ai_state, 'inbox')
+
+        parent = self.env['product.category'].create({'name': 'Gastos sin OC'})
+        self.product.categ_id = self.env['product.category'].create({'name': 'Aseo', 'parent_id': parent.id})
+        self.config.no_purchase_product_ids = False
+        document._ai_classify()
+        self.assertEqual(document.ai_exception_code, 'no_purchase')
+        self.config.no_purchase_categ_ids = parent
+        document._ai_classify()
+        self.assertEqual(document.ai_state, 'inbox', 'Cuenta la subcategoría')
+
+    def test_line_without_product_is_not_an_exception(self):
+        self._allow_without_order(policy='except_partners', product=self.env['product.product'])
+        self.config.no_purchase_service = True
+        document = self._make_document()
+        document._ai_classify()
+        self.assertEqual(document.ai_exception_code, 'no_purchase')
+
+    def test_storable_product_is_never_an_exception(self):
+        if 'is_storable' not in self.env['product.product']._fields:
+            self.skipTest('stock no está instalado')
+        storable = self.env['product.product'].create({'name': 'Mercancía', 'type': 'consu', 'is_storable': True})
+        self._allow_without_order(policy='except_partners', product=storable)
+        self.config.no_purchase_product_ids = storable
+        document = self._make_document()
+        document._ai_classify()
+        self.assertEqual(document.ai_exception_code, 'no_purchase')
+
+    def test_bill_for_service_exception_is_posted_without_order(self):
+        self._allow_without_order(policy='except_partners')
+        self.config.no_purchase_service = True
+        document = self._make_document(number='SERV')
+        self._run_agent(READ_AND_CREATE + [finish_step()])
+        self.assertEqual(document.ai_state, 'posted', document.ai_detail)
+        self.assertFalse(document.move_id.invoice_line_ids.purchase_line_id)
+
+    def test_manual_bill_without_order_gets_no_receipt_event(self):
+        move = self.env['account.move'].create({
+            'move_type': 'in_invoice', 'partner_id': self.vendor.id, 'invoice_date': '2026-11-01',
+            'invoice_line_ids': [(0, 0, {'product_id': self.product.id, 'quantity': 2, 'price_unit': 100000.0})],
+        })
+        move.action_post()
+        document = self._make_document(number='MANUAL', move_id=move.id, ie_event_display='030')
+        self.assertFalse(document._ai_next_event(self.config))
+
+    # ── Asociación de la orden de compra sin referencia en el XML ────────────
+
+    def _link_step(self, order):
+        return ('dian_ai_tool_link_purchase_order',
+                lambda: {'order_id': float(order.id) if order else 0, 'reason': 'Coinciden producto y cantidad.'})
+
+    def test_order_is_linked_by_products_and_values(self):
+        order = self._make_order()
+        document = self._make_document()
+        self.assertFalse(document.purchase_id, 'El XML no trae la orden')
+        document._ai_classify()
+        self.assertEqual(document.purchase_id, order)
+        self.assertEqual(document.ai_po_match, 'values')
+        self.assertEqual(document.ai_state, 'inbox')
+        self.assertIn(order.name, order.message_ids[0].body)
+        self._run_agent(READ_AND_CREATE + [finish_step()])
+        self.assertEqual(document.ai_state, 'posted', document.ai_detail)
+        self.assertEqual(document.move_id, order.invoice_ids)
+
+    def test_order_number_in_another_format_is_linked(self):
+        order = self._make_order(price=90000.0)
+        number = int(''.join(filter(str.isdigit, order.name)))
+        document = self._make_document(xml=invoice_xml(order='OC No. %s' % number))
+        document._ai_classify()
+        self.assertEqual(document.purchase_id, order)
+        self.assertEqual(document.ai_po_match, 'reference')
+
+    def test_order_reference_patterns(self):
+        order = self._make_order()
+        order.name = 'P00470'
+        document = self._make_document()
+        for text in ('P00470', 'Orden de compra No. 470', 'OC-470', 'oc 0470', 'Pedido 470'):
+            self.assertTrue(document._ai_po_referenced(order, text), text)
+        for text in ('Factura No 470', 'P004700', '4700', 'Valor 470.000'):
+            self.assertFalse(document._ai_po_referenced(order, text), text)
+
+    def test_different_price_is_decided_by_the_agent(self):
+        order = self._make_order(price=80000.0)
+        document = self._make_document()
+        document._ai_classify()
+        self.assertFalse(document.purchase_id)
+        self.assertEqual(document.ai_state, 'inbox', 'Hay una orden candidata: no es excepción')
+        self._run_agent([tool_step('dian_ai_tool_get_document'), tool_step('dian_ai_tool_find_purchase_orders'),
+                         self._link_step(order)] + READ_AND_CREATE[1:] + [finish_step()])
+        self.assertIn(order.name, json.dumps(self.requests[2]['messages'], ensure_ascii=False))
+        self.assertEqual(document.purchase_id, order)
+        self.assertEqual(document.ai_po_match, 'agent')
+        self.assertEqual(document.move_id, order.invoice_ids)
+        self.assertEqual(document.ai_state, 'draft', 'El precio no cuadra con el XML')
+
+    def test_two_matching_orders_are_decided_by_the_agent(self):
+        self._make_order()
+        second = self._make_order()
+        document = self._make_document()
+        document._ai_classify()
+        self.assertFalse(document.purchase_id)
+        self._run_agent([tool_step('dian_ai_tool_find_purchase_orders'), self._link_step(second)]
+                        + READ_AND_CREATE[1:] + [finish_step()])
+        self.assertEqual(document.purchase_id, second)
+        self.assertEqual(document.ai_state, 'posted', document.ai_detail)
+
+    def test_no_order_applies_then_the_policy(self):
+        other = self.env['product.product'].create({'name': 'Otro producto', 'type': 'service'})
+        self._make_order(product=other)
+        document = self._make_document()
+        document._ai_classify()
+        self.assertEqual(document.ai_state, 'inbox')
+        self._run_agent([tool_step('dian_ai_tool_find_purchase_orders'), self._link_step(None),
+                         tool_step('dian_ai_tool_create_bill')])
+        self.assertEqual(document.ai_po_match, 'none')
+        self.assertEqual(document.ai_exception_code, 'no_purchase')
+        self.assertFalse(document.move_id)
+        document.action_ai_refresh()
+        self.assertFalse(document.ai_po_match, 'Actualizar vuelve a buscar órdenes')
+
+    def test_no_bill_without_order_while_there_are_candidates(self):
+        self._allow_without_order()
+        self._make_order(price=80000.0)
+        document = self._make_document()
+        self._run_agent([tool_step('dian_ai_tool_create_bill')])
+        self.assertFalse(document.move_id)
+        self.assertIn('órdenes de compra abiertas', json.dumps(self.requests[1]['messages'], ensure_ascii=False))
+
+    def test_orders_of_other_vendors_are_not_candidates(self):
+        other_vendor = self.env['res.partner'].create({'name': 'Otro proveedor', 'vat': '901222333'})
+        order = self._make_order()
+        order.partner_id = other_vendor
+        document = self._make_document()
+        document._ai_classify()
+        self.assertFalse(document.purchase_id)
+        self.assertEqual(document.ai_exception_code, 'no_purchase')
+
+    def test_invoiced_orders_are_not_candidates(self):
+        order = self._make_order()
+        self._run_agent([])
+        first = self._make_document(order, number='FE-PRIMERA')
+        self._run_agent(READ_AND_CREATE + [finish_step()])
+        self.assertEqual(first.ai_state, 'posted', first.ai_detail)
+        document = self._make_document(number='FE-SEGUNDA')
+        document._ai_classify()
+        self.assertFalse(document.purchase_id)
+        self.assertEqual(document.ai_exception_code, 'no_purchase')
+
+    # ── Posición fiscal del proveedor ────────────────────────────────────────
+
+    def _fiscal_positions(self):
+        """Two positions as in Colombia: the vendor of the simple regime has no ReteFuente."""
+        Position = self.env['account.fiscal.position']
+        responsible = Position.create({'name': 'Responsable de IVA', 'company_id': self.company.id})
+        simple = Position.create({'name': 'Régimen simple', 'company_id': self.company.id})
+        no_withholding = self.env['account.tax'].create({
+            'name': 'No aplica ReteFuente', 'amount': 0.0, 'type_tax_use': 'purchase',
+            'company_id': self.company.id,
+            'fiscal_position_ids': [(6, 0, simple.ids)],
+            'original_tax_ids': [(6, 0, self.withholding.ids)],
+        })
+        self.product.supplier_taxes_id = [(4, self.withholding.id)]
+        self.vendor.with_company(self.company).property_account_position_id = simple
+        return responsible, simple, no_withholding
+
+    def _make_order_with_position(self, position):
+        order = self.env['purchase.order'].create({
+            'partner_id': self.vendor.id,
+            'company_id': self.company.id,
+            'fiscal_position_id': position.id,
+            'order_line': [(0, 0, {
+                'product_id': self.product.id, 'product_qty': 2.0, 'price_unit': 100000.0,
+                'tax_ids': [(6, 0, (self.tax | self.withholding).ids)],
+            })],
+        })
+        order.fiscal_position_id = position
+        order.button_confirm()
+        return order
+
+    def test_bill_takes_the_fiscal_position_of_the_vendor(self):
+        responsible, simple, no_withholding = self._fiscal_positions()
+        order = self._make_order_with_position(responsible)
+        self.assertEqual(order.fiscal_position_id, responsible)
+        document = self._make_document(order)
+        self._run_agent(READ_AND_CREATE + [finish_step()])
+        move = document.move_id
+        self.assertEqual(move.fiscal_position_id, simple)
+        self.assertEqual(move.invoice_line_ids.tax_ids, self.tax | no_withholding)
+        self.assertIn('Régimen simple', json.dumps(self.requests[4]['messages'], ensure_ascii=False))
+        self.assertEqual(document.ai_state, 'posted', document.ai_detail)
+
+    def test_tax_replaced_by_the_fiscal_position_is_rejected(self):
+        responsible, simple, no_withholding = self._fiscal_positions()
+        self.product.supplier_taxes_id = [(3, self.withholding.id)]
+        order = self._make_order_with_position(simple)
+        order.order_line.tax_ids = self.tax
+        document = self._make_document(order)
+        self._run_agent([tool_step('dian_ai_tool_create_bill'), self._adjust_step(document), finish_step()])
+        move = document.move_id
+        self.assertNotIn(self.withholding, move.invoice_line_ids.tax_ids)
+        self.assertIn('No aplica ReteFuente', json.dumps(self.requests[2]['messages'], ensure_ascii=False))
+        self.assertEqual(move.ai_review_state, False)
+
+    def test_tax_of_another_position_leaves_draft(self):
+        responsible, simple, no_withholding = self._fiscal_positions()
+        self.withholding.fiscal_position_ids = responsible
+        self.product.supplier_taxes_id = [(3, self.withholding.id)]
+        order = self._make_order_with_position(simple)
+        document = self._make_document(order)
+        self._run_agent(READ_AND_CREATE + [finish_step()])
+        self.assertEqual(document.ai_state, 'draft')
+        self.assertIn('no corresponden a la posición fiscal Régimen simple', document.ai_detail)
+
+    # ── Proveedores de IA ────────────────────────────────────────────────────
+
+    def _run_agent_with(self, provider, script):
+        """Run the agent against the simulated API of OpenAI or Gemini."""
+        self.config.llm_model = {'openai': 'gpt-5', 'google': 'gemini-1.5-flash'}[provider]
+        self.env['ir.config_parameter'].sudo().set_param('ai.%s_key' % provider, 'test-key')
+        bodies = []
+        script = list(script)
+
+        def answer(name, arguments):
+            if provider == 'openai':
+                return {'output': [{'type': 'function_call', 'name': name, 'call_id': 'call_%s' % len(bodies),
+                                    'arguments': json.dumps(arguments)}],
+                        'usage': {'input_tokens': 7, 'output_tokens': 3, 'input_tokens_details': {'cached_tokens': 1}}}
+            return {'candidates': [{'content': {'parts': [{'functionCall': {'name': name, 'args': arguments}}]}}],
+                    'usageMetadata': {'promptTokenCount': 7, 'candidatesTokenCount': 3, 'cachedContentTokenCount': 1}}
+
+        def fake_request(service, method, endpoint, headers, body, **kwargs):
+            self.assertEqual(service.provider, provider)
+            bodies.append(body)
+            if not script:
+                if provider == 'openai':
+                    return {'output': [{'type': 'message', 'content': [{'type': 'output_text', 'text': 'Fin'}]}]}
+                return {'candidates': [{'content': {'parts': [{'text': 'Fin'}]}}]}
+            name, arguments = script.pop(0)
+            return answer(name, arguments() if callable(arguments) else arguments)
+
+        with patch.object(LLMApiService, '_request', autospec=True, side_effect=fake_request):
+            self.env['dian.document']._cron_ai_process()
+        return bodies
+
+    def test_openai_and_gemini_post_the_bill(self):
+        for number, provider in enumerate(('openai', 'google')):
+            with self.subTest(provider=provider):
+                document = self._make_document(
+                    self._make_order(price=100000.0 + number), number='PROV-%s' % number,
+                    xml=invoice_xml(number='PROV-%s' % number, price=100000.0 + number))
+                bodies = self._run_agent_with(provider, READ_AND_CREATE + [finish_step()])
+                self.assertEqual(document.ai_state, 'posted', document.ai_detail)
+                self.assertEqual(document.move_id.state, 'posted')
+                self.assertEqual(len(bodies), 5)
+                self.assertIn('Servicio de prueba', json.dumps(bodies[-1], ensure_ascii=False))
+                run = document.ai_run_ids
+                self.assertEqual((run.input_tokens, run.cached_tokens, run.output_tokens), (35, 5, 15))
+
+    def test_gemini_decimal_ids_adjust_the_tax(self):
+        document = self._make_document(self._make_order())
+
+        def adjust():
+            line = document.move_id.invoice_line_ids
+            return {'line_id': float(line.id), 'tax_id': float(self.withholding.id), 'operation': 'add',
+                    'reason': 'Falta la ReteFuente.', 'rule_id': 0.0}
+        self._run_agent_with('google', [tool_step('dian_ai_tool_create_bill'),
+                                        ('dian_ai_tool_adjust_tax', adjust), finish_step()])
+        self.assertIn(self.withholding, document.move_id.invoice_line_ids.tax_ids)
+
+    def test_model_and_provider_key_from_the_configuration(self):
+        config = self.config.with_user(self.user)
+        self.env['ir.config_parameter'].sudo().set_param('ai.google_key', '')
+        config.llm_model = 'gemini-1.5-flash'
+        self.assertEqual(self.config.agent_id.llm_model, 'gemini-1.5-flash')
+        self.assertEqual(config.ai_provider, 'Google (Gemini)')
+        with patch.dict('os.environ', {'ODOO_AI_GEMINI_TOKEN': ''}):
+            config.invalidate_recordset(['ai_key_missing'])
+            self.assertTrue(config.ai_key_missing)
+        config.llm_model = 'claude-opus-5-5'
+        self.assertEqual(config.ai_provider, 'Anthropic (Claude)')
+        self.assertFalse(config.ai_key_missing)
 
     # ── Eventos (CA-08) ──────────────────────────────────────────────────────
 

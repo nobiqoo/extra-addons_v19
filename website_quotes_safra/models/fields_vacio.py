@@ -88,11 +88,27 @@ _DE_MODELO = {
 }
 
 
+# 24-nov (hallazgo R-007): dónde se digita el dato, para que el aviso lo diga.
+_DONDE = {
+    'product.template': 'Inventario › Productos › el producto › pestaña Parametrización',
+    'product.product': 'Inventario › Productos › el producto › pestaña Parametrización',
+    'safra.fabric': 'Cotizador Safra › Referencias / Telas',
+    'safra.fabric.color': 'Cotizador Safra › Referencias / Telas › la referencia › Atributos / Variables',
+    'safra.system': 'Cotizador Safra › Sistemas',
+    'safra.structure.rule': 'Cotizador Safra › Configuración › Estructura por Ancho',
+    'safra.lamas.rule': 'Cotizador Safra › Configuración › Máximo de Lamas',
+    'safra.field.option': 'Cotizador Safra › Configuración › Catálogo de Campos',
+    'safra.system.field.option': 'Cotizador Safra › Configuración › Campos por Sistema',
+}
+
+
 def dato_sin_digitar(record, fname):
     """Texto del dato vacío para el aviso: «Peso tela (g/m²) de la
-    referencia «Atenas»»."""
+    referencia «Atenas», en Cotizador Safra › Referencias / Telas»."""
     field = record._fields[fname]
-    return '%s %s «%s»' % (field.string, _DE_MODELO.get(record._name, 'de'), record.display_name)
+    texto = '%s %s «%s»' % (field.string, _DE_MODELO.get(record._name, 'de'), record.display_name)
+    donde = _DONDE.get(record._name)
+    return '%s, en %s' % (texto, donde) if donde else texto
 
 
 def vacio_en(record, fname):

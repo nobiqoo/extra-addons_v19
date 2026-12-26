@@ -1,8 +1,6 @@
 # -*- coding: utf-8 -*-
 
-import sys
 import logging
-import traceback
 from lxml import etree
 from pytz import timezone
 from datetime import datetime
@@ -57,6 +55,7 @@ DIAN = {
 class EdiHrDocument(models.Model):
     _name = 'edi.hr.document'
     _description = 'Documento de Nómina Electrónica'
+    _check_company_auto = True
 
     name = fields.Char('Nombre',
                        compute='_compute_name',
@@ -68,15 +67,21 @@ class EdiHrDocument(models.Model):
                                 'Tipo')
     payslip_id = fields.Many2one('hr.payslip',
                                  'Nómina',
-                                 copy=False)
+                                 copy=False,
+                                 check_company=True)
     payslip_ids = fields.Many2many('hr.payslip',
                                    'edi_doc_payslip_rel',
                                    'edi_id',
                                    'hr_id',
-                                   'Nóminas')
+                                   'Nóminas',
+                                   check_company=True)
     contract_id = fields.Many2one('hr.contract',
                                   'Contrato',
                                   compute='_compute_contract')
+    employee_id = fields.Many2one('hr.employee',
+                                    'Empleado',
+                                    readonly=True,
+                                    check_company=True)
     edi_processing_id = fields.Many2one('edi.hr.processing',
                                         'Procesamiento NE')
     company_id = fields.Many2one('res.company',
@@ -112,10 +117,12 @@ class EdiHrDocument(models.Model):
     # Origin niae
     edi_doc_origin_id = fields.Many2one('edi.hr.document',
                                         'Doc. electrónico (ref)',
-                                        copy=False)
+                                        copy=False,
+                                        check_company=True)
     origin_payslip_id = fields.Many2one('hr.payslip',
                                         'Payslip origin',
-                                        copy=False)
+                                        copy=False,
+                                        check_company=True)
     edi_cune_origin = fields.Char('CUNE (ref)',
                                   copy=False)
     edi_zahl_origin = fields.Char('Número (ref)',
@@ -155,7 +162,8 @@ class EdiHrDocument(models.Model):
                                      default=False)
     period_id = fields.Many2one('hr.period',
                                 'Periodo',
-                                domain=[('type_period', '=', 'MONTHLY')])
+                                domain=[('type_period', '=', 'MONTHLY')],
+                                check_company=True)
     
     def _compute_contract(self):
         for record in self:
@@ -778,6 +786,7 @@ class EdiHrDocument(models.Model):
         employer_ne = nie._build_employer_ne()
         notes = nie._get_notes_edi_hr()
         werte = self._datenwerte_erhalten(type_doc)
+        ingen = self._codegen(self, nie, type_doc, 0, 0)
         out = {
             'TipoNota': 2,
             # EliminandoPredecesor
@@ -966,7 +975,7 @@ class EdiHrDocument(models.Model):
                     self.company_id.hr_certificate_file,
                     self.company_id.hr_certificate_password
                 )
-                _logger.error('********************** SendNominaSync')
+                _logger.info('NIE %s: solicitud SendNominaSync firmada', self.display_name)
             elif art == 'abfrage':
                 GetStatus_values = self._get_GetStatus_values()
                 GetStatus_values['To'] = wsdl.replace('?wsdl', '')
@@ -979,7 +988,7 @@ class EdiHrDocument(models.Model):
                     self.company_id.hr_certificate_file,
                     self.company_id.hr_certificate_password
                 )
-                _logger.error('********************** GetStatus')
+                _logger.info('NIE %s: solicitud GetStatus firmada', self.display_name)
         else:
             if art == 'senden':
                 SendTestSetAsync_values = self._get_SendTestSetAsync_values()
@@ -993,7 +1002,7 @@ class EdiHrDocument(models.Model):
                     self.company_id.hr_certificate_file,
                     self.company_id.hr_certificate_password
                 )
-                _logger.error('********************** SendTestSetAsync')
+                _logger.info('NIE %s: solicitud SendTestSetAsync firmada', self.display_name)
             elif art == 'abfrage':
                 GetStatusZip_values = self._get_GetStatusZip_values()
                 GetStatusZip_values['To'] = wsdl.replace('?wsdl', '')
@@ -1006,7 +1015,7 @@ class EdiHrDocument(models.Model):
                     self.company_id.hr_certificate_file,
                     self.company_id.hr_certificate_password
                 )
-                _logger.error('********************** GetStatusZip')
+                _logger.info('NIE %s: solicitud GetStatusZip firmada', self.display_name)
         signiert_xml = etree.tostring(
             signiert_xml,
             encoding="unicode"
@@ -1198,7 +1207,7 @@ class EdiHrDocument(models.Model):
             total_deductions = 0.0
             net_earned = total_earnings - total_deductions
         employee_id = nie.employee_id and nie.employee_id \
-            or nie.contract_id.employee_id
+            or nie.mapped('contract_id').employee_id
 
         NumNE = '%s%s' % (
             prefix,
@@ -1408,6 +1417,8 @@ class EdiHrDocument(models.Model):
             c.concept_id and not c.concept_id.dian_concept_id)
         overtimes = nie.payslip_line_ids.filtered(lambda n:
             n.overtime_id and not n.overtime_id.overtime_type_id.dian_concept_id)
+        hour_leaves = nie.payslip_line_ids.filtered(lambda n:
+            n.hour_leave_id and not n.hour_leave_id.hour_leave_type_id.dian_concept_id)
         if noveltys:
             novelty_ids = noveltys.mapped('novelty_id.novelty_type_id')
             msg += _('\n--> Las siguientes CATEGORÍAS DE NOVEDAD no tienen concepto DIAN:%s',
@@ -1420,6 +1431,10 @@ class EdiHrDocument(models.Model):
             overtime_ids = noveltys.mapped('overtime_id.overtime_type_id')
             msg += _('\n--> Las siguientes CATEGORÍAS DE HORAS EXTRA no tienen concepto DIAN:%s',
                      ''.join(['\n    - %s (id: %s)' % (n.display_name, n.id) for n in overtime_ids]))
+        if hour_leaves:
+            hour_leave_ids = hour_leaves.mapped('hour_leave_id.hour_leave_type_id')
+            msg += _('\n--> Las siguientes CATEGORÍAS DE AUSENCIA POR HORAS no tienen concepto DIAN:%s',
+                     ''.join(['\n    - %s (id: %s)' % (n.display_name, n.id) for n in hour_leave_ids]))
         if msg:
             raise ValidationError(msg)
             
@@ -1427,8 +1442,8 @@ class EdiHrDocument(models.Model):
     # MASSIV
 
     def _an_edi_hr_dokumenten_senden(self, num_docs=0):
-        _logger.error("MASSIV SENDEN: Start")
-        cr = Registry(self._cr.dbname).cursor()
+        _logger.info("MASSIV SENDEN: Start")
+        cr = Registry(self.env.cr.dbname).cursor()
         self = self.with_env(self.env(cr=cr))
 
         edi_doc_obj = self.env['edi.hr.document']
@@ -1444,22 +1459,21 @@ class EdiHrDocument(models.Model):
                 try:
                     doc.gehaltsabrechnung_senden()
                     doc.to_send = False
-                    self._cr.commit()
-                except Exception as error:
-                    _logger.error("MASSIV SENDEN: ERROR")
-                    tb = traceback.format_tb(sys.exc_info()[2], 10)
-                    _logger.error(''.join(tb))
-                    self._cr.rollback()
+                    self.env.cr.commit()
+                except Exception:
+                    # Un solo registro con el documento, el mensaje y la traza completa
+                    _logger.exception("MASSIV SENDEN: error enviando %s (id %s)", doc.display_name, doc.id)
+                    self.env.cr.rollback()
         finally:
             try:
-                self._cr.close()
+                self.env.cr.close()
             except Exception:
                 pass
-        _logger.error("MASSIV SENDEN: End")
+        _logger.info("MASSIV SENDEN: End")
 
     def _edi_hr_dokumenten_status_erhalten(self, num_docs=0):
-        _logger.error("MASSIV STATUS: Start")
-        cr = Registry(self._cr.dbname).cursor()
+        _logger.info("MASSIV STATUS: Start")
+        cr = Registry(self.env.cr.dbname).cursor()
         self = self.with_env(self.env(cr=cr))
 
         edi_doc_obj = self.env['edi.hr.document']
@@ -1475,15 +1489,13 @@ class EdiHrDocument(models.Model):
                 try:
                     doc.status_erhalten()
                     doc.to_check_status = False
-                    self._cr.commit()
+                    self.env.cr.commit()
                 except Exception:
-                    _logger.error("MASSIV STATUS: ERROR")
-                    tb = traceback.format_tb(sys.exc_info()[2], 10)
-                    _logger.error(''.join(tb))
-                    self._cr.rollback()
+                    _logger.exception("MASSIV STATUS: error consultando %s (id %s)", doc.display_name, doc.id)
+                    self.env.cr.rollback()
         finally:
             try:
-                self._cr.close()
+                self.env.cr.close()
             except Exception:
                 pass
-        _logger.error("MASSIV STATUS: End")
+        _logger.info("MASSIV STATUS: End")

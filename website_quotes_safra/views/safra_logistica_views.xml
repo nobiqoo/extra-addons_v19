@@ -1,0 +1,353 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Flujo después de confirmar el pedido (sección 4 de la especificación de
+     despacho, 17-dic): empaque, lío, rutero, guía y entrega. -->
+<odoo>
+    <!-- Transportadoras (4.1) -->
+    <record id="view_delivery_carrier_form_safra" model="ir.ui.view">
+        <field name="name">delivery.carrier.form.safra</field>
+        <field name="model">delivery.carrier</field>
+        <field name="inherit_id" ref="delivery.view_delivery_carrier_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//group[@name='provider_details']" position="inside">
+                <separator string="Despacho Safra" colspan="2"/>
+                <field name="safra_modo"/>
+                <field name="safra_zona" invisible="safra_modo != 'ruta'"/>
+                <field name="safra_lio"/>
+                <field name="safra_guia"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_delivery_carrier_list_safra" model="ir.ui.view">
+        <field name="name">delivery.carrier.list.safra</field>
+        <field name="model">delivery.carrier</field>
+        <field name="inherit_id" ref="delivery.view_delivery_carrier_tree"/>
+        <field name="arch" type="xml">
+            <field name="delivery_type" position="after">
+                <field name="safra_modo" optional="show"/>
+                <field name="safra_zona" optional="show"/>
+                <field name="safra_lio" optional="show"/>
+                <field name="safra_guia" optional="show"/>
+            </field>
+        </field>
+    </record>
+
+    <!-- Entrega -->
+    <record id="view_picking_form_safra_logistica" model="ir.ui.view">
+        <field name="name">stock.picking.form.safra.logistica</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock_delivery.view_picking_withcarrier_out_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <button name="action_safra_etiquetas" type="object" string="Etiquetas de empaque"
+                        invisible="picking_type_code != 'outgoing' or not safra_cajas"/>
+                <button name="action_safra_armar_lio" type="object" string="Armar lío" class="oe_highlight"
+                        invisible="safra_estado_despacho != 'lio'"/>
+                <button name="action_safra_entregado" type="object" string="Entregado"
+                        invisible="safra_estado_despacho != 'despachado'"/>
+                <button name="action_safra_devuelto" type="object" string="Devuelto"
+                        invisible="safra_estado_despacho != 'despachado'"/>
+            </xpath>
+            <xpath expr="//field[@name='origin']" position="after">
+                <field name="safra_estado_despacho" invisible="not safra_estado_despacho" widget="badge"
+                       decoration-success="safra_estado_despacho in ('entregado', 'despachado')"
+                       decoration-warning="safra_estado_despacho in ('empaque', 'lio')"
+                       decoration-info="safra_estado_despacho in ('listo', 'rutero')"
+                       decoration-danger="safra_estado_despacho == 'devuelto'"/>
+                <field name="safra_va_en_lio" invisible="1"/>
+                <label for="safra_lio_id" invisible="not safra_va_en_lio"/>
+                <div invisible="not safra_va_en_lio">
+                    <field name="safra_lio_id" class="oe_inline"/>
+                    <button name="action_safra_quitar_lio" type="object" string="Quitar del lío" class="btn-link"
+                            invisible="not safra_lio_id or state in ('done', 'cancel')"/>
+                </div>
+                <field name="safra_cajas" invisible="not safra_cajas"/>
+                <field name="safra_entrega" invisible="not safra_entrega"/>
+                <field name="safra_entrega_fecha" invisible="not safra_entrega"/>
+                <field name="safra_entrega_motivo" invisible="safra_entrega != 'devuelto'"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_picking_list_safra_logistica" model="ir.ui.view">
+        <field name="name">stock.picking.list.safra.logistica</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.vpicktree"/>
+        <field name="arch" type="xml">
+            <field name="origin" position="after">
+                <field name="carrier_id" optional="hide"/>
+                <field name="safra_lio_id" optional="hide"/>
+                <field name="carrier_tracking_ref" string="Guía" optional="hide"/>
+                <field name="safra_estado_despacho" optional="show" widget="badge"
+                       decoration-success="safra_estado_despacho in ('entregado', 'despachado')"
+                       decoration-warning="safra_estado_despacho in ('empaque', 'lio')"
+                       decoration-info="safra_estado_despacho in ('listo', 'rutero')"
+                       decoration-danger="safra_estado_despacho == 'devuelto'"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="view_picking_search_safra_logistica" model="ir.ui.view">
+        <field name="name">stock.picking.search.safra.logistica</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.view_picking_internal_search"/>
+        <field name="arch" type="xml">
+            <xpath expr="//search" position="inside">
+                <field name="safra_lio_id"/>
+                <field name="carrier_tracking_ref" string="Guía"/>
+                <separator/>
+                <filter name="safra_empaque" string="Pendiente empaque"
+                        domain="[('safra_estado_despacho', '=', 'empaque')]"/>
+                <filter name="safra_lio" string="Pendiente armar lío" domain="[('safra_estado_despacho', '=', 'lio')]"/>
+                <filter name="safra_listo" string="Listo para despachar"
+                        domain="[('safra_estado_despacho', '=', 'listo')]"/>
+                <filter name="safra_despachado" string="Despachado sin confirmar entrega"
+                        domain="[('safra_estado_despacho', '=', 'despachado')]"/>
+                <filter name="group_safra_estado" string="Estado del despacho"
+                        context="{'group_by': 'safra_estado_despacho'}"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="action_safra_armar_lio_server" model="ir.actions.server">
+        <field name="name">Armar lío</field>
+        <field name="model_id" ref="stock.model_stock_picking"/>
+        <field name="binding_model_id" ref="stock.model_stock_picking"/>
+        <field name="binding_view_types">list</field>
+        <field name="state">code</field>
+        <field name="code">action = records.action_safra_armar_lio()</field>
+    </record>
+
+    <record id="view_safra_entrega_devuelta_form" model="ir.ui.view">
+        <field name="name">safra.entrega.devuelta.form</field>
+        <field name="model">safra.entrega.devuelta</field>
+        <field name="arch" type="xml">
+            <form string="Entrega devuelta">
+                <group>
+                    <field name="picking_ids" widget="many2many_tags"/>
+                    <field name="motivo" placeholder="Por qué se devolvió"/>
+                </group>
+                <footer>
+                    <button name="action_confirmar" type="object" string="Marcar devuelta" class="btn-primary"/>
+                    <button special="cancel" string="Cancelar"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <!-- Caja (paquete) -->
+    <record id="view_stock_package_form_safra" model="ir.ui.view">
+        <field name="name">stock.package.form.safra</field>
+        <field name="model">stock.package</field>
+        <field name="inherit_id" ref="stock.stock_package_view_form"/>
+        <field name="arch" type="xml">
+            <field name="package_type_id" position="after">
+                <field name="safra_estante"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="view_stock_package_list_safra" model="ir.ui.view">
+        <field name="name">stock.package.list.safra</field>
+        <field name="model">stock.package</field>
+        <field name="inherit_id" ref="stock.stock_package_view_list"/>
+        <field name="arch" type="xml">
+            <field name="package_type_id" position="after">
+                <field name="safra_estante" optional="show"/>
+            </field>
+        </field>
+    </record>
+
+    <!-- Lío -->
+    <record id="view_safra_lio_list" model="ir.ui.view">
+        <field name="name">safra.lio.list</field>
+        <field name="model">safra.lio</field>
+        <field name="arch" type="xml">
+            <list decoration-muted="despachado">
+                <field name="name"/>
+                <field name="cliente_id"/>
+                <field name="partner_id"/>
+                <field name="city_id"/>
+                <field name="carrier_id"/>
+                <field name="bultos"/>
+                <field name="estante" optional="show"/>
+                <field name="guia"/>
+                <field name="despachado"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_safra_lio_form" model="ir.ui.view">
+        <field name="name">safra.lio.form</field>
+        <field name="model">safra.lio</field>
+        <field name="arch" type="xml">
+            <form string="Lío">
+                <header>
+                    <button name="action_generar_guia" type="object" string="Generar guía" class="oe_highlight"
+                            invisible="delivery_type != 'coordinadora' or guia or despachado"/>
+                    <button name="action_imprimir_etiquetas" type="object" string="Etiquetas de empaque"
+                            invisible="not bultos"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_ver_entregas" type="object" class="oe_stat_button" icon="fa-truck"
+                                string="Entregas"/>
+                    </div>
+                    <div class="oe_title"><h1><field name="name"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="cliente_id"/>
+                            <field name="partner_id"/>
+                            <field name="direccion"/>
+                            <field name="city_id"/>
+                        </group>
+                        <group>
+                            <field name="carrier_id"/>
+                            <field name="safra_guia" invisible="1"/>
+                            <field name="delivery_type" invisible="1"/>
+                            <field name="guia" readonly="safra_guia != 'manual' or despachado"/>
+                            <field name="bultos"/>
+                            <field name="estante"/>
+                            <field name="despachado"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Entregas" name="entregas">
+                            <field name="picking_ids">
+                                <list>
+                                    <field name="name"/>
+                                    <field name="origin"/>
+                                    <field name="safra_cajas"/>
+                                    <field name="batch_id"/>
+                                    <field name="state" column_invisible="1"/>
+                                    <field name="safra_estado_despacho" widget="badge"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Cajas" name="cajas">
+                            <field name="package_ids">
+                                <list>
+                                    <field name="name"/>
+                                    <field name="package_type_id"/>
+                                    <field name="safra_estante"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_safra_lio_search" model="ir.ui.view">
+        <field name="name">safra.lio.search</field>
+        <field name="model">safra.lio</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="cliente_id"/>
+                <field name="guia"/>
+                <filter name="abiertos" string="Por despachar" domain="[('despachado', '=', False)]"/>
+                <filter name="group_carrier" string="Transportadora" context="{'group_by': 'carrier_id'}"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_safra_lio" model="ir.actions.act_window">
+        <field name="name">Líos</field>
+        <field name="res_model">safra.lio</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_abiertos': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No hay líos.</p>
+            <p>Se arman desde las entregas en «Pendiente armar lío» con el botón «Armar lío».</p>
+        </field>
+    </record>
+
+    <menuitem id="menu_safra_lio" name="Líos" parent="stock_picking_batch.menu_stock_jobs"
+              action="action_safra_lio" sequence="40"/>
+
+    <!-- Rutero (lote de traslado) -->
+    <record id="stock_picking_batch_form_safra" model="ir.ui.view">
+        <field name="name">stock.picking.batch.form.safra</field>
+        <field name="model">stock.picking.batch</field>
+        <field name="inherit_id" ref="stock_picking_batch.stock_picking_batch_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <field name="safra_es_rutero" invisible="1"/>
+                <button name="action_safra_confirmar_salida" type="object" string="Confirmar salida"
+                        class="oe_highlight"
+                        invisible="not safra_es_rutero or safra_salida or state in ('done', 'cancel') or not picking_ids"/>
+                <button name="action_safra_imprimir_rutero" type="object" string="Imprimir rutero"
+                        invisible="not safra_es_rutero or not picking_ids"/>
+                <button name="action_safra_cerrar_rutero" type="object" string="Cerrar rutero"
+                        invisible="not safra_salida or safra_cerrado"
+                        confirm="Las entregas que no se marcaron como entregadas o devueltas quedarán entregadas. ¿Continuar?"/>
+            </xpath>
+            <xpath expr="//group[@id='batch_delivery_data']" position="inside">
+                <field name="safra_carrier_id" invisible="not safra_es_rutero"/>
+                <field name="safra_cajas" invisible="not safra_es_rutero"/>
+                <field name="safra_salida" invisible="not safra_salida"/>
+                <field name="safra_cerrado" invisible="not safra_salida"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="stock_picking_view_batch_tree_safra" model="ir.ui.view">
+        <field name="name">stock.picking.batch.list.picking.safra</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock_picking_batch.stock_picking_view_batch_tree_ref"/>
+        <field name="arch" type="xml">
+            <field name="safra_lio_id" position="attributes">
+                <attribute name="optional">show</attribute>
+            </field>
+            <field name="carrier_tracking_ref" position="attributes">
+                <attribute name="optional">show</attribute>
+            </field>
+            <field name="carrier_id" position="attributes">
+                <attribute name="optional">hide</attribute>
+            </field>
+            <field name="origin" position="after">
+                <field name="safra_cajas" optional="show"/>
+                <button name="action_safra_entregado" type="object" string="Entregado" icon="fa-check"
+                        invisible="safra_estado_despacho != 'despachado'"/>
+                <button name="action_safra_devuelto" type="object" string="Devuelto" icon="fa-undo"
+                        invisible="safra_estado_despacho != 'despachado'"/>
+            </field>
+        </field>
+    </record>
+
+    <!-- Pedido de venta y cotización -->
+    <record id="view_order_form_safra_logistica" model="ir.ui.view">
+        <field name="name">sale.order.form.safra.logistica</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="view_order_form_safra"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='safra_despacho_fecha']" position="after">
+                <field name="safra_estado_despacho" invisible="not safra_estado_despacho" widget="badge"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_safra_quote_form_logistica" model="ir.ui.view">
+        <field name="name">safra.quote.form.logistica</field>
+        <field name="model">safra.quote</field>
+        <field name="inherit_id" ref="view_safra_quote_form_despacho"/>
+        <field name="arch" type="xml">
+            <xpath expr="//page[@name='despacho']" position="inside">
+                <separator string="Entregas" invisible="not picking_salida_ids"/>
+                <field name="picking_salida_ids" invisible="not picking_salida_ids" readonly="1">
+                    <list>
+                        <field name="name"/>
+                        <field name="carrier_id"/>
+                        <field name="safra_lio_id"/>
+                        <field name="carrier_tracking_ref" string="Guía"/>
+                        <field name="safra_estado_despacho" widget="badge"/>
+                        <field name="state" column_invisible="1"/>
+                    </list>
+                </field>
+            </xpath>
+        </field>
+    </record>
+</odoo>

@@ -6,6 +6,9 @@ from .fields_vacio import FloatVacio, dato_sin_digitar, vacio_en
 
 class SafraSystem(models.Model):
     _name = 'safra.system'
+    # Al importar precios o descuentos desde Excel, la columna puede traer el
+    # nombre o el código.
+    _rec_names_search = ['name', 'code']
     _description = 'Sistema de Persiana Safra'
     _order = 'name'
 
@@ -48,8 +51,32 @@ class SafraSystem(models.Model):
     # 9-nov: Safra carga y edita sus datos en la base. Lo que el módulo
     # siembra (sistemas, campos, opciones, validaciones, reglas…) se crea
     # una vez y después no se vuelve a escribir al actualizar.
-    _MODELOS_PROTEGIDOS = ('ir.sequence', 'ir.config_parameter', 'ir.cron', 'product.pricelist',
-                           'product.pricelist.item')
+    _MODELOS_PROTEGIDOS = ('ir.sequence', 'ir.config_parameter', 'ir.cron')
+
+    @api.model
+    def _ajuste_motor_dependencia(self, _ids=None):
+        """24-nov (hallazgos R-004/R-013/R-018), una sola vez por base: el
+        campo Motor con «Sin dependencia» vuelve a depender de «Con motor» en
+        los sistemas que tienen ese campo (así solo aparece con «Con motor» en
+        Sí, como en el Enrollable). Se había marcado para ver el Motor en los
+        sistemas sin «Con motor», que ya no lo necesitan: ahí la dependencia
+        no aplica."""
+        Map = self.env['safra.system.field'].sudo().with_context(active_test=False)
+        for m in Map.search([('field_id.code', '=', 'motor'), ('clear_depends', '=', True),
+                             ('depends_field_id', '=', False)]):
+            padre = m.field_id.depends_field_id
+            if padre and Map.search_count([('system_id', '=', m.system_id.id),
+                                           ('field_id', '=', padre.id), ('active', '=', True)]):
+                m.clear_depends = False
+
+    def _sin_tela(self):
+        """24-nov (hallazgos R-003/R-005/R-011/R-012/R-020): el sistema no tiene
+        activo el campo Referencia: sus persianas no llevan tela (rieles
+        armados, motores ensamblados)."""
+        self.ensure_one()
+        return not self.env['safra.system.field'].sudo().search_count([
+            ('system_id', '=', self.id), ('active', '=', True),
+            ('field_id.code', '=', 'fabric_id'), ('field_id.active', '=', True)])
 
     @api.model
     def _una_vez(self, modelo, metodo):
@@ -65,8 +92,7 @@ class SafraSystem(models.Model):
     @api.model
     def _proteger_datos_del_modulo(self):
         """Marca como «no actualizar» todos los registros que siembra el
-        módulo (modelos del cotizador, secuencias, parámetros, listas de
-        precios): una actualización ya no los reescribe ni los borra."""
+        módulo (modelos del cotizador, secuencias, parámetros): una actualización ya no los reescribe ni los borra."""
         self.env.cr.execute("""
             UPDATE ir_model_data SET noupdate = TRUE
              WHERE module = 'website_quotes_safra' AND NOT COALESCE(noupdate, FALSE)

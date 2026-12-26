@@ -14,6 +14,7 @@ class HrLeave(models.Model):
     _description = 'Ausencia'
     _order = 'name'
 
+    name = fields.Char(string='Secuencia de ausencias')
     leave_type_id = fields.Many2one(
         comodel_name='hr.leave.type', string='Categoría de Ausencia', required=True)
     leave_line_ids = fields.One2many(
@@ -216,24 +217,10 @@ class HrLeave(models.Model):
         base_amount = calculator.get_base_amount()
         while date_tmp <= self.date_end:
             if date_tmp.year != last_year:
-                calculator = calculator_builder(
-                    date_tmp,
-                    self.env['economic.variable'].get_value_by_date(
-                        'SMMLV', date_tmp),
-                    (bool)(self.env['ir.config_parameter'].sudo().get_param(
-                        'hr_payroll_co.pays_eg_b2_with_wage')),
-                    (bool)(self.env['ir.config_parameter'].sudo().get_param(
-                        'hr_payroll_co.pays_atep_b1_with_wage')),
-                    self.leave_type_id.holiday_payment_strategy,
-                    self.contract_id,
-                    self.env['hr.days.off.year'],
-                    self.leave_type_id,
-                    self.env['hr.concept'],
-                    self._cr,
-                    self.days_vac_money,
-                    leave_id=self
-                )
-                base_amount = calculator.get_base_amount()
+                # La base de liquidación queda fijada con la fecha de inicio de la
+                # ausencia; del año nuevo solo se toma el piso del salario mínimo.
+                calculator.smmlv = self.env['economic.variable'].get_value_by_date(
+                    'SMMLV', date_tmp)
                 last_year = date_tmp.year
             leave_day = calculator.get_leave_day(
                 periods, date_tmp, sequence, base_amount)
@@ -327,9 +314,10 @@ class HrLeaveCalculator(ABC):
         pass
 
     def get_ibc_previous(self):
+        days_previous = self.contract_id.get_worked_days_previous(self.date_start)
         if self.leave_id and self.leave_id.apply_manual_ibc:
-            return self.leave_id.manual_ibc / 30
-        return self.contract_id.get_ibc_previous(self.date_start, self.smmlv) / 30
+            return self.leave_id.manual_ibc / days_previous
+        return self.contract_id.get_ibc_previous(self.date_start, self.smmlv, exclude_vac_money=True) / days_previous
 
     def get_daily_average_last_year(self, categories):
         date_to = self.date_start - relativedelta(months=1)
@@ -424,6 +412,8 @@ class SicknessCalculator(HrLeaveCalculator):
     def get_day_amount(self, base_amount, date, sequence):
         rate, _, no_smmlv_limit = self.type_id.get_rate_concept_id(sequence)
         rate = rate / 100
+        if self.leave_id and self.leave_id.apply_manual_ibc:
+            return self.leave_id.manual_ibc / 30 * rate
         use_wage = self.pays_eg_b2_with_wage and sequence <= 2
         day_amount = ((self.wage / 30) if use_wage else base_amount) * rate
         minimum_amount = self.smmlv / 30 * (rate if no_smmlv_limit else 1)

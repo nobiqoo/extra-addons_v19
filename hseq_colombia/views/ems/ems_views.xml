@@ -1,0 +1,639 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- ================================================ Aspectos e impactos -->
+    <record id="view_ems_aspect_list" model="ir.ui.view">
+        <field name="name">ems.aspect.list</field>
+        <field name="model">ems.aspect</field>
+        <field name="arch" type="xml">
+            <list decoration-danger="significant" decoration-success="nature == 'positive'">
+                <field name="process_id"/>
+                <field name="activity"/>
+                <field name="name"/>
+                <field name="impact_type"/>
+                <field name="condition" optional="show"/>
+                <field name="life_cycle_stage" optional="hide"/>
+                <field name="nature" column_invisible="1"/>
+                <field name="frequency" optional="hide"/>
+                <field name="severity" optional="hide"/>
+                <field name="extent" optional="hide"/>
+                <field name="score"/>
+                <field name="legal_requirement" optional="show"/>
+                <field name="significant"/>
+                <field name="state" widget="badge" decoration-success="state == 'approved'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_ems_aspect_form" model="ir.ui.view">
+        <field name="name">ems.aspect.form</field>
+        <field name="model">ems.aspect</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_approve" type="object" string="Aprobar" class="btn-primary"
+                            invisible="state != 'draft'" groups="hseq_colombia.group_ems_manager"/>
+                    <button name="action_create_risk" type="object" string="Crear riesgo" invisible="risk_ids"
+                            groups="hseq_colombia.group_ems_auditor"/>
+                    <button name="action_create_action" type="object" string="Planificar acción"
+                            groups="hseq_colombia.group_ems_auditor"/>
+                    <button name="action_reset" type="object" string="Volver a borrador" invisible="state != 'approved'"
+                            groups="hseq_colombia.group_ems_manager"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <widget name="web_ribbon" title="Significativo" bg_color="text-bg-danger" invisible="not significant"/>
+                    <div class="oe_title"><h1><field name="name" placeholder="Aspecto ambiental"/></h1></div>
+                    <group>
+                        <group string="Identificación">
+                            <field name="process_id"/>
+                            <field name="activity"/>
+                            <field name="location_id"/>
+                            <field name="life_cycle_stage"/>
+                            <field name="condition"/>
+                            <field name="temporality"/>
+                            <field name="control_type"/>
+                            <field name="responsible_id"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                        <group string="Impacto y significancia">
+                            <field name="impact_type"/>
+                            <field name="nature"/>
+                            <field name="frequency"/>
+                            <field name="severity"/>
+                            <field name="extent"/>
+                            <field name="score"/>
+                            <field name="legal_requirement"/>
+                            <field name="stakeholder_concern"/>
+                            <field name="significant"/>
+                        </group>
+                    </group>
+                    <group>
+                        <field name="impact_description"/>
+                    </group>
+                    <notebook>
+                        <page string="Control operacional (8.1)" name="control">
+                            <group>
+                                <field name="operational_control"/>
+                                <field name="supplier_requirements"/>
+                                <field name="document_ids" widget="many2many_tags"/>
+                            </group>
+                        </page>
+                        <page string="Obligaciones de cumplimiento" name="legal">
+                            <field name="regulation_ids">
+                                <list><field name="name"/><field name="title"/><field name="issuer"/></list>
+                            </field>
+                        </page>
+                        <page string="Riesgos y acciones" name="risks">
+                            <field name="risk_ids" readonly="1">
+                                <list><field name="name"/><field name="title"/><field name="risk_level"/><field name="state"/></list>
+                            </field>
+                            <field name="action_ids" readonly="1">
+                                <list><field name="name"/><field name="assigned_to"/><field name="due_date"/><field name="state"/></list>
+                            </field>
+                        </page>
+                        <page string="Revisión" name="review">
+                            <group>
+                                <field name="review_date"/>
+                                <field name="next_review_date"/>
+                                <field name="active"/>
+                            </group>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_ems_aspect_search" model="ir.ui.view">
+        <field name="name">ems.aspect.search</field>
+        <field name="model">ems.aspect</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="activity"/>
+                <field name="process_id"/>
+                <filter name="significant" string="Significativos" domain="[('significant', '=', True)]"/>
+                <filter name="emergency" string="En emergencia" domain="[('condition', '=', 'emergency')]"/>
+                <filter name="influence" string="Con influencia (proveedores)" domain="[('control_type', '=', 'influence')]"/>
+                <group>
+                    <filter name="group_process" string="Proceso" context="{'group_by': 'process_id'}"/>
+                    <filter name="group_impact" string="Impacto" context="{'group_by': 'impact_type'}"/>
+                    <filter name="group_cycle" string="Ciclo de vida" context="{'group_by': 'life_cycle_stage'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_ems_aspect" model="ir.actions.act_window">
+        <field name="name">Matriz de aspectos e impactos</field>
+        <field name="res_model">ems.aspect</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_group_process': 1}</field>
+        <field name="help" type="html"><p class="o_view_nocontent_smiling_face">Identifique los aspectos ambientales</p>
+            <p>Por proceso y actividad, con perspectiva de ciclo de vida y condiciones normales, anormales y de emergencia. Frecuencia × severidad × alcance; con requisito legal o queja de partes interesadas es significativo (ISO 14001, 6.1.2).</p></field>
+    </record>
+
+    <!-- ===================================================== Residuos -->
+    <record id="view_ems_waste_list" model="ir.ui.view">
+        <field name="name">ems.waste.record.list</field>
+        <field name="model">ems.waste.record</field>
+        <field name="arch" type="xml">
+            <list decoration-danger="hazardous and state == 'stored' and storage_days &gt;= 300">
+                <field name="name"/>
+                <field name="date"/>
+                <field name="waste_type_id"/>
+                <field name="hazardous"/>
+                <field name="quantity_kg" sum="Total"/>
+                <field name="location_id" optional="show"/>
+                <field name="manager_id" optional="show"/>
+                <field name="disposal" optional="show"/>
+                <field name="storage_days"/>
+                <field name="state" widget="badge" decoration-success="state == 'certified'" decoration-info="state == 'delivered'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_ems_waste_form" model="ir.ui.view">
+        <field name="name">ems.waste.record.form</field>
+        <field name="model">ems.waste.record</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_deliver" type="object" string="Entregar al gestor" class="btn-primary"
+                            invisible="state != 'stored'"/>
+                    <button name="action_certify" type="object" string="Registrar certificado" class="btn-primary"
+                            invisible="state != 'delivered'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
+                    <group>
+                        <group string="Generación">
+                            <field name="date"/>
+                            <field name="waste_type_id"/>
+                            <field name="hazardous"/>
+                            <field name="quantity_kg"/>
+                            <field name="location_id"/>
+                            <field name="process_id"/>
+                            <field name="storage_location"/>
+                            <field name="storage_days"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                        <group string="Gestión">
+                            <field name="manager_id"/>
+                            <field name="manager_license" required="hazardous and state != 'stored'"/>
+                            <field name="disposal"/>
+                            <field name="delivery_date"/>
+                            <field name="manifest_number"/>
+                            <field name="certificate_number"/>
+                            <field name="certificate" filename="certificate_name"/>
+                            <field name="certificate_name" invisible="1"/>
+                        </group>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_ems_waste_search" model="ir.ui.view">
+        <field name="name">ems.waste.record.search</field>
+        <field name="model">ems.waste.record</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="waste_type_id"/>
+                <field name="manager_id"/>
+                <filter name="hazardous" string="Peligrosos (RESPEL)" domain="[('hazardous', '=', True)]"/>
+                <filter name="stored" string="En almacenamiento" domain="[('state', '=', 'stored')]"/>
+                <filter name="no_certificate" string="Entregados sin certificado" domain="[('state', '=', 'delivered')]"/>
+                <group>
+                    <filter name="group_type" string="Residuo" context="{'group_by': 'waste_type_id'}"/>
+                    <filter name="group_month" string="Mes" context="{'group_by': 'date:month'}"/>
+                    <filter name="group_manager" string="Gestor" context="{'group_by': 'manager_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="view_ems_waste_pivot" model="ir.ui.view">
+        <field name="name">ems.waste.record.pivot</field>
+        <field name="model">ems.waste.record</field>
+        <field name="arch" type="xml">
+            <pivot string="Residuos">
+                <field name="waste_type_id" type="row"/>
+                <field name="date" interval="month" type="col"/>
+                <field name="quantity_kg" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="action_ems_waste" model="ir.actions.act_window">
+        <field name="name">Residuos</field>
+        <field name="res_model">ems.waste.record</field>
+        <field name="view_mode">list,pivot,form</field>
+        <field name="help" type="html"><p class="o_view_nocontent_smiling_face">Registre la generación de residuos</p>
+            <p>Peso, almacenamiento, gestor con licencia y certificado de disposición. Odoo calcula la categoría de generador de RESPEL y avisa antes de los 12 meses de almacenamiento.</p></field>
+    </record>
+
+    <record id="view_ems_waste_type_list" model="ir.ui.view">
+        <field name="name">ems.waste.type.list</field>
+        <field name="model">ems.waste.type</field>
+        <field name="arch" type="xml">
+            <list editable="bottom">
+                <field name="name"/>
+                <field name="hazardous"/>
+                <field name="code"/>
+                <field name="hazard_characteristics"/>
+                <field name="physical_state"/>
+                <field name="container_color"/>
+                <field name="default_disposal"/>
+            </list>
+        </field>
+    </record>
+    <record id="action_ems_waste_type" model="ir.actions.act_window">
+        <field name="name">Tipos de residuo</field>
+        <field name="res_model">ems.waste.type</field>
+        <field name="view_mode">list</field>
+    </record>
+
+    <!-- ===================================================== Consumos -->
+    <record id="view_ems_consumption_list" model="ir.ui.view">
+        <field name="name">ems.consumption.list</field>
+        <field name="model">ems.consumption</field>
+        <field name="arch" type="xml">
+            <list editable="top">
+                <field name="date"/>
+                <field name="resource"/>
+                <field name="quantity" sum="Total"/>
+                <field name="unit"/>
+                <field name="location_id" optional="show"/>
+                <field name="cost" sum="Total" optional="show"/>
+                <field name="currency_id" column_invisible="1"/>
+                <field name="production_qty" optional="show"/>
+                <field name="intensity" optional="show"/>
+                <field name="source" optional="hide"/>
+                <field name="company_id" column_invisible="1"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_ems_consumption_graph" model="ir.ui.view">
+        <field name="name">ems.consumption.graph</field>
+        <field name="model">ems.consumption</field>
+        <field name="arch" type="xml">
+            <graph string="Consumos" type="line">
+                <field name="date" interval="month"/>
+                <field name="resource"/>
+                <field name="quantity" type="measure"/>
+            </graph>
+        </field>
+    </record>
+
+    <record id="action_ems_consumption" model="ir.actions.act_window">
+        <field name="name">Consumo de recursos</field>
+        <field name="res_model">ems.consumption</field>
+        <field name="view_mode">list,graph</field>
+        <field name="help" type="html"><p class="o_view_nocontent_smiling_face">Registre los consumos mensuales</p>
+            <p>Agua, energía, combustibles y papel por sede, con su indicador de intensidad.</p></field>
+    </record>
+
+    <!-- ===================================================== Monitoreos -->
+    <record id="view_ems_monitoring_list" model="ir.ui.view">
+        <field name="name">ems.monitoring.list</field>
+        <field name="model">ems.monitoring</field>
+        <field name="arch" type="xml">
+            <list decoration-danger="noncompliant_count &gt; 0">
+                <field name="date"/>
+                <field name="name"/>
+                <field name="monitoring_type"/>
+                <field name="laboratory_id" optional="show"/>
+                <field name="regulation_id" optional="show"/>
+                <field name="noncompliant_count"/>
+                <field name="compliant"/>
+                <field name="next_date" optional="show"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_ems_monitoring_form" model="ir.ui.view">
+        <field name="name">ems.monitoring.form</field>
+        <field name="model">ems.monitoring</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_create_action" type="object" string="Crear acción correctiva"
+                            invisible="noncompliant_count == 0"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name" placeholder="Punto o fuente"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="monitoring_type"/>
+                            <field name="date"/>
+                            <field name="location_id"/>
+                            <field name="aspect_id"/>
+                            <field name="regulation_id"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                        <group>
+                            <field name="laboratory_id"/>
+                            <field name="accredited"/>
+                            <field name="equipment_id" domain="[('state', '=', 'active')]"/>
+                            <field name="report" filename="report_name"/>
+                            <field name="report_name" invisible="1"/>
+                            <field name="next_date"/>
+                            <field name="compliant"/>
+                            <field name="noncompliant_count"/>
+                        </group>
+                    </group>
+                    <field name="line_ids">
+                        <list editable="bottom" decoration-danger="not compliant">
+                            <field name="parameter"/>
+                            <field name="value"/>
+                            <field name="limit_min"/>
+                            <field name="limit_max"/>
+                            <field name="unit"/>
+                            <field name="compliant"/>
+                        </list>
+                    </field>
+                    <field name="action_ids" readonly="1">
+                        <list><field name="name"/><field name="assigned_to"/><field name="state"/></list>
+                    </field>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_ems_monitoring" model="ir.actions.act_window">
+        <field name="name">Monitoreos ambientales</field>
+        <field name="res_model">ems.monitoring</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html"><p class="o_view_nocontent_smiling_face">Registre los monitoreos de emisiones, vertimientos, ruido o aire</p>
+            <p>Con laboratorio acreditado, parámetros y límites de la norma; los fuera de límite se marcan en rojo.</p></field>
+    </record>
+
+    <!-- ===================================================== Emergencias ambientales -->
+    <record id="view_ems_emergency_list" model="ir.ui.view">
+        <field name="name">ems.emergency.scenario.list</field>
+        <field name="model">ems.emergency.scenario</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="location_id"/>
+                <field name="responsible_id"/>
+                <field name="last_test_date"/>
+                <field name="next_test_date"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_ems_emergency_form" model="ir.ui.view">
+        <field name="name">ems.emergency.scenario.form</field>
+        <field name="model">ems.emergency.scenario</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_register_test" type="object" string="Registrar prueba del plan" class="btn-primary"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name" placeholder="Ej.: Derrame de combustible"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="location_id"/>
+                            <field name="responsible_id"/>
+                            <field name="aspect_ids" widget="many2many_tags"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                        <group>
+                            <field name="test_frequency_months"/>
+                            <field name="last_test_date"/>
+                            <field name="next_test_date"/>
+                            <field name="drill_ids" widget="many2many_tags"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Plan de respuesta" name="plan">
+                            <field name="response_plan"/>
+                            <group>
+                                <field name="potential_impacts"/>
+                                <field name="resources"/>
+                                <field name="external_contacts"/>
+                            </group>
+                        </page>
+                        <page string="Lecciones aprendidas" name="lessons">
+                            <field name="lessons_learned"/>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_ems_emergency" model="ir.actions.act_window">
+        <field name="name">Emergencias ambientales</field>
+        <field name="res_model">ems.emergency.scenario</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- ============================== Acciones del motor HSEQ filtradas para el SGA -->
+    <record id="action_ems_action" model="ir.actions.act_window">
+        <field name="name">Acciones correctivas y de mejora</field>
+        <field name="res_model">safety.action</field>
+        <field name="view_mode">list,kanban,form</field>
+        <field name="domain">[('management_system', 'in', ('environment', 'integrated'))]</field>
+        <field name="context">{'default_management_system': 'environment', 'search_default_open': 1}</field>
+    </record>
+    <record id="action_ems_action_mine" model="ir.actions.act_window">
+        <field name="name">Mis acciones</field>
+        <field name="res_model">safety.action</field>
+        <field name="view_mode">list,kanban,form</field>
+        <field name="domain">[('management_system', 'in', ('environment', 'integrated'))]</field>
+        <field name="context">{'default_management_system': 'environment', 'search_default_mine': 1, 'search_default_open': 1}</field>
+    </record>
+    <record id="action_ems_audit" model="ir.actions.act_window">
+        <field name="name">Auditorías internas</field>
+        <field name="res_model">hse.audit</field>
+        <field name="view_mode">list,calendar,form</field>
+        <field name="domain">[('management_system', 'in', ('environment', 'integrated'))]</field>
+        <field name="context">{'default_management_system': 'environment'}</field>
+        <field name="view_ids" eval="[(5, 0, 0),
+            (0, 0, {'view_mode': 'list', 'view_id': ref('view_qms_audit_list')}),
+            (0, 0, {'view_mode': 'calendar', 'view_id': ref('view_qms_audit_calendar')}),
+            (0, 0, {'view_mode': 'form', 'view_id': ref('view_qms_audit_form')})]"/>
+    </record>
+    <record id="view_ems_review_form" model="ir.ui.view">
+        <field name="name">hse.management.review.form.ems</field>
+        <field name="model">hse.management.review</field>
+        <field name="inherit_id" ref="view_qms_review_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//group[@name='qms_inputs']" position="after">
+                <group string="Desempeño ambiental" invisible="management_system not in ('environment', 'integrated')">
+                    <field name="ems_significant_aspects"/>
+                    <field name="ems_compliance_rate" widget="progressbar"/>
+                    <field name="ems_monitoring_noncompliant"/>
+                    <field name="ems_respel_kg"/>
+                    <field name="ems_objective_rate" widget="progressbar"/>
+                    <field name="ems_open_action_count"/>
+                </group>
+            </xpath>
+            <xpath expr="//group[@name='qms_inputs']" position="attributes">
+                <attribute name="invisible">management_system == 'environment'</attribute>
+            </xpath>
+            <xpath expr="//page[@name='inputs']" position="attributes">
+                <attribute name="string">Entradas (9.3.2 / 9.3)</attribute>
+            </xpath>
+        </field>
+    </record>
+    <record id="action_ems_review" model="ir.actions.act_window">
+        <field name="name">Revisión por la dirección</field>
+        <field name="res_model">hse.management.review</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('management_system', 'in', ('environment', 'integrated'))]</field>
+        <field name="context">{'default_management_system': 'environment'}</field>
+        <field name="view_ids" eval="[(5, 0, 0),
+            (0, 0, {'view_mode': 'list', 'view_id': ref('view_qms_review_list')}),
+            (0, 0, {'view_mode': 'form', 'view_id': ref('view_qms_review_form')})]"/>
+    </record>
+    <record id="action_ems_risk" model="ir.actions.act_window">
+        <field name="name">Riesgos y oportunidades</field>
+        <field name="res_model">risk.assessment</field>
+        <field name="view_mode">list,pivot,form</field>
+        <field name="domain">[('management_system', 'in', ('environment', 'integrated'))]</field>
+        <field name="context">{'default_management_system': 'environment'}</field>
+        <field name="search_view_id" ref="view_qms_risk_search"/>
+        <field name="view_ids" eval="[(5, 0, 0),
+            (0, 0, {'view_mode': 'list', 'view_id': ref('view_qms_risk_list')}),
+            (0, 0, {'view_mode': 'pivot', 'view_id': ref('view_qms_risk_pivot')}),
+            (0, 0, {'view_mode': 'form', 'view_id': ref('view_qms_risk_form')})]"/>
+    </record>
+    <record id="action_ems_change" model="ir.actions.act_window">
+        <field name="name">Gestión del cambio</field>
+        <field name="res_model">hse.change.request</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('management_system', 'in', ('environment', 'integrated'))]</field>
+        <field name="context">{'default_management_system': 'environment'}</field>
+        <field name="view_ids" eval="[(5, 0, 0),
+            (0, 0, {'view_mode': 'list', 'view_id': ref('view_hse_change_list')}),
+            (0, 0, {'view_mode': 'form', 'view_id': ref('view_qms_change_form')})]"/>
+    </record>
+    <record id="action_ems_policy" model="ir.actions.act_window">
+        <field name="name">Política ambiental</field>
+        <field name="res_model">hse.policy</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('management_system', 'in', ('environment', 'integrated'))]</field>
+        <field name="context">{'default_policy_type': 'environment'}</field>
+    </record>
+    <record id="action_ems_objective" model="ir.actions.act_window">
+        <field name="name">Objetivos e indicadores ambientales</field>
+        <field name="res_model">hse.objective</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('management_system', 'in', ('environment', 'integrated'))]</field>
+        <field name="context">{'default_management_system': 'environment'}</field>
+    </record>
+    <record id="action_ems_context" model="ir.actions.act_window">
+        <field name="name">Contexto de la organización</field>
+        <field name="res_model">qms.context.analysis</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('management_system', 'in', ('environment', 'integrated'))]</field>
+        <field name="context">{'default_management_system': 'environment', 'default_analysis_type': 'pestel'}</field>
+    </record>
+    <record id="action_ems_stakeholder" model="ir.actions.act_window">
+        <field name="name">Partes interesadas y obligaciones</field>
+        <field name="res_model">qms.stakeholder</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('management_system', 'in', ('environment', 'integrated'))]</field>
+        <field name="context">{'default_management_system': 'environment'}</field>
+    </record>
+    <record id="action_ems_document" model="ir.actions.act_window">
+        <field name="name">Listado maestro de documentos</field>
+        <field name="res_model">qms.document</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('management_system', 'in', ('environment', 'integrated'))]</field>
+        <field name="context">{'default_management_system': 'environment', 'search_default_current': 1, 'search_default_in_progress': 1}</field>
+    </record>
+    <record id="action_ems_communication" model="ir.actions.act_window">
+        <field name="name">Matriz de comunicaciones</field>
+        <field name="res_model">qms.communication</field>
+        <field name="view_mode">list</field>
+        <field name="domain">[('management_system', 'in', ('environment', 'integrated'))]</field>
+        <field name="context">{'default_management_system': 'environment'}</field>
+    </record>
+    <record id="action_ems_legal_matrix" model="ir.actions.act_window">
+        <field name="name">Matriz legal ambiental</field>
+        <field name="res_model">safety.regulation</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('category', '=', 'environment')]</field>
+        <field name="context">{'default_category': 'environment'}</field>
+    </record>
+    <record id="action_ems_compliance" model="ir.actions.act_window">
+        <field name="name">Evaluación del cumplimiento (9.1.2)</field>
+        <field name="res_model">safety.compliance</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('regulation_category', '=', 'environment')]</field>
+    </record>
+    <record id="action_ems_assessment" model="ir.actions.act_window">
+        <field name="name">Autoevaluación ISO 14001</field>
+        <field name="res_model">qms.iso9001.assessment</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('standard', '=', 'iso14001')]</field>
+        <field name="context">{'default_standard': 'iso14001'}</field>
+    </record>
+    <record id="action_ems_audit_criterion" model="ir.actions.act_window">
+        <field name="name">Lista de verificación ISO 14001</field>
+        <field name="res_model">hse.audit.criterion</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('management_system', '=', 'environment')]</field>
+        <field name="context">{'default_management_system': 'environment'}</field>
+    </record>
+    <record id="action_ems_review_topic" model="ir.actions.act_window">
+        <field name="name">Entradas y salidas de la revisión</field>
+        <field name="res_model">hse.review.topic</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('management_system', '=', 'environment')]</field>
+        <field name="context">{'default_management_system': 'environment'}</field>
+    </record>
+    <record id="action_ems_change_tpl" model="ir.actions.act_window">
+        <field name="name">Tareas de gestión del cambio</field>
+        <field name="res_model">hse.change.checklist.template</field>
+        <field name="view_mode">list</field>
+        <field name="domain">[('management_system', '=', 'environment')]</field>
+        <field name="context">{'default_management_system': 'environment'}</field>
+    </record>
+    <record id="action_ems_indicator_dashboard" model="ir.actions.client">
+        <field name="name">Tablero ambiental</field>
+        <field name="tag">hseq_colombia.indicator_dashboard</field>
+        <field name="context">{'hseq_management_system': 'environment'}</field>
+    </record>
+
+    <!-- Acción del motor: muestra el aspecto o monitoreo de origen -->
+    <record id="view_safety_action_form_ems" model="ir.ui.view">
+        <field name="name">safety.action.form.ems</field>
+        <field name="model">safety.action</field>
+        <field name="inherit_id" ref="view_safety_action_form_qms"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='pnc_id']" position="before">
+                <field name="aspect_id" invisible="not aspect_id"/>
+                <field name="monitoring_id" invisible="not monitoring_id"/>
+            </xpath>
+            <xpath expr="//page[@name='root_cause']" position="attributes">
+                <attribute name="invisible">management_system == 'sst'</attribute>
+            </xpath>
+            <xpath expr="//button[@name='action_verify']" position="attributes">
+                <attribute name="groups">hseq_colombia.group_safety_user,hseq_colombia.group_qms_manager,hseq_colombia.group_ems_manager</attribute>
+            </xpath>
+            <xpath expr="//button[@name='action_cancel']" position="attributes">
+                <attribute name="groups">hseq_colombia.group_safety_user,hseq_colombia.group_qms_auditor,hseq_colombia.group_ems_auditor</attribute>
+            </xpath>
+            <xpath expr="//button[@name='action_reset_draft']" position="attributes">
+                <attribute name="groups">hseq_colombia.group_safety_user,hseq_colombia.group_qms_auditor,hseq_colombia.group_ems_auditor</attribute>
+            </xpath>
+            <xpath expr="//field[@name='process_id']" position="attributes">
+                <attribute name="invisible">management_system == 'sst'</attribute>
+            </xpath>
+        </field>
+    </record>
+
+</odoo>

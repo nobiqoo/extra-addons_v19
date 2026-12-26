@@ -192,6 +192,26 @@ class TestControlYCanal(SafraCommon):
     def test_sin_interruptor_no_pide_control(self):
         self.assertEqual(self.validar([self.motorizada(interruptor_rf='sin')]), [])
 
+    def test_motor_con_modulo_rf_pide_control_con_interruptor(self):
+        """Hallazgo R-078: el motor que pide Módulo de Control RF no ofrece el
+        control mientras el interruptor esté vacío."""
+        campo = self._campo('interruptor_rf')
+        Mapping = self.env['safra.system.field'].with_context(active_test=False)
+        if not Mapping.search_count([('system_id', '=', self.enrollable.id), ('field_id', '=', campo.id)]):
+            Mapping.create({'system_id': self.enrollable.id, 'field_id': campo.id})
+        categoria = self.env['safra.product.option'].create({
+            'name': 'Motores R-078', 'type': 'ref_categoria', 'es_motor': True})
+        ref = self.env['safra.fabric'].create({'code': 'ZT-MOT-R078', 'name': 'Motores R-078',
+                                               'category_id': categoria.id})
+        self.env['safra.fabric.color'].create({'fabric_id': ref.id, 'code': 'ZT-MRF',
+                                               'name': 'Motor Domótica Prueba', 'requiere_rf': True})
+        self.assertEqual(self.validar([self.motorizada(motor='ZT-MRF')]), [])
+        # Con el interruptor elegido sí pide el control.
+        codigos = self.codigos([self.motorizada(motor='ZT-MRF', interruptor_rf='ZT-INT')])
+        self.assertIn('V_CONTROL_REQUERIDO', codigos)
+        # Un motor que no pide el módulo sigue pidiendo el control.
+        self.assertIn('V_CONTROL_REQUERIDO', self.codigos([self.motorizada()]))
+
     def test_canal_compartido(self):
         """«Sin control» usa un canal libre del multicanal de otra persiana."""
         duena = self.motorizada(self.multi, '1')

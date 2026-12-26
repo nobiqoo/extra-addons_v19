@@ -118,6 +118,8 @@ class WageUpdateHistory(models.Model):
                 else:
                     date_start = date
                 date_to = paid_periods.period_id.end
+                if contract.settlement_date and contract.settlement_date < date_to:
+                    date_to = contract.settlement_date
                 if discount_leave_days_in_retroactive:
                     exclued_dates += [x.date for x in contract.get_days_leave(date_start, date_to)]
                 if paid_periods.period_id.type_period == 'BIWEEKLY' and paid_periods.period_id.type_biweekly == 'FIRST':

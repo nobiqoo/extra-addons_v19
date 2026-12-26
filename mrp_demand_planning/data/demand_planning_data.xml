@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+
+        <record id="profile_general" model="demand.planning.profile">
+            <field name="name">General</field>
+            <field name="sequence">1</field>
+            <field name="company_id" eval="False"/>
+            <field name="description"><![CDATA[<p>Perfil base: pronóstico mensual automático sobre pedidos de venta, stock de seguridad al 95 % con el lead time real P80, publicado en el MPS.</p>]]></field>
+        </record>
+
+        <record id="profile_class_a" model="demand.planning.profile">
+            <field name="name">Clase A</field>
+            <field name="sequence">2</field>
+            <field name="company_id" eval="False"/>
+            <field name="parent_id" ref="profile_general"/>
+            <field name="service_level">98.0</field>
+            <field name="description"><![CDATA[<p>Productos que suman el 80 % del valor vendido: mayor nivel de servicio.</p>]]></field>
+        </record>
+
+        <record id="profile_class_c" model="demand.planning.profile">
+            <field name="name">Clase C (mín/máx)</field>
+            <field name="sequence">3</field>
+            <field name="company_id" eval="False"/>
+            <field name="parent_id" ref="profile_general"/>
+            <field name="service_level">90.0</field>
+            <field name="planning_mode">orderpoint</field>
+            <field name="lot_policy">periods</field>
+            <field name="lot_periods">2</field>
+            <field name="description"><![CDATA[<p>Productos de poco valor: reglas mín/máx recalculadas, sin pasar por el MPS.</p>]]></field>
+        </record>
+
+        <record id="assignment_company_general" model="demand.planning.assignment">
+            <field name="company_id" ref="base.main_company"/>
+            <field name="profile_id" ref="profile_general"/>
+        </record>
+
+        <record id="assignment_segment_a" model="demand.planning.assignment">
+            <field name="company_id" ref="base.main_company"/>
+            <field name="profile_id" ref="profile_class_a"/>
+            <field name="abc_class">A</field>
+        </record>
+
+        <record id="assignment_segment_c" model="demand.planning.assignment">
+            <field name="company_id" ref="base.main_company"/>
+            <field name="profile_id" ref="profile_class_c"/>
+            <field name="abc_class">C</field>
+        </record>
+
+    </data>
+</odoo>

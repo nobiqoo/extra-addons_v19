@@ -15,12 +15,46 @@ class ZkAdmsController(http.Controller):
     def iclock_ping(self, **kw):
         return "PONG"
 
+    def _has_attlog_time_fields(self, raw_data):
+        """Comprueba claves exactas de hora de marcación (evita falsa coincidencia con StartTime=/EndTime=)."""
+        if not raw_data:
+            return False
+        for line in raw_data.splitlines():
+            for part in line.split('\t'):
+                for token in part.strip().split():
+                    if token.lower().startswith(('time=', 'time_second=', 'checktime=')):
+                        return True
+        return False
+
     def _get_client_ip(self):
         headers = request.httprequest.headers
         forwarded = headers.get('X-Forwarded-For')
         if forwarded:
             return forwarded.split(',')[0].strip()
         return headers.get('X-Real-IP') or request.httprequest.remote_addr
+
+    def _append_adms_trace(self, device, endpoint, kw, raw_data=""):
+        """Registra las últimas peticiones ADMS (excluyendo pings vacíos) para diagnóstico en Odoo.sh."""
+        if not device:
+            return
+        try:
+            now_str = fields.Datetime.now().strftime('%Y-%m-%d %H:%M:%S UTC')
+            method = request.httprequest.method
+            clean_kw = {k: v for k, v in (kw or {}).items() if k != 'db'}
+            preview = (raw_data or '').strip().replace('\r', '').replace('\n', ' | ')
+            if len(preview) > 220:
+                preview = preview[:220] + '...'
+            entry = f"[{now_str}] {method} {endpoint} kw={clean_kw}"
+            if preview:
+                entry += f" body={preview}"
+            lines = (device.last_adms_log or '').splitlines()
+            lines = [entry] + lines[:19]
+            # Savepoint: el diagnóstico nunca debe abortar la transacción que
+            # procesa las marcaciones (p. ej. por una actualización concurrente).
+            with device.env.cr.savepoint():
+                device.write({'last_adms_log': "\n".join(lines)})
+        except Exception:
+            pass
 
     def _get_env(self, kw):
         """Obtiene un environment seguro para peticiones auth='none'."""
@@ -84,12 +118,15 @@ class ZkAdmsController(http.Controller):
                 })
 
             table = kw.get('table', '')
+            table_lower = table.lower()
+            tablename_lower = (kw.get('tablename') or '').lower()
 
             # --- CASO 1: Handshake de Opciones (GET /iclock/cdata?options=all) ---
             if request.httprequest.method == 'GET' and ('options' in kw or not table):
+                self._append_adms_trace(device, request.httprequest.path, kw)
                 reg_code = hashlib.md5(f"zk_{sn}".encode()).hexdigest()[:16]
                 v3 = (sn and sn.upper().startswith(("WCF", "H", "SF", "PF", "VF", "UFACE")))
-                trans_flag = "TransData AttLog\tOpLog\tAttPhoto\tEnrollUser\tChgUser\tEnrollFP\tChgFP\tFACE\tUserPic\tBioPhoto\tBioData" if v3 else "111111111111"
+                trans_flag = "TransData AttLog\tOpLog\tAttPhoto\tEnrollUser\tChgUser\tEnrollFP\tChgFP\tFACE\tUserPic\tBioPhoto\tBioData\tTransaction" if v3 else "111111111111"
                 response_txt = (
                     f"GET OPTION FROM: {sn}\n"
                     f"RegistryCode={reg_code}\n"
@@ -101,7 +138,7 @@ class ZkAdmsController(http.Controller):
                     "PhotoStamp=9999\n"
                     "ErrorDelay=30\n"
                     "Delay=30\n"
-                    "TransTimes=00:00;14:00\n"
+                    "TransTimes=00:00;23:59\n"
                     "TransInterval=1\n"
                     f"TransFlag={trans_flag}\n"
                     "Realtime=1\n"
@@ -114,155 +151,58 @@ class ZkAdmsController(http.Controller):
                 cr.commit()
                 return request.make_response(response_txt, headers=[('Content-Type', 'text/plain')])
 
-            # --- CASO 2: Recepción de marcaciones de asistencia (table=ATTLOG o table=rtlog) ---
-            if table in ('ATTLOG', 'rtlog'):
+            # --- CASO 2: Recepción de marcaciones de asistencia (ATTLOG, rtlog, transaction) ---
+            if table_lower in ('attlog', 'rtlog', 'transaction') or tablename_lower in ('attlog', 'rtlog', 'transaction'):
+                raw_data = request.httprequest.get_data().decode('utf-8', errors='ignore')
+                self._append_adms_trace(device, request.httprequest.path, kw, raw_data)
                 if not device.authorized:
                     _logger.warning(f"ADMS: Marcaciones descartadas porque el biométrico NO está autorizado: {sn} ({device.name})")
                     cr.commit()
                     return "OK"
 
-                raw_data = request.httprequest.get_data().decode('utf-8', errors='ignore')
-                _logger.info(f"ADMS {table} recibido de {sn}:\n{raw_data}")
-
-                lines = [line.strip() for line in raw_data.strip().split('\n') if line.strip()]
-                count_saved = 0
-                affected_employees = set()
-
-                ZKLog = env['zk.machine.attendance'].sudo()
-                RawPunch = env['biometric.raw.punch'].sudo()
-                Employee = env['hr.employee'].sudo()
-
-                # Zona horaria del dispositivo
-                tz_name = device.device_timezone or 'America/Bogota'
-                try:
-                    device_tz = pytz.timezone(tz_name)
-                except Exception:
-                    device_tz = pytz.UTC
-
-                for line in lines:
-                    user_pin = None
-                    punch_time_str = None
-                    punch_status = '0'
-                    verify_type = '15' # Default Face
-
-                    parts = line.split('\t')
-                    if len(parts) >= 2 and not any('=' in p for p in parts[:2]):
-                        user_pin = parts[0].strip()
-                        punch_time_str = parts[1].strip()
-                        if len(parts) >= 3:
-                            punch_status = parts[2].strip()
-                        if len(parts) >= 4:
-                            verify_type = parts[3].strip()
-                    else:
-                        # Parseo alternativo por campos clave (PIN= / pin=, TIME= / time=)
-                        for part in parts:
-                            p_lower = part.lower().strip()
-                            if p_lower.startswith('pin='):
-                                user_pin = part.split('=', 1)[1].strip()
-                            elif p_lower.startswith('time='):
-                                punch_time_str = part.split('=', 1)[1].strip()
-                            elif p_lower.startswith('inoutstatus=') or p_lower.startswith('status='):
-                                punch_status = part.split('=', 1)[1].strip()
-                            elif p_lower.startswith('verifytype=') or p_lower.startswith('verify='):
-                                verify_type = part.split('=', 1)[1].strip()
-
-                    if not user_pin or not punch_time_str:
-                        continue
-
-                    # Parsear fecha y hora
-                    try:
-                        naive_dt = datetime.strptime(punch_time_str, '%Y-%m-%d %H:%M:%S')
-                    except Exception:
-                        try:
-                            naive_dt = datetime.strptime(punch_time_str, '%Y-%m-%d %H:%M')
-                        except Exception:
-                            continue
-
-                    # Convertir de Zona Horaria del dispositivo a UTC
-                    local_dt = device_tz.localize(naive_dt, is_dst=None)
-                    utc_dt = local_dt.astimezone(pytz.utc).replace(tzinfo=None)
-
-                    # Buscar empleado en Odoo
-                    emp = Employee.search([('device_id_num', '=', user_pin)], limit=1)
-
-                    # Verificar si el dispositivo está en la lista de permitidos
-                    is_allowed = True
-                    if emp and emp.allowed_device_ids and device.id not in emp.allowed_device_ids.ids:
-                        is_allowed = False
-
-                    # 1. Guardar en zk.machine.attendance con Hash Idempotente
-                    if emp and is_allowed:
-                        affected_employees.add(emp.id)
-                        hash_key = ZKLog.compute_hash(emp.id, user_pin, utc_dt)
-                        if not ZKLog.search_count([('hash_key', '=', hash_key)]):
-                            ZKLog.create({
-                                'employee_id': emp.id,
-                                'device_id_num': user_pin,
-                                'punching_time': utc_dt,
-                                'punch_type': str(punch_status),
-                                'attendance_type': str(verify_type),
-                                'address_id': device.address_id.id if device.address_id else False,
-                                'source_device_id': device.id,
-                                'hash_key': hash_key,
-                            })
-
-                    # 2. Guardar en biometric.raw.punch (Auditoría completa)
-                    existing_raw = RawPunch.search_count([
-                        ('biometric_id', '=', user_pin),
-                        ('punch_time', '=', utc_dt),
-                        ('device_id', '=', device.id)
-                    ])
-                    if not existing_raw:
-                        partner_id = False
-                        if emp:
-                            if emp.user_id:
-                                partner_id = emp.user_id.partner_id.id
-                            elif emp.work_contact_id:
-                                partner_id = emp.work_contact_id.id
-
-                        RawPunch.create({
-                            'user_id': partner_id,
-                            'biometric_id': user_pin,
-                            'punch_time': utc_dt,
-                            'device_id': device.id,
-                            'source': 'zk',
-                            'active': True
-                        })
-
-                    count_saved += 1
-
-                # Disparar sincronización hacia hr.attendance solo para los empleados que marcaron
-                if affected_employees:
-                    device._sync_to_hr_attendance(employee_ids=affected_employees)
-                device.write({'last_sync_at': fields.Datetime.now()})
-
+                _logger.info(f"ADMS {table} (tablename={tablename_lower}) recibido de {sn}:\n{raw_data}")
+                count_saved = self._process_attlog_records(env, sn, device, raw_data)
                 cr.commit()
                 return f"OK: {count_saved}"
 
             # --- CASO 3: Recepción de Fotos Faciales (table=biophoto, userpic, attphoto) ---
-            if table.lower() in ('biophoto', 'userpic', 'attphoto'):
+            if table_lower in ('biophoto', 'userpic', 'attphoto'):
                 raw_data = request.httprequest.get_data().decode('utf-8', errors='ignore')
+                self._append_adms_trace(device, request.httprequest.path, kw, raw_data)
                 _logger.info(f"ADMS {table} recibido de {sn} (len={len(raw_data)})")
                 photos_updated = self._process_biophoto_records(env, sn, device, raw_data)
                 cr.commit()
                 return f"OK: {photos_updated}"
 
-            # --- CASO 4: Recepción de Registros en Tiempo Real (table=tabledata, user, userinfo) ---
-            tablename = (kw.get('tablename') or kw.get('table') or '').lower()
-            if table.lower() in ('tabledata', 'user', 'userinfo') or tablename in ('user', 'userinfo', 'userpic', 'biophoto'):
+            # --- CASO 4: Recepción de Registros en Tiempo Real (table=tabledata, user, userinfo, operlog) ---
+            tablename = tablename_lower or table_lower
+            if table_lower in ('tabledata', 'user', 'userinfo', 'operlog') or tablename in ('user', 'userinfo', 'userpic', 'biophoto', 'operlog'):
                 raw_data = request.httprequest.get_data().decode('utf-8', errors='ignore')
+                self._append_adms_trace(device, request.httprequest.path, kw, raw_data)
+                raw_lower = raw_data.lower()
                 _logger.info(f"ADMS cdata table={table} tablename={tablename} recibido de {sn} (len={len(raw_data)})")
-                if tablename in ('userpic', 'biophoto', 'attphoto') or 'content=' in raw_data.lower():
+                if self._has_attlog_time_fields(raw_data):
+                    if device.authorized:
+                        count_saved = self._process_attlog_records(env, sn, device, raw_data)
+                        cr.commit()
+                        return f"OK: {count_saved}"
+                elif tablename in ('userpic', 'biophoto', 'attphoto') or 'content=' in raw_lower:
                     self._process_biophoto_records(env, sn, device, raw_data)
-                elif tablename in ('user', 'userinfo') or 'pin=' in raw_data.lower() or 'name=' in raw_data.lower():
+                elif tablename in ('user', 'userinfo', 'operlog') or 'pin=' in raw_lower or 'name=' in raw_lower:
                     self._process_user_records(env, sn, device, raw_data)
                 cr.commit()
                 return "OK"
 
             # Otros endpoints o confirmación de opciones (rtstate, tabledata, USERINFO, etc.)
             raw_data = request.httprequest.get_data().decode('utf-8', errors='ignore')
-            if raw_data:
+            if raw_data or request.httprequest.method == 'POST':
+                self._append_adms_trace(device, request.httprequest.path, kw, raw_data)
                 _logger.info(f"ADMS cdata table={table} kw={kw} recibido de {sn}:\n{raw_data}")
+                if raw_data and self._has_attlog_time_fields(raw_data):
+                    if device.authorized:
+                        count_saved = self._process_attlog_records(env, sn, device, raw_data)
+                        cr.commit()
+                        return f"OK: {count_saved}"
             cr.commit()
             return "OK"
 
@@ -448,6 +388,7 @@ class ZkAdmsController(http.Controller):
                         'status': 'ok',
                         'last_error': False
                     })
+                self._append_adms_trace(device, '/iclock/registry', kw, raw_body)
                 cr.commit()
             except Exception as e:
                 _logger.error(f"ADMS Registry error en BD: {e}")
@@ -466,9 +407,9 @@ class ZkAdmsController(http.Controller):
         )
         return request.make_response(response_txt, headers=[('Content-Type', 'text/plain')])
 
-    @http.route('/iclock/push', type='http', auth='none', methods=['GET', 'POST'], csrf=False)
+    @http.route(['/iclock/push', '/iclock/rtdata'], type='http', auth='none', methods=['GET', 'POST'], csrf=False)
     def iclock_push(self, **kw):
-        """Endpoint push alternativo usado por algunos firmwares ZK v3."""
+        """Endpoints push/rtdata alternativos usados por algunos firmwares ZK v3."""
         return self.iclock_cdata(**kw)
 
     def _process_biophoto_records(self, env, sn, device, raw_data):
@@ -543,6 +484,11 @@ class ZkAdmsController(http.Controller):
         incoming_pins = set()
 
         for line in lines:
+            upper_line = line.upper()
+            if upper_line.startswith(('OPLOG ', 'FP ', 'FACE ', 'BIODATA ', 'BIOPHOTO ', 'ERRORLOG ', 'USERPIC ')):
+                continue
+            if upper_line.startswith('USER '):
+                line = line[5:].strip()
             parts = line.split('\t')
             kv = {}
             for p in parts:
@@ -550,9 +496,9 @@ class ZkAdmsController(http.Controller):
                     k, v = p.split('=', 1)
                     kv[k.strip().lower()] = v.strip()
 
-            pin = kv.get('pin')
+            pin = kv.get('pin') or kv.get('user pin')
             name = kv.get('name') or kv.get('username') or kv.get('name1')
-            if not pin and len(parts) >= 1 and '=' not in parts[0]:
+            if not pin and len(parts) >= 1 and '=' not in parts[0] and not upper_line.startswith('OPLOG'):
                 pin = parts[0].strip()
                 if len(parts) >= 2 and '=' not in parts[1]:
                     name = parts[1].strip()
@@ -590,6 +536,129 @@ class ZkAdmsController(http.Controller):
 
         return users_processed
 
+    def _process_attlog_records(self, env, sn, device, raw_data):
+        """
+        Procesa líneas de marcaciones de asistencia (ATTLOG / rtlog / PUSH v3 tabledata)
+        recibidas desde /iclock/cdata o /iclock/querydata.
+        """
+        if not device or not raw_data:
+            return 0
+        if not device.authorized:
+            _logger.warning("ADMS: Marcaciones descartadas porque el biométrico NO está autorizado: %s (%s)", sn, device.name)
+            return 0
+
+        lines = [line.strip() for line in raw_data.strip().split('\n') if line.strip()]
+        count_saved = 0
+        affected_employees = set()
+
+        ZKLog = env['zk.machine.attendance'].sudo()
+        RawPunch = env['biometric.raw.punch'].sudo()
+        Employee = env['hr.employee'].sudo()
+
+        tz_name = device.device_timezone or 'America/Bogota'
+        try:
+            device_tz = pytz.timezone(tz_name)
+        except Exception:
+            device_tz = pytz.UTC
+
+        for line in lines:
+            user_pin = None
+            punch_time_str = None
+            punch_status = '0'
+            verify_type = '15'  # Default Face
+
+            parts = line.split('\t')
+            if len(parts) >= 2 and not any('=' in p for p in parts[:2]):
+                user_pin = parts[0].strip()
+                punch_time_str = parts[1].strip()
+                if len(parts) >= 3:
+                    punch_status = parts[2].strip()
+                if len(parts) >= 4:
+                    verify_type = parts[3].strip()
+            else:
+                for part in parts:
+                    p_lower = part.lower().strip()
+                    if p_lower.startswith('pin='):
+                        user_pin = part.split('=', 1)[1].strip()
+                    elif p_lower.startswith('time=') or p_lower.startswith('time_second=') or p_lower.startswith('checktime='):
+                        punch_time_str = part.split('=', 1)[1].strip()
+                    elif p_lower.startswith('inoutstatus=') or p_lower.startswith('status='):
+                        punch_status = part.split('=', 1)[1].strip()
+                    elif p_lower.startswith('verifytype=') or p_lower.startswith('verify=') or p_lower.startswith('verifymode='):
+                        verify_type = part.split('=', 1)[1].strip()
+
+            if not user_pin or not punch_time_str:
+                continue
+
+            naive_dt = None
+            for fmt in ('%Y-%m-%d %H:%M:%S', '%Y/%m/%d %H:%M:%S', '%Y-%m-%d %H:%M', '%Y-%m-%dT%H:%M:%S'):
+                try:
+                    naive_dt = datetime.strptime(punch_time_str, fmt)
+                    break
+                except Exception:
+                    continue
+            if naive_dt is None and punch_time_str.isdigit() and int(punch_time_str) >= 1000000000:
+                try:
+                    naive_dt = datetime.fromtimestamp(int(punch_time_str))
+                except Exception:
+                    naive_dt = None
+            if naive_dt is None:
+                continue
+
+            local_dt = device_tz.localize(naive_dt, is_dst=None)
+            utc_dt = local_dt.astimezone(pytz.utc).replace(tzinfo=None)
+
+            emp = Employee.search([('device_id_num', '=', user_pin)], limit=1)
+
+            is_allowed = True
+            if emp and emp.allowed_device_ids and device.id not in emp.allowed_device_ids.ids:
+                is_allowed = False
+
+            if emp and is_allowed:
+                affected_employees.add(emp.id)
+                hash_key = ZKLog.compute_hash(emp.id, user_pin, utc_dt)
+                if not ZKLog.search_count([('hash_key', '=', hash_key)]):
+                    ZKLog.create({
+                        'employee_id': emp.id,
+                        'device_id_num': user_pin,
+                        'punching_time': utc_dt,
+                        'punch_type': str(punch_status),
+                        'attendance_type': str(verify_type),
+                        'address_id': device.address_id.id if device.address_id else False,
+                        'source_device_id': device.id,
+                        'hash_key': hash_key,
+                    })
+
+            existing_raw = RawPunch.search_count([
+                ('biometric_id', '=', user_pin),
+                ('punch_time', '=', utc_dt),
+                ('device_id', '=', device.id)
+            ])
+            if not existing_raw:
+                partner_id = False
+                if emp:
+                    if emp.user_id:
+                        partner_id = emp.user_id.partner_id.id
+                    elif emp.work_contact_id:
+                        partner_id = emp.work_contact_id.id
+
+                RawPunch.create({
+                    'user_id': partner_id,
+                    'biometric_id': user_pin,
+                    'punch_time': utc_dt,
+                    'device_id': device.id,
+                    'source': 'zk',
+                    'active': True
+                })
+
+            count_saved += 1
+
+        if affected_employees:
+            device._sync_to_hr_attendance(employee_ids=affected_employees)
+        device.write({'last_sync_at': fields.Datetime.now()})
+
+        return count_saved
+
     @http.route('/iclock/querydata', type='http', auth='none', methods=['GET', 'POST'], csrf=False)
     def iclock_querydata(self, **kw):
         """
@@ -614,9 +683,21 @@ class ZkAdmsController(http.Controller):
         try:
             Device = env['biometric.device.details'].sudo()
             device = Device.search([('sn', '=', sn)], limit=1) if sn else None
+            if device:
+                device.write({
+                    'last_heartbeat': fields.Datetime.now(),
+                    'status': 'ok',
+                    'last_error': False,
+                })
+                self._append_adms_trace(device, '/iclock/querydata', kw, raw_data[:200])
+
+            # Si es tabla de marcaciones de asistencia (attlog, rtlog, transaction)
+            if tablename.lower() in ('attlog', 'rtlog', 'transaction'):
+                count = self._process_attlog_records(env, sn, device, raw_data)
+                _logger.info("ADMS QUERYDATA %s: %s marcacion(es) procesadas para SN %s", tablename, count, sn)
 
             # Si es tabla de fotos faciales (biophoto, userpic, attphoto)
-            if tablename.lower() in ('biophoto', 'userpic', 'attphoto') or 'content=' in raw_data.lower():
+            elif tablename.lower() in ('biophoto', 'userpic', 'attphoto') or 'content=' in raw_data.lower():
                 count = self._process_biophoto_records(env, sn, device, raw_data)
                 _logger.info("ADMS QUERYDATA biophoto: %s foto(s) procesadas para SN %s", count, sn)
 

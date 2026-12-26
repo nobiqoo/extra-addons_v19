@@ -22,8 +22,11 @@ class DianAiExplainWizard(models.TransientModel):
          ('partner', 'Este proveedor'),
          ('product', 'Este producto'),
          ('category', 'Esta categoría'),
-         ('company', 'Toda la compañía')],
-        'Alcance', required=True, default='partner')
+         ('company', 'Toda la compañía'),
+         ('general', 'Todas las empresas')],
+        'Alcance', required=True, default='partner',
+        help='Todas las empresas: una explicación de la norma, sin impuesto, que el agente recibe en '
+             'cualquier empresa de la base.')
     operation = fields.Selection([('add', 'Agregar'), ('remove', 'Quitar')], 'Operación sobre el impuesto')
     tax_id = fields.Many2one(
         'account.tax', 'Impuesto',
@@ -52,6 +55,6 @@ class DianAiExplainWizard(models.TransientModel):
             'tax_id': self.tax_id.id,
             'explanation': self.explanation,
             'move_id': self.move_id.id,
-        })
+        })  # with scope 'general' the rule drops the company records
         self.move_id.message_post(body=self.explanation, subject=self.env._('Explicación al agente'))
         return {'type': 'ir.actions.act_window_close'}

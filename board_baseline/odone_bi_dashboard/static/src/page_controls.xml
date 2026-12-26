@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<templates xml:space="preserve">
+    <t t-name="odone_bi_dashboard.PageControlsExtension" t-inherit="odone_bi_dashboard.Dashboard" t-inherit-mode="extension">
+        <xpath expr="//div[hasclass('o_bi_toolbar')]" position="inside">
+            <button class="btn btn-outline-primary" t-on-click="startPresentation" t-att-disabled="state.loading || !presentationPages.length" title="Mostrar el informe para una reunión"><i class="fa fa-desktop me-1"/>Presentación</button>
+        </xpath>
+        <xpath expr="//div[hasclass('o_odone_bi')]" position="inside">
+            <nav t-if="state.presenting" class="o_bi_presentation_controls" aria-label="Controles de presentación">
+                <button class="btn btn-light btn-sm" title="Hoja anterior" aria-label="Hoja anterior" t-on-click="() => this.presentationStep(-1)" t-att-disabled="state.loading || presentationPages.length &lt; 2"><i class="fa fa-chevron-left"/></button>
+                <select class="form-select form-select-sm" aria-label="Hoja de la presentación" t-on-change="selectPresentationPage" t-att-disabled="state.loading">
+                    <option t-foreach="presentationPages" t-as="page" t-key="page.id" t-att-value="page.id" t-att-selected="page.id === state.pageId" t-esc="page.name"/>
+                </select>
+                <span class="o_bi_presentation_count" t-esc="(presentationPages.length ? presentationIndex + 1 : 0) + ' / ' + presentationPages.length"/>
+                <button class="btn btn-light btn-sm" title="Hoja siguiente" aria-label="Hoja siguiente" t-on-click="() => this.presentationStep(1)" t-att-disabled="state.loading || presentationPages.length &lt; 2"><i class="fa fa-chevron-right"/></button>
+                <button class="btn btn-light btn-sm" t-on-click="togglePresentationRotation" t-att-disabled="presentationPages.length &lt; 2"><i t-att-class="'fa me-1 ' + (state.presentationPlaying ? 'fa-pause' : 'fa-play')"/><t t-esc="state.presentationPlaying ? 'Pausar' : 'Reproducir'"/></button>
+                <select class="form-select form-select-sm o_bi_presentation_delay" aria-label="Tiempo entre hojas" t-on-change="changePresentationDelay">
+                    <option t-foreach="[10, 15, 30, 60, 120]" t-as="seconds" t-key="seconds" t-att-value="seconds" t-att-selected="state.presentationDelay === seconds" t-esc="seconds + ' s'"/>
+                </select>
+                <button class="btn btn-primary btn-sm ms-auto" aria-label="Salir de presentación" t-on-click="exitPresentation"><i class="fa fa-compress me-1" aria-hidden="true"/>Salir de presentación</button>
+                <small>← → Cambiar hoja · Esc Salir</small>
+            </nav>
+        </xpath>
+    </t>
+    <t t-name="odone_bi_dashboard.PageSettingsDialog">
+        <Dialog title="'Hojas: visibilidad y bloqueo'" size="'md'">
+            <div t-if="state.error" class="alert alert-danger" role="alert" t-esc="state.error"/>
+            <t t-if="state.form">
+                <label class="form-label">Hoja</label>
+                <select class="form-select mb-3" aria-label="Hoja a configurar" t-on-change="changePage" t-att-disabled="state.busy">
+                    <option t-foreach="state.pages" t-as="page" t-key="page.id" t-att-value="page.id" t-att-selected="state.form.id === page.id" t-esc="page.name"/>
+                </select>
+                <label class="form-label">Quién puede verla</label>
+                <select class="form-select mb-3" aria-label="Visibilidad de la hoja" t-on-change="changeVisibility" t-att-disabled="state.busy || locked">
+                    <option value="all" t-att-selected="state.form.visibility === 'all'">Todos los lectores del tablero</option>
+                    <option value="selected" t-att-selected="state.form.visibility === 'selected'">Solo usuarios seleccionados</option>
+                    <option value="hidden" t-att-selected="state.form.visibility === 'hidden'">Oculta en la visualización y presentación</option>
+                </select>
+                <div t-if="state.form.visibility === 'selected'" class="mb-3">
+                    <label class="form-label">Usuarios permitidos</label>
+                    <fieldset t-att-disabled="state.busy || locked">
+                        <BiEntityPicker t-key="state.pickerKey" model="'res.users'" update="(id, name) => this.addUser(id, name)"/>
+                        <div class="d-flex flex-wrap gap-2 mt-2"><span t-foreach="state.form.users" t-as="user" t-key="user.id" class="badge text-bg-light border">
+                            <t t-esc="user.name"/><button class="btn btn-sm btn-link py-0" t-att-title="'Quitar ' + user.name" t-on-click="() => this.removeUser(user)"><i class="fa fa-times"/></button>
+                        </span></div>
+                    </fieldset>
+                </div>
+                <label class="d-flex align-items-center gap-2 mb-2"><input type="checkbox" aria-label="Bloquear diseño de la hoja" t-att-checked="state.form.is_locked" t-on-change="changeLock" t-att-disabled="state.busy"/>Bloquear diseño de la hoja</label>
+                <p class="text-muted">El bloqueo impide cambiar estilos, mover, agregar o eliminar visuales y borrar la hoja. Sus datos siguen actualizándose.</p>
+                <p t-if="locked" class="alert alert-info">Desmarca el bloqueo para editar esta configuración y guarda los cambios.</p>
+                <p class="text-muted mb-0">El propietario y los administradores BI pueden gestionar todas las hojas. Las hojas ocultas se conservan en el diseñador. Cada lector necesita también acceso al tablero.</p>
+            </t>
+            <t t-set-slot="footer"><button class="btn btn-primary" t-on-click="save" t-att-disabled="state.busy || !state.dirty">Guardar configuración</button>
+                <button class="btn btn-secondary" t-on-click="props.close" t-att-disabled="state.busy">Cerrar</button>
+                <small t-if="state.dirty" class="text-muted">Cambios sin guardar</small>
+            </t>
+        </Dialog>
+    </t>
+</templates>

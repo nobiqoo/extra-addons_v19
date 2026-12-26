@@ -1,0 +1,172 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="view_l10n_co_tax_config_list" model="ir.ui.view">
+        <field name="name">l10n_co.tax.config.list</field>
+        <field name="model">l10n_co.tax.config</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="company_id" groups="base.group_multi_company"/>
+                <field name="enabled" widget="boolean_toggle"/>
+                <field name="user_id"/>
+                <field name="iva_periodicity"/>
+                <field name="prorate_enabled"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_l10n_co_tax_config_form" model="ir.ui.view">
+        <field name="name">l10n_co.tax.config.form</field>
+        <field name="model">l10n_co.tax.config</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_test_agents" type="object" string="Probar agentes"
+                        help="Envía una pregunta corta a cada agente y muestra quién respondió (proveedor y modelo)."/>
+                </header>
+                <sheet>
+                    <group>
+                        <group string="Asistente">
+                            <field name="company_id" options="{'no_create': True}" groups="base.group_multi_company"/>
+                            <field name="enabled" widget="boolean_toggle"/>
+                            <field name="user_id" options="{'no_create': True}"/>
+                            <field name="review_user_id" options="{'no_create': True}"/>
+                        </group>
+                        <group string="Agente IA">
+                            <field name="confidence_threshold"/>
+                            <field name="token_limit_return"/>
+                            <field name="token_limit_month"/>
+                            <field name="pseudonymize_vat"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Agentes IA" name="agents">
+                            <p class="text-muted">
+                                Odoo puede quedar conectado a la vez con OpenAI (ChatGPT), Google (Gemini) y Anthropic
+                                (Claude). Cada tarea del asistente tiene su agente: elija el agente y, en su ficha, el
+                                modelo; el modelo define con qué proveedor trabaja. Las llaves de los tres proveedores se
+                                registran en Ajustes › IA › Proveedores.
+                            </p>
+                            <group string="Proveedores conectados">
+                                <group>
+                                    <field name="openai_connected" widget="boolean" readonly="1"/>
+                                    <field name="google_connected" widget="boolean" readonly="1"/>
+                                    <field name="anthropic_connected" widget="boolean" readonly="1"/>
+                                </group>
+                                <group>
+                                    <button name="action_open_ai_settings" type="object" string="Conectar proveedores"
+                                        icon="fa-plug" class="btn-link" groups="base.group_system"
+                                        help="Abre Ajustes, donde se registra la llave de cada proveedor."/>
+                                </group>
+                            </group>
+                            <group>
+                                <group string="Revisión de conceptos">
+                                    <field name="review_agent_id" options="{'no_create': True}"/>
+                                    <field name="review_agent_model"/>
+                                </group>
+                                <group string="Estatutos municipales">
+                                    <field name="statute_agent_id" options="{'no_create': True}"/>
+                                    <field name="statute_agent_model"/>
+                                </group>
+                                <group string="Formulario presentado">
+                                    <field name="filing_agent_id" options="{'no_create': True}"/>
+                                    <field name="filing_agent_model"/>
+                                </group>
+                                <group string="Consumo">
+                                    <field name="month_tokens"/>
+                                </group>
+                            </group>
+                        </page>
+                        <page string="Declaraciones" name="returns">
+                            <group>
+                                <group>
+                                    <field name="iva_periodicity" widget="radio"/>
+                                    <field name="control_tolerance"/>
+                                </group>
+                                <group string="ICA">
+                                    <field name="ica_income_account_codes"/>
+                                </group>
+                                <group string="IVA: ingresos sin impuesto (F300)">
+                                    <field name="vat_exempt_account_ids" widget="many2many_tags" options="{'no_create': True}"/>
+                                    <field name="vat_excluded_account_ids" widget="many2many_tags" options="{'no_create': True}"/>
+                                    <field name="vat_not_taxed_account_ids" widget="many2many_tags" options="{'no_create': True}"/>
+                                </group>
+                            </group>
+                            <separator string="Actividades CIIU por cuentas de ingreso"/>
+                            <field name="ciiu_activity_ids">
+                                <list editable="bottom">
+                                    <field name="classification_id" options="{'no_create': True}"/>
+                                    <field name="account_codes"/>
+                                </list>
+                            </field>
+                            <separator string="Municipios donde declara"/>
+                            <field name="city_ids">
+                                <list editable="bottom">
+                                    <field name="city_id" options="{'no_create': True}"/>
+                                    <field name="declare_ica"/>
+                                    <field name="declare_reteica"/>
+                                    <field name="ica_periodicity"/>
+                                    <field name="reteica_periodicity"/>
+                                    <field name="declare_ads"/>
+                                    <field name="declare_bomberil"/>
+                                    <field name="calculate_advance"/>
+                                </list>
+                            </field>
+                            <separator string="Programación del agente"/>
+                            <field name="schedule_ids">
+                                <list editable="bottom">
+                                    <field name="active" widget="boolean_toggle"/>
+                                    <field name="form_type"/>
+                                    <field name="city_id" options="{'no_create': True}"/>
+                                    <field name="trigger"/>
+                                    <field name="day_of_month" invisible="trigger != 'day'"/>
+                                    <field name="days_before" invisible="trigger != 'before_due'"/>
+                                    <field name="user_id" options="{'no_create': True}"/>
+                                    <field name="last_run" optional="hide"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Prorrateo de IVA" name="prorate">
+                            <group>
+                                <group>
+                                    <field name="prorate_enabled"/>
+                                </group>
+                            </group>
+                            <group invisible="not prorate_enabled">
+                                <group string="Porcentaje (art. 490 E.T.)">
+                                    <field name="prorate_numerator_account_ids" widget="many2many_tags" options="{'no_create': True}"/>
+                                    <field name="prorate_denominator_account_ids" widget="many2many_tags" options="{'no_create': True}"/>
+                                </group>
+                                <group string="Clasificación de las compras">
+                                    <field name="prorate_method" widget="radio"/>
+                                    <field name="prorate_taxable_tag_ids" widget="many2many_tags" invisible="prorate_method != 'tag'" options="{'no_create': True}"/>
+                                    <field name="prorate_excluded_tag_ids" widget="many2many_tags" invisible="prorate_method != 'tag'" options="{'no_create': True}"/>
+                                    <field name="prorate_taxable_analytic_ids" widget="many2many_tags" invisible="prorate_method != 'analytic'" options="{'no_create': True}"/>
+                                    <field name="prorate_excluded_analytic_ids" widget="many2many_tags" invisible="prorate_method != 'analytic'" options="{'no_create': True}"/>
+                                </group>
+                                <group string="Asiento de ajuste">
+                                    <field name="prorate_journal_id" options="{'no_create': True}"/>
+                                    <field name="prorate_expense_account_id" options="{'no_create': True}"/>
+                                </group>
+                            </group>
+                            <div class="text-muted" invisible="not prorate_enabled">
+                                Las compras que no quedan como directas a gravadas ni a excluidas se tratan como comunes y se prorratean.
+                            </div>
+                        </page>
+                        <page string="Criterios de la compañía" name="knowledge_base">
+                            <field name="knowledge_base" nolabel="1"/>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_l10n_co_tax_config" model="ir.actions.act_window">
+        <field name="name">Ajustes del asistente</field>
+        <field name="res_model">l10n_co.tax.config</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+</odoo>

@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="odone_bi_dashboard.FilterSlicer">
+        <div t-att-class="'o_bi_slicer o_bi_slicer_' + style" t-att-style="'--bi-slicer-color:' + props.widget.color">
+            <Dropdown t-if="style === 'dropdown'" state="dropdown" noClasses="true"
+                      menuClass="'o_bi_slicer_flyout'" onOpened.bind="focusSearch">
+                <button type="button" class="o_bi_slicer_toggle" aria-haspopup="menu"
+                        t-att-aria-label="props.widget.name + ', ' + summary" t-att-title="summary">
+                    <span t-esc="summary"/>
+                    <i t-att-class="'fa ' + (dropdown.isOpen ? 'fa-chevron-up' : 'fa-chevron-down')" aria-hidden="true"/>
+                </button>
+                <t t-set-slot="content">
+                    <div class="o_bi_slicer o_bi_slicer_overlay" t-att-style="'--bi-slicer-color:' + props.widget.color">
+                        <div class="o_bi_slicer_flyout_header">
+                            <div>
+                                <strong t-esc="props.widget.name"/>
+                                <small t-esc="multiple ? 'Selección múltiple' : 'Selección única'"/>
+                            </div>
+                            <button t-if="state.choices.length" type="button" class="btn btn-sm btn-link o-navigable"
+                                    t-on-click="clear">Limpiar selección</button>
+                        </div>
+                        <t t-call="odone_bi_dashboard.FilterSlicerPanel"/>
+                    </div>
+                </t>
+            </Dropdown>
+            <t t-else="">
+                <div class="o_bi_slicer_toolbar">
+                    <span t-esc="multiple ? 'Selección múltiple' : 'Selección única'"/>
+                    <button type="button" class="btn btn-link btn-sm" title="Limpiar este filtro" t-att-disabled="!state.choices.length" t-on-click="clear"><i class="fa fa-eraser me-1"/>Todos</button>
+                </div>
+                <t t-call="odone_bi_dashboard.FilterSlicerPanel"/>
+            </t>
+        </div>
+    </t>
+    <t t-name="odone_bi_dashboard.FilterSlicerPanel">
+            <div class="o_bi_slicer_panel">
+                <div t-if="props.widget.filter_search !== false" class="o_bi_slicer_searchbox">
+                    <i class="fa fa-search" aria-hidden="true"/>
+                    <input type="search" class="form-control form-control-sm o_bi_slicer_search o-navigable"
+                           placeholder="Buscar valores…" aria-label="Buscar valores del filtro" t-ref="slicerSearch"
+                           t-att-value="state.search" t-on-input="search"/>
+                </div>
+                <div t-if="state.choices.length" class="o_bi_slicer_selected">
+                    <button t-foreach="state.choices" t-as="choice" t-key="choice_index" type="button" class="o-navigable" t-on-click="() => this.choose(choice)" t-att-title="'Quitar: ' + choice.label"><span t-esc="choice.label"/><i class="fa fa-times" aria-hidden="true"/></button>
+                </div>
+                <div t-att-class="style === 'chips' ? 'o_bi_slicer_choices o_bi_filter_chips' : 'o_bi_slicer_choices o_bi_slicer_list'" t-att-aria-busy="state.loading ? 'true' : 'false'">
+                    <button t-foreach="rows" t-as="row" t-key="row_index" type="button" t-att-class="'o-navigable ' + (style === 'chips' ? 'o_bi_filter_chip' : 'o_bi_slicer_option') + (isSelected(row) ? ' active' : '')" t-att-aria-pressed="isSelected(row) ? 'true' : 'false'" t-on-click="() => this.choose(row)">
+                        <i t-if="style !== 'chips'" aria-hidden="true" t-att-class="'fa ' + (multiple ? (isSelected(row) ? 'fa-check-square-o' : 'fa-square-o') : (isSelected(row) ? 'fa-dot-circle-o' : 'fa-circle-o'))"/>
+                        <span t-esc="row.label"/><small t-esc="row.value"/>
+                    </button>
+                </div>
+                <div t-if="state.loading" class="o_bi_slicer_message" role="status"><i class="fa fa-spinner fa-spin me-1" aria-hidden="true"/>Buscando…</div>
+                <div t-elif="!rows.length" class="o_bi_slicer_message" role="status">Sin valores para esta búsqueda.</div>
+                <div t-if="state.error" class="alert alert-danger m-1" role="alert" t-esc="state.error"/>
+                <button t-if="state.hasMore and props.getOptions" type="button" class="btn btn-link btn-sm o_bi_slicer_more o-navigable" t-att-disabled="state.loading" t-on-click="() => this.loadOptions(true)">Mostrar más valores</button>
+            </div>
+    </t>
+</templates>

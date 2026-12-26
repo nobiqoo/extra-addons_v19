@@ -24,6 +24,7 @@
         'security/security.xml',
         'security/ir.model.access.csv',
         'data/ir_sequence_data.xml',
+        'data/purchase_order_line_data.xml',
         'views/purchase_service_acceptance_views.xml',
         'views/purchase_order_views.xml',
         'views/account_move_views.xml',

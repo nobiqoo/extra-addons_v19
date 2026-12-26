@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<templates xml:space="preserve">
+    <t t-name="odone_bi_dashboard.RelationshipModel">
+        <section class="o_bi_model_view" aria-label="Diagrama de relaciones">
+            <t t-set="model" t-value="graph"/>
+            <div class="o_bi_model_toolbar">
+                <span class="o_bi_model_counts">
+                    <i class="fa fa-sitemap" aria-hidden="true"/>
+                    <t t-esc="model.cards.length"/> fuentes · <t t-esc="model.links.length"/> relaciones
+                </span>
+                <div t-if="model.cards.length" class="o_bi_model_actions" aria-label="Controles del lienzo">
+                    <button type="button" class="o_bi_model_action" title="Alejar" aria-label="Alejar"
+                            t-att-disabled="state.scale &lt;= 0.55" t-on-click="() => this.zoomBy(-0.1)">
+                        <i class="fa fa-minus" aria-hidden="true"/>
+                    </button>
+                    <span class="o_bi_model_zoom" t-esc="zoomLabel"/>
+                    <button type="button" class="o_bi_model_action" title="Acercar" aria-label="Acercar"
+                            t-att-disabled="state.scale >= 1.6" t-on-click="() => this.zoomBy(0.1)">
+                        <i class="fa fa-plus" aria-hidden="true"/>
+                    </button>
+                    <button type="button" class="o_bi_model_action" title="Ajustar al ancho" aria-label="Ajustar al ancho"
+                            t-on-click="fitWidth">
+                        <i class="fa fa-arrows-alt" aria-hidden="true"/>
+                    </button>
+                    <button type="button" class="o_bi_model_action o_bi_model_reset" title="Restablecer posiciones"
+                            t-on-click="organize">
+                        <i class="fa fa-refresh" aria-hidden="true"/> Organizar
+                    </button>
+                </div>
+            </div>
+            <div class="o_bi_model_viewport" t-ref="viewport" tabindex="0" aria-label="Lienzo desplazable">
+                <div t-if="!model.cards.length" class="o_bi_model_empty">
+                    <i class="fa fa-database" aria-hidden="true"/>
+                    <strong>Aún no hay fuentes en el modelo</strong>
+                    <span>Agrega una relación o usa una fuente en el tablero.</span>
+                </div>
+                <div t-else="" class="o_bi_model_stage" t-att-style="stageStyle(model)">
+                    <div class="o_bi_model_canvas" t-att-style="canvasStyle(model)">
+                        <div t-foreach="model.links" t-as="link" t-key="link.uid"
+                             class="o_bi_model_link" t-att-class="{'is-selected': link.selected, 'is-muted': !link.related}">
+                            <span t-foreach="link.segments" t-as="segment" t-key="segment_index"
+                                  class="o_bi_model_wire" aria-hidden="true" t-att-style="segmentStyle(segment)"/>
+                            <span t-if="link.leftArrow" class="o_bi_model_arrow" aria-hidden="true"
+                                  t-att-style="arrowStyle(link.segments[0], true)"/>
+                            <span t-if="link.rightArrow" class="o_bi_model_arrow" aria-hidden="true"
+                                  t-att-style="arrowStyle(link.segments.at(-1), false)"/>
+                            <button type="button" class="o_bi_model_connection"
+                                    t-att-style="connectionStyle(link.middle)" t-att-title="link.label"
+                                    t-att-aria-label="link.label" t-att-aria-pressed="link.selected ? 'true' : 'false'"
+                                    t-on-click="() => this.selectLink(link.uid)">
+                                <i class="fa" aria-hidden="true"
+                                   t-att-class="link.leftArrow and link.rightArrow ? 'fa-exchange' : 'fa-link'"/>
+                            </button>
+                        </div>
+                        <article t-foreach="model.cards" t-as="card" t-key="card.id" class="o_bi_model_card"
+                                 t-att-style="cardStyle(card)" t-att-data-source-id="card.id"
+                                 t-att-class="{'is-selected': card.selected or state.sourceId === card.id, 'is-dragging': state.draggingId === card.id}">
+                            <button type="button" class="o_bi_model_card_header" t-att-title="card.name"
+                                    t-att-aria-label="card.name" t-att-aria-pressed="state.sourceId === card.id ? 'true' : 'false'"
+                                    t-on-pointerdown="(event) => this.startDrag(event, card)" t-on-pointermove="moveDrag"
+                                    t-on-pointerup="endDrag" t-on-pointercancel="endDrag" t-on-lostpointercapture="endDrag"
+                                    t-on-keydown="(event) => this.moveCardWithKeys(event, card)"
+                                    t-on-click="(event) => this.activateCard(event, card.id)">
+                                <span class="o_bi_model_source_icon">
+                                    <i class="fa" t-att-class="card.manual ? 'fa-table' : 'fa-database'" aria-hidden="true"/>
+                                </span>
+                                <span class="o_bi_model_source_heading">
+                                    <strong t-esc="card.name"/>
+                                    <small t-esc="card.manual ? 'Datos manuales' : 'Fuente de Odoo'"/>
+                                </span>
+                                <i class="fa fa-arrows o_bi_model_grip" aria-hidden="true"/>
+                            </button>
+                            <div class="o_bi_model_fields">
+                                <t t-foreach="card.fields" t-as="field" t-key="field.id">
+                                    <button t-if="field.link" type="button" class="o_bi_model_field is-linked"
+                                            t-att-class="{'is-selected': field.link === props.selectedUid}"
+                                            t-att-title="field.label" t-on-click="() => this.selectLink(field.link)">
+                                        <i class="fa fa-link" aria-hidden="true"/><span t-esc="field.label"/>
+                                    </button>
+                                    <span t-else="" class="o_bi_model_field" t-att-title="field.label">
+                                        <i class="fa" t-att-class="field.key === 'number' ? 'fa-hashtag' : 'fa-circle-o'" aria-hidden="true"/>
+                                        <span t-esc="field.label"/>
+                                    </span>
+                                </t>
+                                <small t-if="card.additionalFields" class="o_bi_model_more_fields">
+                                    +<t t-esc="card.additionalFields"/> campos
+                                </small>
+                            </div>
+                        </article>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </t>
+</templates>

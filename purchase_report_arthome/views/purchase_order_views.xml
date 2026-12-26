@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="purchase_order_form_production_order" model="ir.ui.view">
+        <field name="name">purchase.order.form.production.order</field>
+        <field name="model">purchase.order</field>
+        <field name="inherit_id" ref="purchase.purchase_order_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header/button[@name='print_quotation']" position="before">
+                <field name="has_subcontracted_lines" invisible="1"/>
+                <button name="action_send_production_order" string="Send Production Order" type="object"
+                        invisible="not has_subcontracted_lines or state == 'cancel'"/>
+            </xpath>
+            <xpath expr="//field[@name='order_line']/list/field[@name='product_qty']" position="before">
+                <field name="is_subcontracted" column_invisible="True"/>
+                <field name="width" optional="show" invisible="not is_subcontracted" column_invisible="not parent.has_subcontracted_lines"/>
+                <field name="height" optional="show" invisible="not is_subcontracted" column_invisible="not parent.has_subcontracted_lines"/>
+                <field name="final_measure" optional="show" invisible="not is_subcontracted" column_invisible="not parent.has_subcontracted_lines"/>
+                <field name="area" optional="show" invisible="not is_subcontracted" column_invisible="not parent.has_subcontracted_lines"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="purchase_history_tree_production_order" model="ir.ui.view">
+        <field name="name">purchase.history.list.production.order</field>
+        <field name="model">purchase.order.line</field>
+        <field name="inherit_id" ref="purchase.purchase_history_tree"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='product_uom_qty']" position="after">
+                <field name="width" optional="hide"/>
+                <field name="height" optional="hide"/>
+                <field name="final_measure" optional="hide"/>
+                <field name="area" optional="hide"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <t t-name="agente_financiero.GfTabDiagnosis">
+        <div class="o_gf_tab o_gf_tab_diagnosis">
+            <div t-if="!dupont and !zscore and !eva" class="alert alert-info">
+                <i class="fa fa-info-circle me-2" aria-hidden="true"/>
+                El diagnóstico (DuPont, Z-Score y EVA) se calcula para la empresa completa: quita el filtro analítico para verlo.
+            </div>
+
+            <!-- DuPont -->
+            <div t-if="dupont" class="o_gf_card card mb-3">
+                <div class="card-body">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                        <div>
+                            <h2 class="o_gf_section_title mb-0">¿De dónde sale la rentabilidad? (DuPont)</h2>
+                            <div class="small text-muted" t-esc="dupont.basis"/>
+                        </div>
+                        <div class="btn-group btn-group-sm" role="group" aria-label="Número de factores">
+                            <button type="button" class="btn" t-att-class="ui.factors === 3 ? 'btn-primary' : 'btn-outline-primary'"
+                                    t-att-aria-pressed="ui.factors === 3 ? 'true' : 'false'" t-on-click="() => this.setFactors(3)">3 factores</button>
+                            <button type="button" class="btn" t-att-class="ui.factors === 5 ? 'btn-primary' : 'btn-outline-primary'"
+                                    t-att-aria-pressed="ui.factors === 5 ? 'true' : 'false'" t-on-click="() => this.setFactors(5)">5 factores</button>
+                        </div>
+                    </div>
+                    <div class="o_gf_dupont">
+                        <div class="o_gf_dupont_root mx-auto text-center border rounded p-3">
+                            <div class="small text-muted">Rentabilidad del patrimonio (ROE)</div>
+                            <div class="o_gf_kpi_value" t-esc="pct(dupont.roe)"/>
+                            <div class="small">
+                                <span t-att-class="roeTrend.cls">
+                                    <i t-attf-class="fa {{roeTrend.icon}} me-1" aria-hidden="true"/>
+                                </span>
+                                hace un año: <b t-esc="pct(dupont.roe_ly)"/>
+                            </div>
+                        </div>
+                        <div class="o_gf_dupont_connector" aria-hidden="true"/>
+                        <div class="o_gf_dupont_factors d-flex flex-wrap justify-content-center align-items-stretch gap-2">
+                            <t t-foreach="factors" t-as="factor" t-key="factor.key">
+                                <span t-if="!factor_first" class="o_gf_dupont_times align-self-center fs-4 text-muted" aria-hidden="true">×</span>
+                                <div class="o_gf_dupont_box border rounded p-2 text-center"
+                                     t-att-class="{'o_gf_dupont_driver': factor.key === dupont.driver}">
+                                    <div class="small fw-semibold" t-esc="factor.name"/>
+                                    <div class="fs-5 fw-bold" t-esc="fmtFactor(factor.value, factor.unit)"/>
+                                    <div class="small text-muted">
+                                        <i t-attf-class="fa {{trend(factor.value, factor.ly).icon}} me-1" aria-hidden="true"/>
+                                        hace un año <t t-esc="fmtFactor(factor.ly, factor.unit)"/>
+                                    </div>
+                                    <div t-if="factor.key === dupont.driver" class="badge text-bg-primary mt-1">Factor principal</div>
+                                </div>
+                            </t>
+                        </div>
+                    </div>
+                    <p t-if="dupont.explanation" class="mt-3 mb-0">
+                        <i class="fa fa-commenting-o me-1 text-primary" aria-hidden="true"/><t t-esc="dupont.explanation"/>
+                    </p>
+                    <p t-if="props.expert" class="small text-muted mt-2 mb-0">
+                        <t t-if="ui.factors === 3">ROE = Margen neto × Rotación de activos × Apalancamiento.</t>
+                        <t t-else="">ROE = Carga tributaria × Carga financiera × Margen operacional × Rotación de activos × Apalancamiento.</t>
+                        <t t-if="dupont.roa !== null and dupont.roa !== undefined"> ROA: <t t-esc="pct(dupont.roa)"/>.</t>
+                    </p>
+                </div>
+            </div>
+
+            <div class="row g-3">
+                <!-- Z-Score -->
+                <div t-if="zscore" class="col-12 col-xl-6">
+                    <div class="o_gf_card card h-100">
+                        <div class="card-body">
+                            <h2 class="o_gf_section_title mb-0">Riesgo de quiebra (Z-Score de Altman)</h2>
+                            <div class="small text-muted mb-2">
+                                <t t-esc="zscore.version"/> · zona gris entre <t t-esc="fmt2(zscore.low)"/> y <t t-esc="fmt2(zscore.high)"/>
+                            </div>
+                            <div class="row g-2 align-items-center">
+                                <div class="col-12 col-md-5">
+                                    <GfChart option="zGaugeOption" height="210" ariaLabel="zValueText"/>
+                                    <div class="text-center">
+                                        <span class="o_gf_zone_badge badge rounded-pill" t-attf-class="o_gf_zone_bg_{{zscore.zone or 'sin_dato'}}">
+                                            <i t-attf-class="fa {{zoneIcon(zscore.zone)}} me-1" aria-hidden="true"/><t t-esc="zoneLabel(zscore.zone)"/>
+                                        </span>
+                                    </div>
+                                </div>
+                                <div class="col-12 col-md-7">
+                                    <GfChart option="zHistoryOption" height="230" ariaLabel="zValueText"/>
+                                </div>
+                            </div>
+                            <p class="small text-muted mt-2 mb-0">
+                                <i class="fa fa-info-circle me-1" aria-hidden="true"/><t t-esc="zscore.note"/>
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- EVA -->
+                <div t-if="eva" class="col-12" t-att-class="{'col-xl-6': zscore}">
+                    <div class="o_gf_card card h-100">
+                        <div class="card-body">
+                            <h2 class="o_gf_section_title mb-0">¿La empresa crea valor? (EVA)</h2>
+                            <p class="small text-muted mb-2">
+                                Hay creación de valor cuando la utilidad operacional después de impuestos supera lo que cuesta el capital invertido.
+                            </p>
+                            <div class="o_gf_grid o_gf_grid_tiles mb-2">
+                                <div class="o_gf_tile border rounded p-2" t-att-class="evaPositive ? 'o_gf_zone_sana' : 'o_gf_zone_riesgo'">
+                                    <div class="small text-muted">EVA últimos 12 meses</div>
+                                    <div class="fw-bold fs-5" t-esc="eva.eva_12m_fmt"/>
+                                    <div class="small">
+                                        <i t-attf-class="fa {{evaPositive ? 'fa-check-circle text-success' : 'fa-times-circle text-danger'}} me-1" aria-hidden="true"/>
+                                        <t t-if="evaPositive">Crea valor</t><t t-else="">Destruye valor</t>
+                                    </div>
+                                </div>
+                                <div class="o_gf_tile border rounded p-2">
+                                    <div class="small text-muted">Costo del capital (WACC)</div>
+                                    <div class="fw-bold fs-5" t-esc="pct(eva.wacc)"/>
+                                    <div t-if="props.expert" class="small text-muted">Ke <t t-esc="pct(eva.ke)"/> · Kd <t t-esc="pct(eva.kd)"/></div>
+                                </div>
+                                <div class="o_gf_tile border rounded p-2">
+                                    <div class="small text-muted">Capital invertido</div>
+                                    <div class="fw-bold fs-5" t-esc="eva.capital_invertido_fmt"/>
+                                </div>
+                            </div>
+                            <GfChart t-if="evaOption" option="evaOption" height="280" symbol="symbol" ariaLabel="eva.eva_12m_fmt"/>
+
+                            <div t-if="byAnalytic.length" class="mt-3">
+                                <h3 class="h6">EVA por línea de negocio (cuenta analítica, últimos 12 meses)</h3>
+                                <div class="table-responsive">
+                                    <table class="table table-sm mb-1">
+                                        <thead>
+                                            <tr>
+                                                <th scope="col">Línea de negocio</th>
+                                                <th scope="col" class="text-end">Ventas</th>
+                                                <th scope="col" class="text-end">Utilidad operacional</th>
+                                                <th scope="col" class="text-end">EVA</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <t t-foreach="byAnalytic" t-as="line" t-key="line_index">
+                                                <tr>
+                                                    <td t-esc="line.name"/>
+                                                    <td class="text-end text-nowrap" t-esc="money(line.ventas)"/>
+                                                    <td class="text-end text-nowrap" t-esc="money(line.utilidad_operacional)"/>
+                                                    <td class="text-end text-nowrap fw-semibold"
+                                                        t-att-class="line.eva &lt; 0 ? 'text-danger' : 'text-success'">
+                                                        <i t-attf-class="fa {{line.eva &lt; 0 ? 'fa-arrow-down' : 'fa-arrow-up'}} me-1" aria-hidden="true"/>
+                                                        <t t-esc="line.eva_fmt"/>
+                                                    </td>
+                                                </tr>
+                                            </t>
+                                        </tbody>
+                                    </table>
+                                </div>
+                                <div class="small text-muted">El capital se reparte según la participación en ventas: es una aproximación.</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </t>
+
+</templates>

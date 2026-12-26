@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_picking_form_transit" model="ir.ui.view">
+        <field name="name">stock.picking.form.transit</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.view_picking_form" />
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='origin']" position="after">
+                <field name="purchase_import_advanced" invisible="1" />
+                <field name="import_declaration_number"
+                    invisible="picking_type_code != 'incoming' or (not purchase_import_advanced and not import_declaration_number)" />
+                <field name="import_release_date"
+                    invisible="picking_type_code != 'incoming' or (not purchase_import_advanced and not import_release_date)" />
+                <field name="zf_transfer_ids" widget="many2many_tags" invisible="not zf_transfer_ids" />
+            </xpath>
+        </field>
+    </record>
+</odoo>

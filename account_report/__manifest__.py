@@ -26,6 +26,7 @@
         'sale',
         'purchase',
         'report_xlsx',
+        'l10n_co_reports',
         # 'base_data_baseline',
     ],
     'data': [

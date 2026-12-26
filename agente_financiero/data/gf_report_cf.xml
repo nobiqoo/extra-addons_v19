@@ -1,0 +1,476 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo auto_sequence="1">
+    <record id="gf_report_cf" model="account.report">
+        <field name="name">Flujo de efectivo (método indirecto)</field>
+        <field name="availability_condition">always</field>
+        <field name="filter_date_range" eval="True"/>
+        <field name="filter_period_comparison" eval="True"/>
+        <field name="filter_growth_comparison" eval="True"/>
+        <field name="filter_analytic" eval="True"/>
+        <field name="filter_journals" eval="True"/>
+        <field name="filter_unfold_all" eval="True"/>
+        <field name="filter_hide_0_lines">optional</field>
+        <field name="filter_multi_company">selector</field>
+        <field name="filter_budgets" eval="False"/>
+        <field name="default_opening_date_filter">previous_month</field>
+        <field name="column_ids">
+            <record id="gf_cf_col_balance" model="account.report.column">
+                <field name="name">Valor</field>
+                <field name="expression_label">balance</field>
+            </record>
+        </field>
+        <field name="line_ids">
+            <record id="gf_cf_fo" model="account.report.line">
+                <field name="name">FLUJO DE EFECTIVO DE LA OPERACIÓN</field>
+                <field name="code">FO</field>
+                <field name="hierarchy_level">0</field>
+                <field name="expression_ids">
+                    <record id="gf_cf_fo_balance" model="account.report.expression">
+                        <field name="label">balance</field>
+                        <field name="engine">aggregation</field>
+                        <field name="formula">UNC.balance + DAC.balance + VKT.balance</field>
+                    </record>
+                </field>
+                <field name="children_ids">
+                    <record id="gf_cf_unc" model="account.report.line">
+                        <field name="name">Utilidad neta del período</field>
+                        <field name="code">UNC</field>
+                        <field name="expression_ids">
+                            <record id="gf_cf_unc_balance" model="account.report.expression">
+                                <field name="label">balance</field>
+                                <field name="engine">custom</field>
+                                <field name="formula">_report_custom_engine_gf_rubro</field>
+                                <field name="subformula">-resultados</field>
+                                <field name="date_scope">strict_range</field>
+                                <field name="auditable" eval="True"/>
+                            </record>
+                        </field>
+                    </record>
+                    <record id="gf_cf_dac" model="account.report.line">
+                        <field name="name">Más: depreciaciones y amortizaciones</field>
+                        <field name="code">DAC</field>
+                        <field name="groupby">account_id</field>
+                        <field name="foldable" eval="True"/>
+                        <field name="expression_ids">
+                            <record id="gf_cf_dac_balance" model="account.report.expression">
+                                <field name="label">balance</field>
+                                <field name="engine">custom</field>
+                                <field name="formula">_report_custom_engine_gf_rubro</field>
+                                <field name="subformula">DEPRECIACION</field>
+                                <field name="date_scope">strict_range</field>
+                                <field name="auditable" eval="True"/>
+                            </record>
+                        </field>
+                    </record>
+                    <record id="gf_cf_vkt" model="account.report.line">
+                        <field name="name">Cambios en el capital de trabajo</field>
+                        <field name="code">VKT</field>
+                        <field name="hierarchy_level">1</field>
+                        <field name="expression_ids">
+                            <record id="gf_cf_vkt_balance" model="account.report.expression">
+                                <field name="label">balance</field>
+                                <field name="engine">aggregation</field>
+                                <field name="formula">VCL.balance + VOC.balance + VIN.balance + VOA.balance + VPR.balance + VCP.balance + VIM.balance + VLA.balance + VES.balance + VOP.balance + VOPC.balance</field>
+                            </record>
+                        </field>
+                        <field name="children_ids">
+                            <record id="gf_cf_vcl" model="account.report.line">
+                                <field name="name">(Aumento) disminución de clientes</field>
+                                <field name="code">VCL</field>
+                                <field name="groupby">account_id</field>
+                                <field name="foldable" eval="True"/>
+                                <field name="expression_ids">
+                                    <record id="gf_cf_vcl_balance" model="account.report.expression">
+                                        <field name="label">balance</field>
+                                        <field name="engine">custom</field>
+                                        <field name="formula">_report_custom_engine_gf_rubro</field>
+                                        <field name="subformula">-CARTERA</field>
+                                        <field name="date_scope">strict_range</field>
+                                        <field name="auditable" eval="True"/>
+                                    </record>
+                                </field>
+                            </record>
+                            <record id="gf_cf_voc" model="account.report.line">
+                                <field name="name">(Aumento) disminución de otras cuentas por cobrar</field>
+                                <field name="code">VOC</field>
+                                <field name="groupby">account_id</field>
+                                <field name="foldable" eval="True"/>
+                                <field name="hide_if_zero" eval="True"/>
+                                <field name="expression_ids">
+                                    <record id="gf_cf_voc_balance" model="account.report.expression">
+                                        <field name="label">balance</field>
+                                        <field name="engine">custom</field>
+                                        <field name="formula">_report_custom_engine_gf_rubro</field>
+                                        <field name="subformula">-OTRAS_CXC</field>
+                                        <field name="date_scope">strict_range</field>
+                                        <field name="auditable" eval="True"/>
+                                    </record>
+                                </field>
+                            </record>
+                            <record id="gf_cf_vin" model="account.report.line">
+                                <field name="name">(Aumento) disminución de inventarios</field>
+                                <field name="code">VIN</field>
+                                <field name="groupby">account_id</field>
+                                <field name="foldable" eval="True"/>
+                                <field name="expression_ids">
+                                    <record id="gf_cf_vin_balance" model="account.report.expression">
+                                        <field name="label">balance</field>
+                                        <field name="engine">custom</field>
+                                        <field name="formula">_report_custom_engine_gf_rubro</field>
+                                        <field name="subformula">-INVENTARIOS</field>
+                                        <field name="date_scope">strict_range</field>
+                                        <field name="auditable" eval="True"/>
+                                    </record>
+                                </field>
+                            </record>
+                            <record id="gf_cf_voa" model="account.report.line">
+                                <field name="name">(Aumento) disminución de otros activos corrientes</field>
+                                <field name="code">VOA</field>
+                                <field name="groupby">account_id</field>
+                                <field name="foldable" eval="True"/>
+                                <field name="hide_if_zero" eval="True"/>
+                                <field name="expression_ids">
+                                    <record id="gf_cf_voa_balance" model="account.report.expression">
+                                        <field name="label">balance</field>
+                                        <field name="engine">custom</field>
+                                        <field name="formula">_report_custom_engine_gf_rubro</field>
+                                        <field name="subformula">-(activo_corriente - CAJA - INVERSIONES - CARTERA - OTRAS_CXC - INVENTARIOS)</field>
+                                        <field name="date_scope">strict_range</field>
+                                        <field name="auditable" eval="True"/>
+                                    </record>
+                                </field>
+                            </record>
+                            <record id="gf_cf_vpr" model="account.report.line">
+                                <field name="name">Aumento (disminución) de proveedores</field>
+                                <field name="code">VPR</field>
+                                <field name="groupby">account_id</field>
+                                <field name="foldable" eval="True"/>
+                                <field name="expression_ids">
+                                    <record id="gf_cf_vpr_balance" model="account.report.expression">
+                                        <field name="label">balance</field>
+                                        <field name="engine">custom</field>
+                                        <field name="formula">_report_custom_engine_gf_rubro</field>
+                                        <field name="subformula">-PROVEEDORES</field>
+                                        <field name="date_scope">strict_range</field>
+                                        <field name="auditable" eval="True"/>
+                                    </record>
+                                </field>
+                            </record>
+                            <record id="gf_cf_vcp" model="account.report.line">
+                                <field name="name">Aumento (disminución) de cuentas por pagar</field>
+                                <field name="code">VCP</field>
+                                <field name="groupby">account_id</field>
+                                <field name="foldable" eval="True"/>
+                                <field name="hide_if_zero" eval="True"/>
+                                <field name="expression_ids">
+                                    <record id="gf_cf_vcp_balance" model="account.report.expression">
+                                        <field name="label">balance</field>
+                                        <field name="engine">custom</field>
+                                        <field name="formula">_report_custom_engine_gf_rubro</field>
+                                        <field name="subformula">-CXP</field>
+                                        <field name="date_scope">strict_range</field>
+                                        <field name="auditable" eval="True"/>
+                                    </record>
+                                </field>
+                            </record>
+                            <record id="gf_cf_vim" model="account.report.line">
+                                <field name="name">Aumento (disminución) de impuestos por pagar</field>
+                                <field name="code">VIM</field>
+                                <field name="groupby">account_id</field>
+                                <field name="foldable" eval="True"/>
+                                <field name="hide_if_zero" eval="True"/>
+                                <field name="expression_ids">
+                                    <record id="gf_cf_vim_balance" model="account.report.expression">
+                                        <field name="label">balance</field>
+                                        <field name="engine">custom</field>
+                                        <field name="formula">_report_custom_engine_gf_rubro</field>
+                                        <field name="subformula">-IMPUESTOS_PAGAR</field>
+                                        <field name="date_scope">strict_range</field>
+                                        <field name="auditable" eval="True"/>
+                                    </record>
+                                </field>
+                            </record>
+                            <record id="gf_cf_vla" model="account.report.line">
+                                <field name="name">Aumento (disminución) de obligaciones laborales</field>
+                                <field name="code">VLA</field>
+                                <field name="groupby">account_id</field>
+                                <field name="foldable" eval="True"/>
+                                <field name="hide_if_zero" eval="True"/>
+                                <field name="expression_ids">
+                                    <record id="gf_cf_vla_balance" model="account.report.expression">
+                                        <field name="label">balance</field>
+                                        <field name="engine">custom</field>
+                                        <field name="formula">_report_custom_engine_gf_rubro</field>
+                                        <field name="subformula">-OBLIG_LABORALES</field>
+                                        <field name="date_scope">strict_range</field>
+                                        <field name="auditable" eval="True"/>
+                                    </record>
+                                </field>
+                            </record>
+                            <record id="gf_cf_ves" model="account.report.line">
+                                <field name="name">Aumento (disminución) de pasivos estimados</field>
+                                <field name="code">VES</field>
+                                <field name="groupby">account_id</field>
+                                <field name="foldable" eval="True"/>
+                                <field name="hide_if_zero" eval="True"/>
+                                <field name="expression_ids">
+                                    <record id="gf_cf_ves_balance" model="account.report.expression">
+                                        <field name="label">balance</field>
+                                        <field name="engine">custom</field>
+                                        <field name="formula">_report_custom_engine_gf_rubro</field>
+                                        <field name="subformula">-PASIVOS_ESTIMADOS</field>
+                                        <field name="date_scope">strict_range</field>
+                                        <field name="auditable" eval="True"/>
+                                    </record>
+                                </field>
+                            </record>
+                            <record id="gf_cf_vop" model="account.report.line">
+                                <field name="name">Aumento (disminución) de otros pasivos</field>
+                                <field name="code">VOP</field>
+                                <field name="groupby">account_id</field>
+                                <field name="foldable" eval="True"/>
+                                <field name="hide_if_zero" eval="True"/>
+                                <field name="expression_ids">
+                                    <record id="gf_cf_vop_balance" model="account.report.expression">
+                                        <field name="label">balance</field>
+                                        <field name="engine">custom</field>
+                                        <field name="formula">_report_custom_engine_gf_rubro</field>
+                                        <field name="subformula">-OTROS_PASIVOS</field>
+                                        <field name="date_scope">strict_range</field>
+                                        <field name="auditable" eval="True"/>
+                                    </record>
+                                </field>
+                            </record>
+                            <record id="gf_cf_vopc" model="account.report.line">
+                                <field name="name">Aumento (disminución) de otros pasivos corrientes</field>
+                                <field name="code">VOPC</field>
+                                <field name="groupby">account_id</field>
+                                <field name="foldable" eval="True"/>
+                                <field name="hide_if_zero" eval="True"/>
+                                <field name="expression_ids">
+                                    <record id="gf_cf_vopc_balance" model="account.report.expression">
+                                        <field name="label">balance</field>
+                                        <field name="engine">custom</field>
+                                        <field name="formula">_report_custom_engine_gf_rubro</field>
+                                        <field name="subformula">-(pasivo_corriente - OBLIG_FIN - PROVEEDORES - CXP - IMPUESTOS_PAGAR - OBLIG_LABORALES - PASIVOS_ESTIMADOS - OTROS_PASIVOS)</field>
+                                        <field name="date_scope">strict_range</field>
+                                        <field name="auditable" eval="True"/>
+                                    </record>
+                                </field>
+                            </record>
+                        </field>
+                    </record>
+                </field>
+            </record>
+            <record id="gf_cf_fi" model="account.report.line">
+                <field name="name">FLUJO DE EFECTIVO DE INVERSIÓN</field>
+                <field name="code">FI</field>
+                <field name="hierarchy_level">0</field>
+                <field name="expression_ids">
+                    <record id="gf_cf_fi_balance" model="account.report.expression">
+                        <field name="label">balance</field>
+                        <field name="engine">aggregation</field>
+                        <field name="formula">CPX.balance + VINV.balance</field>
+                    </record>
+                </field>
+                <field name="children_ids">
+                    <record id="gf_cf_cpx" model="account.report.line">
+                        <field name="name">Compra neta de activos fijos, intangibles y diferidos</field>
+                        <field name="code">CPX</field>
+                        <field name="hierarchy_level">1</field>
+                        <field name="expression_ids">
+                            <record id="gf_cf_cpx_balance" model="account.report.expression">
+                                <field name="label">balance</field>
+                                <field name="engine">aggregation</field>
+                                <field name="formula">VANC.balance + DACX.balance</field>
+                            </record>
+                        </field>
+                        <field name="children_ids">
+                            <record id="gf_cf_vanc" model="account.report.line">
+                                <field name="name">Variación de activos no corrientes</field>
+                                <field name="code">VANC</field>
+                                <field name="groupby">account_id</field>
+                                <field name="foldable" eval="True"/>
+                                <field name="expression_ids">
+                                    <record id="gf_cf_vanc_balance" model="account.report.expression">
+                                        <field name="label">balance</field>
+                                        <field name="engine">custom</field>
+                                        <field name="formula">_report_custom_engine_gf_rubro</field>
+                                        <field name="subformula">-activo_no_corriente</field>
+                                        <field name="date_scope">strict_range</field>
+                                        <field name="auditable" eval="True"/>
+                                    </record>
+                                </field>
+                            </record>
+                            <record id="gf_cf_dacx" model="account.report.line">
+                                <field name="name">Menos: depreciaciones y amortizaciones del período</field>
+                                <field name="code">DACX</field>
+                                <field name="expression_ids">
+                                    <record id="gf_cf_dacx_balance" model="account.report.expression">
+                                        <field name="label">balance</field>
+                                        <field name="engine">custom</field>
+                                        <field name="formula">_report_custom_engine_gf_rubro</field>
+                                        <field name="subformula">-DEPRECIACION</field>
+                                        <field name="date_scope">strict_range</field>
+                                        <field name="auditable" eval="True"/>
+                                    </record>
+                                </field>
+                            </record>
+                        </field>
+                    </record>
+                    <record id="gf_cf_vinv" model="account.report.line">
+                        <field name="name">(Aumento) disminución de inversiones de corto plazo</field>
+                        <field name="code">VINV</field>
+                        <field name="groupby">account_id</field>
+                        <field name="foldable" eval="True"/>
+                        <field name="hide_if_zero" eval="True"/>
+                        <field name="expression_ids">
+                            <record id="gf_cf_vinv_balance" model="account.report.expression">
+                                <field name="label">balance</field>
+                                <field name="engine">custom</field>
+                                <field name="formula">_report_custom_engine_gf_rubro</field>
+                                <field name="subformula">-INVERSIONES</field>
+                                <field name="date_scope">strict_range</field>
+                                <field name="auditable" eval="True"/>
+                            </record>
+                        </field>
+                    </record>
+                </field>
+            </record>
+            <record id="gf_cf_ff" model="account.report.line">
+                <field name="name">FLUJO DE EFECTIVO DE FINANCIACIÓN</field>
+                <field name="code">FF</field>
+                <field name="hierarchy_level">0</field>
+                <field name="expression_ids">
+                    <record id="gf_cf_ff_balance" model="account.report.expression">
+                        <field name="label">balance</field>
+                        <field name="engine">aggregation</field>
+                        <field name="formula">VOF.balance + VPL.balance + VPA.balance</field>
+                    </record>
+                </field>
+                <field name="children_ids">
+                    <record id="gf_cf_vof" model="account.report.line">
+                        <field name="name">Aumento (disminución) de obligaciones financieras</field>
+                        <field name="code">VOF</field>
+                        <field name="groupby">account_id</field>
+                        <field name="foldable" eval="True"/>
+                        <field name="hide_if_zero" eval="True"/>
+                        <field name="expression_ids">
+                            <record id="gf_cf_vof_balance" model="account.report.expression">
+                                <field name="label">balance</field>
+                                <field name="engine">custom</field>
+                                <field name="formula">_report_custom_engine_gf_rubro</field>
+                                <field name="subformula">-OBLIG_FIN</field>
+                                <field name="date_scope">strict_range</field>
+                                <field name="auditable" eval="True"/>
+                            </record>
+                        </field>
+                    </record>
+                    <record id="gf_cf_vpl" model="account.report.line">
+                        <field name="name">Aumento (disminución) de pasivos de largo plazo</field>
+                        <field name="code">VPL</field>
+                        <field name="groupby">account_id</field>
+                        <field name="foldable" eval="True"/>
+                        <field name="hide_if_zero" eval="True"/>
+                        <field name="expression_ids">
+                            <record id="gf_cf_vpl_balance" model="account.report.expression">
+                                <field name="label">balance</field>
+                                <field name="engine">custom</field>
+                                <field name="formula">_report_custom_engine_gf_rubro</field>
+                                <field name="subformula">-pasivo_no_corriente</field>
+                                <field name="date_scope">strict_range</field>
+                                <field name="auditable" eval="True"/>
+                            </record>
+                        </field>
+                    </record>
+                    <record id="gf_cf_vpa" model="account.report.line">
+                        <field name="name">Aportes, dividendos y otros movimientos del patrimonio</field>
+                        <field name="code">VPA</field>
+                        <field name="groupby">account_id</field>
+                        <field name="foldable" eval="True"/>
+                        <field name="hide_if_zero" eval="True"/>
+                        <field name="expression_ids">
+                            <record id="gf_cf_vpa_balance" model="account.report.expression">
+                                <field name="label">balance</field>
+                                <field name="engine">custom</field>
+                                <field name="formula">_report_custom_engine_gf_rubro</field>
+                                <field name="subformula">-patrimonio</field>
+                                <field name="date_scope">strict_range</field>
+                                <field name="auditable" eval="True"/>
+                            </record>
+                        </field>
+                    </record>
+                </field>
+            </record>
+            <record id="gf_cf_var" model="account.report.line">
+                <field name="name">AUMENTO (DISMINUCIÓN) NETO DEL EFECTIVO</field>
+                <field name="code">VAR</field>
+                <field name="hierarchy_level">0</field>
+                <field name="expression_ids">
+                    <record id="gf_cf_var_balance" model="account.report.expression">
+                        <field name="label">balance</field>
+                        <field name="engine">aggregation</field>
+                        <field name="formula">FO.balance + FI.balance + FF.balance</field>
+                    </record>
+                </field>
+            </record>
+            <record id="gf_cf_ein" model="account.report.line">
+                <field name="name">Efectivo al inicio del período</field>
+                <field name="code">EIN</field>
+                <field name="hierarchy_level">0</field>
+                <field name="expression_ids">
+                    <record id="gf_cf_ein_balance" model="account.report.expression">
+                        <field name="label">balance</field>
+                        <field name="engine">custom</field>
+                        <field name="formula">_report_custom_engine_gf_rubro</field>
+                        <field name="subformula">CAJA</field>
+                        <field name="date_scope">to_beginning_of_period</field>
+                        <field name="auditable" eval="True"/>
+                    </record>
+                </field>
+            </record>
+            <record id="gf_cf_efi" model="account.report.line">
+                <field name="name">EFECTIVO AL FINAL DEL PERÍODO</field>
+                <field name="code">EFI</field>
+                <field name="hierarchy_level">0</field>
+                <field name="expression_ids">
+                    <record id="gf_cf_efi_balance" model="account.report.expression">
+                        <field name="label">balance</field>
+                        <field name="engine">aggregation</field>
+                        <field name="formula">EIN.balance + VAR.balance</field>
+                    </record>
+                </field>
+            </record>
+            <record id="gf_cf_eba" model="account.report.line">
+                <field name="name">Efectivo según el estado de situación financiera</field>
+                <field name="code">EBA</field>
+                <field name="hierarchy_level">1</field>
+                <field name="groupby">account_id</field>
+                <field name="foldable" eval="True"/>
+                <field name="expression_ids">
+                    <record id="gf_cf_eba_balance" model="account.report.expression">
+                        <field name="label">balance</field>
+                        <field name="engine">custom</field>
+                        <field name="formula">_report_custom_engine_gf_rubro</field>
+                        <field name="subformula">CAJA</field>
+                        <field name="date_scope">from_beginning</field>
+                        <field name="auditable" eval="True"/>
+                    </record>
+                </field>
+            </record>
+            <record id="gf_cf_dcf" model="account.report.line">
+                <field name="name">Diferencia (debe ser cero)</field>
+                <field name="code">DCF</field>
+                <field name="hierarchy_level">1</field>
+                <field name="hide_if_zero" eval="True"/>
+                <field name="expression_ids">
+                    <record id="gf_cf_dcf_balance" model="account.report.expression">
+                        <field name="label">balance</field>
+                        <field name="engine">aggregation</field>
+                        <field name="formula">EFI.balance - EBA.balance</field>
+                    </record>
+                </field>
+            </record>
+        </field>
+    </record>
+</odoo>

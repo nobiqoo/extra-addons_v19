@@ -13,7 +13,7 @@
                 <field name="name"/>
                 <field name="date_start"/>
                 <field name="date_end"/>
-                <field name="address_id"/>
+                <field name="area_id"/>
                 <field name="department_id"/>
                 <field name="user_id"/>
                 <field name="line_count"/>
@@ -38,6 +38,7 @@
                     <button name="action_process_attendance" string="Procesar Asistencias" type="object"
                             class="btn-secondary" invisible="state != 'confirmed'"
                             confirm="¿Desea procesar las marcaciones biométricas para todos los turnos de esta programación?"/>
+                    <button name="action_change_shift_wizard" string="Cambiar Turno de un Día" type="object" invisible="state not in ('confirmed', 'done')"/>
                     <button name="action_done" string="Marcar como Ejecutado" type="object"
                             invisible="state != 'confirmed'"/>
                     <button name="action_cancel" string="Cancelar" type="object"
@@ -67,7 +68,7 @@
                             <field name="company_id" groups="base.group_multi_company"/>
                         </group>
                         <group string="Organización">
-                            <field name="address_id"/>
+                            <field name="area_id"/>
                             <field name="department_id"/>
                         </group>
                     </group>
@@ -81,7 +82,7 @@
                     </div>
 
                     <!-- Líneas de asignación -->
-                    <field name="line_ids" mode="list">
+                    <field name="line_ids" mode="list" readonly="state in ('confirmed', 'done')">
                         <list string="Asignaciones de Turno" editable="bottom"
                               decoration-danger="state == 'absent'"
                               decoration-warning="state == 'novelty'"
@@ -121,7 +122,7 @@
             <search string="Buscar Programaciones">
                 <field name="name"/>
                 <field name="department_id"/>
-                <field name="address_id" string="Sede"/>
+                <field name="area_id"/>
                 <filter string="Borradores" name="draft" domain="[('state','=','draft')]"/>
                 <filter string="Confirmadas" name="confirmed" domain="[('state','=','confirmed')]"/>
                 <filter string="Ejecutadas" name="done" domain="[('state','=','done')]"/>
@@ -131,7 +132,7 @@
                                  ('date_end','&lt;=', (context_today() + relativedelta(day=31)).strftime('%Y-%m-%d'))]"/>
                 <group>
                     <filter string="Estado" name="group_state" context="{'group_by': 'state'}"/>
-                    <filter string="Sede" name="group_address" context="{'group_by': 'address_id'}"/>
+                    <filter string="Área" name="group_area" context="{'group_by': 'area_id'}"/>
                     <filter string="Departamento" name="group_dept" context="{'group_by': 'department_id'}"/>
                 </group>
             </search>
@@ -230,7 +231,7 @@
                 <field name="shift_id"/>
                 <field name="work_date"/>
                 <field name="schedule_id"/>
-                <field name="address_id" string="Sede"/>
+                <field name="area_id"/>
                 <field name="department_id"/>
                 <separator/>
                 <filter string="Programados" name="scheduled" domain="[('state','=','scheduled')]"/>
@@ -248,7 +249,7 @@
                 <group>
                     <filter string="Empleado" name="group_employee" context="{'group_by': 'employee_id'}"/>
                     <filter string="Turno" name="group_shift" context="{'group_by': 'shift_id'}"/>
-                    <filter string="Sede" name="group_address" context="{'group_by': 'address_id'}"/>
+                    <filter string="Área" name="group_area" context="{'group_by': 'area_id'}"/>
                     <filter string="Departamento" name="group_dept" context="{'group_by': 'department_id'}"/>
                     <filter string="Fecha" name="group_date" context="{'group_by': 'work_date:day'}"/>
                     <filter string="Programación" name="group_schedule" context="{'group_by': 'schedule_id'}"/>

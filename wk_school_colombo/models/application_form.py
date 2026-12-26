@@ -66,6 +66,29 @@ class WkApplicationForm(models.Model):
         required=True, tracking=True,
         help="Catálogo configurable en Configuración. No genera por sí solo "
              "ningún comportamiento académico diferenciado.")
+    # Sesión 12-nov-2026: "Programa" es la Modalidad (models/class_modality.py)
+    # con otra etiqueta; filtra los Niveles que ofrece la solicitud. Igual que
+    # en student.enrollment, se completa solo si el Nivel tiene un único
+    # programa.
+    modality_id = fields.Many2one(
+        'wk.school.colombo.class.modality', string="Programa",
+        compute='_compute_modality_id', store=True, readonly=False,
+        tracking=True, index='btree_not_null')
+
+    @api.depends('grade_id')
+    def _compute_modality_id(self):
+        for rec in self:
+            modalities = rec.grade_id.modality_ids
+            if rec.grade_id and rec.modality_id not in modalities:
+                rec.modality_id = modalities if len(modalities) == 1 else False
+
+    @api.onchange('modality_id')
+    def _onchange_modality_id_clear_grade(self):
+        """Al cambiar de Programa se limpia un Nivel que ya no corresponde."""
+        if (self.modality_id and self.grade_id
+                and self.modality_id not in self.grade_id.modality_ids):
+            self.grade_id = False
+
     # Ronda de ajustes post-prueba: catálogo configurable
     # (models/sede.py), ya no se usa company_id -evita las implicaciones de
     # multi-compañía (contabilidad, reglas de registro) que no aplican a

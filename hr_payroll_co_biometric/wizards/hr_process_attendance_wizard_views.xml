@@ -11,18 +11,24 @@
                     <field name="action" widget="radio"/>
                 </group>
 
-                <group string="Período">
+                <group string="Período" invisible="action == 'change_shift'">
                     <field name="date_start"/>
                     <field name="date_end"/>
                 </group>
 
                 <group string="Filtros">
                     <field name="schedule_id"/>
+                    <field name="area_id"/>
                     <field name="department_id"/>
-                    <field name="employee_ids" widget="many2many_tags"
+                    <field name="eligible_employee_ids" invisible="1"/>
+                    <field name="employee_ids" widget="many2many_tags" domain="[('id', 'in', eligible_employee_ids)]"
                            options="{'no_create': True}"/>
                 </group>
 
+                <group string="Cambio de Turno" invisible="action != 'change_shift'">
+                    <field name="change_date" required="action == 'change_shift'"/>
+                    <field name="shift_id" required="action == 'change_shift'"/>
+                </group>
                 <!-- Solo visible para generación -->
                 <group string="Configuración de Generación"
                        invisible="action != 'generate'">
@@ -54,7 +60,7 @@
                        invisible="action != 'generate' or shift_assignment_mode != 'by_employee'">
                     <list string="Turnos por Empleado" editable="bottom">
                         <field name="employee_id" string="Empleado" required="1"
-                               options="{'no_create': True}"/>
+                               domain="[('id', 'in', parent.eligible_employee_ids)]" options="{'no_create': True}"/>
                         <field name="department_id" string="Departamento" readonly="1" optional="show"/>
                         <field name="shift_id" string="Turno Asignado" required="1"
                                options="{'no_create': True}"/>

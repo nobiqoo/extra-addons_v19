@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <!-- Valores iniciales de la épica: Financiera los ajusta en Viajes › Configuración › Política de viajes -->
+    <record id="policy_initial" model="safra.travel.policy">
+        <field name="name">Política de viajes inicial</field>
+        <field name="date_from" eval="(DateTime.today()).strftime('%Y-01-01')"/>
+        <field name="fuel_km_rate">600</field>
+        <field name="fuel_trip_cap">250000</field>
+        <field name="no_invoice_max">10000</field>
+        <field name="ticket_notice_days">7</field>
+        <field name="advance_notice_days">7</field>
+        <field name="legalization_mode">business_days</field>
+        <field name="legalization_days">3</field>
+        <field name="approval_reminder_days">2</field>
+        <field name="billing_info"><![CDATA[
+<p><b>Pida todas las facturas a nombre de:</b></p>
+<ul>
+<li>Razón social: <b>Persianas y Enrollables Safra SAS</b></li>
+<li>NIT: <b>900134273</b></li>
+<li>Correo: <b>900134273@factureinbox.co</b></li>
+<li>Dirección: Cr 42 A 12-2, Zona Industrial, Bogotá</li>
+<li>Teléfono: el suyo (asesor)</li>
+</ul>
+<p>Una factura con nombre o NIT errado no es válida y el gasto lo asume el empleado.</p>
+]]></field>
+    </record>
+    <record id="policy_initial_meal" model="safra.travel.policy.line">
+        <field name="policy_id" ref="policy_initial"/>
+        <field name="concept">meal_daily</field>
+        <field name="amount">60000</field>
+        <field name="note">Por día; el desayuno va incluido en el hotel</field>
+    </record>
+    <record id="policy_initial_hotel" model="safra.travel.policy.line">
+        <field name="policy_id" ref="policy_initial"/>
+        <field name="concept">hotel_night</field>
+        <field name="amount_min">160000</field>
+        <field name="amount">390000</field>
+        <field name="note">Rango general mientras se carga la tabla por ciudad y cargo</field>
+    </record>
+</odoo>

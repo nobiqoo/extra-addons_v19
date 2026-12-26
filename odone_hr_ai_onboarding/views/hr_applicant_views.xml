@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="hr_applicant_view_form_ai_onboarding" model="ir.ui.view">
+        <field name="name">hr.applicant.form.ai.onboarding</field>
+        <field name="model">hr.applicant</field>
+        <field name="inherit_id" ref="hr_recruitment.hr_applicant_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header/button[@name='create_employee_from_applicant']" position="before">
+                <field name="ai_onboarding_available" invisible="1"/>
+                <button name="action_ai_onboarding" type="object" string="Completar con IA" icon="fa-magic"
+                        invisible="not ai_onboarding_available or not active"
+                        class="btn-secondary" groups="hr_recruitment.group_hr_recruitment_user"/>
+            </xpath>
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <button name="action_open_ai_onboarding" type="object" class="oe_stat_button" icon="fa-magic"
+                        invisible="not ai_onboarding_id">
+                    <div class="o_stat_info">
+                        <span class="o_stat_text">Vinculación IA</span>
+                        <span class="o_stat_value"><field name="ai_onboarding_state" readonly="1"/></span>
+                    </div>
+                </button>
+            </xpath>
+            <xpath expr="//page[@name='application_details']" position="inside">
+                <group string="Información de vinculación" name="ai_onboarding_info" invisible="not partner_id">
+                    <group>
+                        <field name="applicant_id_type_id" readonly="1"/>
+                        <field name="applicant_vat" readonly="1"/>
+                    </group>
+                    <group>
+                        <field name="applicant_city_id" readonly="1"/>
+                        <field name="applicant_street" readonly="1"/>
+                    </group>
+                </group>
+            </xpath>
+        </field>
+    </record>
+
+</odoo>

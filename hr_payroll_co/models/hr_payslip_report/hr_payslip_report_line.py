@@ -13,7 +13,7 @@ class HrPayslipReportLine(models.Model):
         string='Plantilla'
     )
     name = fields.Char(
-        string='Nombre',
+        string='Nombre de la columna',
         required=True
     )
     alias = fields.Char(

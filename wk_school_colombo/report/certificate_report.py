@@ -218,6 +218,11 @@ class CertificateAvanzadoReport(models.AbstractModel):
                 ) if config else '',
                 'curso_nombre': klass.title or klass.name,
                 'docente_nombre': klass.teacher_id.name or '',
+                # Sesión 3 Colombo, punto 11: firma del docente de la clase,
+                # incrustada como imagen (sin depender del acceso web).
+                'docente_firma_url': (
+                    'data:image/png;base64,%s' % klass.teacher_id.colombo_signature.decode()
+                    if klass.teacher_id.colombo_signature else ''),
                 'fecha_expedicion_larga': wk_fecha_larga(cert.fecha_expedicion),
             }
         return {

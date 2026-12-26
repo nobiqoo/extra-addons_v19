@@ -4,7 +4,8 @@
 
 from email.utils import getaddresses
 
-from odoo import api, fields, models
+from odoo import _, api, fields, models
+from odoo.exceptions import AccessError
 from odoo.fields import Domain
 from odoo.tools import email_split
 
@@ -289,6 +290,72 @@ class MailMessage(models.Model):
             "mail.tracking/set_need_action_done",
             {"message_ids": [self.id]},
         )
+
+    def _get_last_failed_trackings(self):
+        """Trackings of the recipients whose last sending attempt failed"""
+        self.ensure_one()
+        last_by_recipient = {}
+        for tracking in self.mail_tracking_ids.sorted("id"):
+            key = tracking.partner_id.id or tracking.recipient_address
+            last_by_recipient[key] = tracking.id
+        return self.mail_tracking_ids.filtered(
+            lambda x: x.id in last_by_recipient.values()
+            and x.state in self.get_failed_states()
+        )
+
+    def action_retry_failed(self):
+        """Send the message again to the recipients that did not receive it.
+
+        Odoo 19 removed the 'mail.resend.message' wizard that this used to open.
+        """
+        self.ensure_one()
+        if not self.env.user._is_internal():
+            raise AccessError(_("Only internal users can resend a message."))
+        self.check_access("read")
+        message = self.sudo()
+        failed_trackings = message._get_last_failed_trackings()
+        # The email still exists and nobody received it: send that same email
+        mails = failed_trackings.mail_id.filtered(lambda x: x.state == "exception")
+        without_email = failed_trackings.partner_id.filtered(
+            lambda x: not x.email_normalized
+        )
+        partners = (
+            failed_trackings.partner_id - mails.recipient_ids - without_email
+        ).filtered("active")
+        if mails:
+            mails.action_retry()
+            mails.send_after_commit()
+        if partners:
+            message.notification_ids.filtered(
+                lambda x: x.notification_type == "email" and x.res_partner_id in partners
+            ).unlink()
+            thread = self.env["mail.thread"]
+            if message._is_thread_message():
+                thread = self.env[message.model].browse(message.res_id)
+            recipients = self.env["mail.followers"]._get_recipient_data(
+                None, "comment", False, pids=partners.ids
+            )[0]
+            thread._notify_thread_by_email(
+                self, [dict(data, notif="email") for data in recipients.values()]
+            )
+        resent = bool(mails or partners)
+        if without_email:
+            text = _(
+                "These recipients have no valid email: %(names)s. Set it on the "
+                "contact and retry, or mark the message as reviewed.",
+                names=", ".join(without_email.mapped("display_name")),
+            )
+        elif resent:
+            text = _("The message is being sent again.")
+        else:
+            text = _("There are no recipients to retry.")
+        if resent and not without_email:
+            message.mail_tracking_needs_action = False
+        return {
+            "done": resent and not without_email,
+            "message": text,
+            "type": "success" if resent and not without_email else "warning",
+        }
 
     @api.model
     def get_failed_count(self):

@@ -1,149 +1,97 @@
-# Storage Analyzer - Módulo Odoo 16
+# Storage Analyzer - Módulo Odoo 19
 
-Módulo para análisis y monitoreo del consumo de almacenamiento en instancias Odoo SH.
+Módulo para analizar y monitorear el consumo de almacenamiento (base de datos y filestore) en instancias Odoo.
 
 ## Características
 
-- **Análisis de Base de Datos**: Tamaño total de PostgreSQL con desglose por tablas
-- **Análisis de Filestore**: Cálculo del espacio ocupado por archivos adjuntos
-- **Detalle por Modelos**: Conteo de registros y tamaño por tabla
-- **Dashboard Visual**: Gráficos interactivos con OWL (pie chart, barras, tendencias)
-- **Histórico de Crecimiento**: Seguimiento de evolución del almacenamiento
-- **Alertas Configurables**: Notificaciones por umbral (advertencia/crítico)
-- **Análisis Automático**: Cron job para ejecución diaria
+- **Análisis de base de datos**: tamaño total de PostgreSQL y top 20 de tablas (datos, índices, TOAST).
+- **Análisis de filestore**: espacio ocupado por los archivos del filestore.
+- **Adjuntos por tipo de almacenamiento**: separa el espacio en filestore, base de datos y almacenamientos externos de `fs_attachment` (p. ej. OneDrive/Drive/S3 con `fs_attachment_baseline`), con una línea por almacenamiento en cada análisis.
+- **Adjuntos**: top 20 de archivos individuales por tipo de almacenamiento y top 20 de modelo/tipo de archivo (con su reparto filestore/externo/BD).
+- **Histórico de crecimiento**: cada análisis registra crecimiento diario (MB/día y %) y fecha estimada de llenado frente al análisis anterior, además del crecimiento diario de BD, filestore y almacenamiento externo por separado.
+- **Dashboard**: Spreadsheet Dashboard (`spreadsheet_dashboard`) alimentado por el análisis más reciente y la serie histórica.
+- **Alertas**: mensaje en el chatter y correo por umbral (advertencia/crítico).
+- **Análisis automático**: cron diario, que respeta el ajuste "Análisis Automático Diario".
 
 ## Instalación
 
-1. Copiar el módulo a la carpeta de addons:
-   ```bash
-   cp -r storage_analyzer /ruta/a/odoo/addons/
-   ```
-
-2. Actualizar lista de aplicaciones en Odoo
-
-3. Instalar el módulo "Storage Analyzer"
+1. Copiar el módulo a una carpeta del `addons_path`.
+2. Actualizar la lista de aplicaciones e instalar "Storage Analyzer".
+   Depende de `base`, `web`, `mail` y `spreadsheet_dashboard`.
 
 ## Configuración
 
-Ir a **Ajustes > General Settings > Storage Analyzer**:
+En **Ajustes > Storage Analyzer**:
 
-- **Límite de Almacenamiento (GB/MB)**: Capacidad contratada para cálculo de porcentajes
-- **Umbral de Advertencia (%)**: Nivel para alertas de precaución (default: 70%)
-- **Umbral Crítico (%)**: Nivel para alertas críticas (default: 85%)
-- **Análisis Automático Diario**: Activar/desactivar cron
-- **Días de Retención**: Período de conservación de análisis históricos
+- **Límite de Almacenamiento (GB)**: capacidad contratada (se guarda en MB en `storage_analyzer.storage_limit_mb`).
+- **Umbral de Advertencia (%)** (70) y **Umbral Crítico (%)** (85).
+- **Análisis Automático Diario**: activa/desactiva el cron.
+- **Enviar correo de alerta** y **Destinatarios de alertas**.
+- **Días de detalle completo** (30): ver política de purga.
 
-## Uso
-
-### Dashboard
-- Menú: **Storage Analyzer > Dashboard**
-- Vista general con KPIs, gráficos y tendencias
-- Ejecutar nuevo análisis desde el dashboard
-
-### Análisis Manual
-- Menú: **Storage Analyzer > Análisis > Crear**
-- Configurar fecha y ejecutar
-- Revisar resultados en pestañas: Resumen, Tablas, Adjuntos
-
-### Análisis Automático
-El cron job `Storage Analyzer: Análisis Diario Automático` se ejecuta diariamente a las 00:00.
-
-### Detalles
-- **Tablas**: Listado completo con filtros por categoría y tamaño
-- **Adjuntos**: Top 100 archivos más grandes con tipo y ubicación
-- **Tendencias**: Evolución histórica con proyecciones
-
-## Estructura del Módulo
+## Estructura
 
 ```
 storage_analyzer/
-├── __init__.py
-├── __manifest__.py
 ├── models/
-│   ├── __init__.py
-│   ├── storage_analysis.py           # Modelo principal
-│   ├── storage_analysis_table.py     # Detalle por tabla
-│   ├── storage_analysis_attachment.py # Detalle de adjuntos
-│   ├── storage_analysis_trend.py     # Tendencias históricas
-│   └── res_config_settings.py        # Configuración
-├── views/
-│   ├── storage_analysis_views.xml
-│   ├── storage_analysis_table_views.xml
-│   ├── storage_analysis_attachment_views.xml
-│   ├── storage_analysis_trend_views.xml
-│   ├── storage_config_settings_views.xml
-│   └── storage_menus.xml
-├── data/
-│   ├── sequence.xml
-│   └── cron_jobs.xml
-├── security/
-│   ├── storage_security.xml
-│   └── ir.model.access.csv
-└── static/src/components/
-    ├── dashboard/
-    │   ├── dashboard.js              # Componente OWL principal
-    │   ├── dashboard.xml
-    │   └── dashboard.scss
-    └── charts/
-        ├── storage_charts.js         # Gráficos reutilizables
-        ├── storage_charts.xml
-        └── storage_charts.scss
+│   ├── storage_analysis.py                  # Cabecera, ejecución, crecimiento y purga
+│   ├── storage_analysis_table.py            # Detalle por tabla
+│   ├── storage_analysis_attachment.py       # Top archivos individuales
+│   ├── storage_analysis_model_filetype.py   # Adjuntos por modelo y tipo
+│   ├── storage_analysis_storage.py          # Adjuntos por almacenamiento
+│   └── res_config_settings.py               # Ajustes
+├── security/                                # Grupos, ACL y reglas
+├── data/                                    # Secuencia, cron, dashboard
+├── views/                                   # Vistas XML, menús y reporte QWeb
+└── migrations/                              # Scripts de migración
 ```
 
 ## Modelos
 
-### storage.analysis
-Análisis completo de almacenamiento con:
-- Tamaño total de BD (MB)
-- Tamaño de filestore (MB)
-- Total de adjuntos
-- Líneas de detalle por tabla
-- Líneas de detalle de adjuntos
+- `storage.analysis`: cabecera de cada análisis (tamaños, adjuntos, crecimiento, `is_latest`, `has_detail`).
+  Las cabeceras nunca se borran: son la serie histórica.
+- `storage.analysis.table`: top 20 tablas del análisis, con `rank` (1..N por tamaño).
+- `storage.analysis.model.filetype`: top 20 modelo/tipo de adjuntos, con `rank` y el reparto `filestore_size` / `external_size` / `db_size`.
+- `storage.analysis.attachment`: top 20 archivos individuales de cada tipo de almacenamiento.
+- `storage.analysis.storage`: una línea por almacenamiento (BD, filestore y cada `fs.storage`) con adjuntos, archivos físicos y espacio. No se purga: es la serie histórica por almacenamiento.
 
-### storage.analysis.table
-Detalle por tabla de PostgreSQL:
-- Nombre de tabla
-- Modelo Odoo relacionado
-- Cantidad de registros
-- Tamaño de datos, índices, TOAST
-- Porcentaje del total
+### Cómo se clasifica un adjunto
 
-### storage.analysis.attachment
-Top 100 adjuntos más grandes:
-- Nombre y tipo MIME
-- Tamaño en MB
-- Tipo de almacenamiento (DB/Filestore)
-- Modelo relacionado
+| Tipo | Criterio | ¿Cuenta para el límite? |
+|---|---|---|
+| Base de datos | `db_datas` con contenido | Sí (es parte del tamaño de la BD) |
+| Filestore | `store_fname` sin prefijo, o con prefijo de un `fs.storage` con protocolo `odoofs` (subcarpeta del filestore) | Sí |
+| Externo | `store_fname = '<código>://…'` de cualquier otro `fs.storage` | No |
 
-### storage.analysis.trend
-Resumen diario para gráficos de tendencia:
-- Tamaños por día
-- Tasa de crecimiento
-- Fecha proyectada de llenado
+- El espacio por almacenamiento cuenta una sola vez cada archivo físico (varios adjuntos pueden compartir archivo por checksum o por "Reutilizar archivo remoto"); el tamaño lógico suma cada adjunto.
+- El desglose por modelo suma cada adjunto (atribuye el espacio al modelo que lo genera).
+- `total_size` sigue siendo el espacio local (BD + filestore físico) y es el que se compara con el límite contratado. `grand_total_size` le suma el externo.
+- **Filestore sin referencia** = filestore físico − archivos que referencian los adjuntos: archivos que ningún adjunto usa (p. ej. recién exportados). Los borra el autovacuum diario de Odoo; si no baja, hay que revisarlo.
+- No requiere `fs_attachment`: sin él todo el filestore se reporta como local.
 
-## Seguridad
+`is_latest` marca solo el análisis `done` más reciente.
 
-Grupos:
-- **Usuario de Análisis de Almacenamiento**: Lectura de todos los análisis
-- **Administrador de Análisis de Almacenamiento**: CRUD completo
+## Política de purga
 
-## Compatibilidad
+Se ejecuta al final de cada análisis (`_purge_detail_lines`). Solo afecta a las líneas de detalle:
 
-- Odoo 16 Community y Enterprise
-- Compatible con Odoo SH (sin modificaciones de servidor)
-- No requiere dependencias externas
+- **Archivos individuales**: solo se conservan los del último análisis.
+- **Tablas y adjuntos por modelo**: un solo detalle por día (el más reciente); completos para los últimos N días (`retention_days`, 30 por defecto); para los más antiguos se conserva solo el último análisis de cada mes calendario (y siempre el más reciente). Los análisis purgados quedan con `has_detail = False`.
+- Si `retention_days` es 0 o menor no se purgan tablas ni adjuntos por modelo (los archivos individuales sí).
 
-## Limitaciones en Odoo SH
+## Migración a 19.0.1.1.0
 
-El módulo está diseñado para funcionar dentro de las restricciones de Odoo SH:
-- No modifica configuraciones del servidor PostgreSQL
-- Acceso al filestore mediante rutas estándar de Odoo
-- Consultas SQL solo de lectura a vistas del sistema PostgreSQL
+Elimina el modelo `storage.analysis.trend`: sus filas sin análisis `done` del mismo día pasan a cabeceras de `storage.analysis` (sin detalle), se calculan crecimiento, `is_latest`, `has_detail` y `rank`, se eliminan columnas y mensajes de tracking obsoletos y se aplica la purga. No corre en instalaciones nuevas.
+
+## Migración a 19.0.1.2.0
+
+Agrega el desglose por almacenamiento. Los análisis anteriores quedan con `has_storage_breakdown = False`: su "Adjuntos en Filestore" incluía también lo externo (y contaba varias veces los archivos compartidos), no se puede reconstruir y sus KPIs de externo/sin referencia quedan en 0. Se recalcula el crecimiento diario de BD y filestore de todo el histórico.
+
+## Uso
+
+1. Menú **Storage Analyzer**: abrir el dashboard, el listado de análisis o el detalle por tabla/adjunto.
+2. Crear un análisis manual y pulsar "Ejecutar", o esperar al cron diario.
 
 ## Licencia
 
-LGPL-3
-
-## Autor
-
-Odone - https://www.odone.com
+LGPL-3. Desarrollado por OdOne S.A.S.

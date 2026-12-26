@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_hse_mobile_device_list" model="ir.ui.view">
+        <field name="name">hse.mobile.device.list</field>
+        <field name="model">hse.mobile.device</field>
+        <field name="arch" type="xml">
+            <list create="0">
+                <field name="user_id"/>
+                <field name="name"/>
+                <field name="mode"/>
+                <field name="platform"/>
+                <field name="app_version"/>
+                <field name="last_seen"/>
+                <field name="expires_at"/>
+                <field name="operation_count"/>
+                <button name="action_revoke" type="object" string="Revocar" icon="fa-ban"
+                        groups="hseq_colombia.group_safety_manager"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_hse_mobile_operation_list" model="ir.ui.view">
+        <field name="name">hse.mobile.operation.list</field>
+        <field name="model">hse.mobile.operation</field>
+        <field name="arch" type="xml">
+            <list create="0" decoration-danger="state == 'error'">
+                <field name="create_date"/>
+                <field name="user_id"/>
+                <field name="device_id"/>
+                <field name="field_employee_id" optional="show"/>
+                <field name="op_type"/>
+                <field name="res_model"/>
+                <field name="res_id"/>
+                <field name="state" widget="badge"/>
+                <field name="error"/>
+            </list>
+        </field>
+    </record>
+    <record id="action_hse_mobile_device" model="ir.actions.act_window">
+        <field name="name">Dispositivos móviles</field>
+        <field name="res_model">hse.mobile.device</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <record id="action_hse_mobile_operation" model="ir.actions.act_window">
+        <field name="name">Operaciones recibidas de la app</field>
+        <field name="res_model">hse.mobile.operation</field>
+        <field name="view_mode">list</field>
+    </record>
+    <menuitem id="menu_hse_mobile_root" name="App móvil" parent="hseq_colombia.menu_safety_config"
+              sequence="90" groups="hseq_colombia.group_safety_manager"/>
+    <menuitem id="menu_hse_mobile_device" name="Dispositivos" parent="menu_hse_mobile_root" sequence="10"
+              action="action_hse_mobile_device"/>
+    <menuitem id="menu_hse_mobile_operation" name="Operaciones recibidas" parent="menu_hse_mobile_root" sequence="20"
+              action="action_hse_mobile_operation"/>
+    <record id="view_hse_mobile_device_form" model="ir.ui.view">
+        <field name="name">hse.mobile.device.form</field>
+        <field name="model">hse.mobile.device</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_generate_code" string="Generar código de activación" type="object"
+                            class="btn-primary" invisible="mode != 'shared'"
+                            confirm="Si el dispositivo ya estaba activo, dejará de sincronizar hasta activarlo con el código nuevo. ¿Continuar?"/>
+                    <button name="action_revoke" string="Revocar" type="object" invisible="not active"
+                            confirm="El dispositivo dejará de sincronizar. Los registros que tenga sin enviar no llegarán. ¿Revocar?"/>
+                </header>
+                <sheet>
+                    <widget name="web_ribbon" title="Revocado" bg_color="text-bg-danger" invisible="active"/>
+                    <div class="oe_title"><h1><field name="name" placeholder="Ej.: Tablet frente de obra 3"/></h1></div>
+                    <div class="alert alert-info" role="alert" invisible="not activation_code"
+                         groups="hseq_colombia.group_safety_manager">
+                        <p class="mb-1">En la app, elija <strong>Dispositivo compartido</strong> y escriba:</p>
+                        <p class="mb-1">Dirección de Odoo: <strong><field name="server_url" class="d-inline"/></strong></p>
+                        <p class="mb-1">Código: <strong class="fs-4"><field name="activation_code" class="d-inline"/></strong></p>
+                        <p class="mb-0 small">Sirve una sola vez y vence el <field name="activation_expiry" class="d-inline"/>.</p>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="mode" widget="radio"/>
+                            <field name="user_id" string="Usuario / responsable"/>
+                            <field name="work_center_id" invisible="mode != 'shared'"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="active" invisible="1"/>
+                        </group>
+                        <group>
+                            <field name="platform"/>
+                            <field name="app_version"/>
+                            <field name="last_seen"/>
+                            <field name="expires_at"/>
+                            <field name="operation_count"/>
+                        </group>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_hse_mobile_device_shared" model="ir.actions.act_window">
+        <field name="name">Dispositivos compartidos</field>
+        <field name="res_model">hse.mobile.device</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('mode', '=', 'shared')]</field>
+        <field name="context">{'default_mode': 'shared', 'active_test': False}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Cree un celular o tablet compartido de frente de obra</p>
+            <p>Los trabajadores se identifican con su PIN de la app SST (ficha del empleado, pestaña SST), sin usuario de Odoo.</p>
+        </field>
+    </record>
+
+    <record id="view_employee_form_sst_app_shared" model="ir.ui.view">
+        <field name="name">hr.employee.form.sst.app.shared</field>
+        <field name="model">hr.employee</field>
+        <field name="inherit_id" ref="hseq_colombia.view_employee_form_hse"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='hse_high_risk_pension']" position="after">
+                <field name="sst_app_enabled"/>
+                <field name="sst_pin" invisible="not sst_app_enabled" password="True"/>
+            </xpath>
+        </field>
+    </record>
+    <menuitem id="menu_hse_mobile_device_shared" name="Dispositivos compartidos" parent="menu_hse_mobile_root"
+              sequence="15" action="action_hse_mobile_device_shared"/>
+</odoo>

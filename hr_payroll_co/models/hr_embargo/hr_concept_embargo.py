@@ -38,7 +38,7 @@ AFTER_SS_DEDUCTION_CODES = (
 # is. When the garnishment applies to a benefit its concepts are added to the
 # base whatever their category, and when it does not they are left out.
 BENEFIT_CONCEPT_CODES = {
-    'applies_severance': ('CES', 'CES_LIQ', 'CES_PART', 'CESLY'),
+    'applies_severance': ('CES', 'CES_LIQ', 'CES_PART', 'CESLY', 'CES_FOND'),
     'applies_severance_interest': ('ICES', 'ICES_LIQ', 'ICES_PART', 'ICESLY'),
     'applies_prima': ('PRIMA', 'PRIMA_LIQ'),
     'applies_vacation': ('VAC_LIQ',),
@@ -76,6 +76,7 @@ class HrConcept(models.Model):
             return previous
         previous = {
             'payslips': self.env['hr.payslip'],
+            'lines': self.env['hr.payslip.line'],
             'categories': {},
             'concept_ids': {},
         }
@@ -92,6 +93,7 @@ class HrConcept(models.Model):
                 ('period_id.end', '<', period.start),
             ])
             previous['payslips'] = payslips
+            previous['lines'] = payslips.payslip_line_ids
             for line in payslips.payslip_line_ids:
                 categories = previous['categories']
                 categories[line.category] = categories.get(line.category, 0.0) + line.total
@@ -129,6 +131,61 @@ class HrConcept(models.Model):
         )
         return current + sum(previous.get(concept_id, 0.0) for concept_id in concept_ids)
 
+    def _get_excluded_total(self, data_payslip, embargo):
+        """Sum of the payslip lines excluded from the garnishable base: the ones of
+        an excluded concept or coming from an excluded novelty, leave or overtime
+        category (plus the previous paid payslips of the month, on the second
+        fortnight). Each line is subtracted once, even if it matches several
+        exclusions (e.g. a sick leave whose concept is also excluded).
+
+        Novelty, leave and overtime lines carry no concept (or only the sick leave
+        one), so they are matched through the novelty/leave/overtime record they
+        come from. A leave line paid as a rest day belongs to the rest-day leave
+        category, the same one that sets its payslip category.
+        """
+        concept_ids = set(embargo.excluded_concept_ids.ids)
+        novelty_type_ids = set(embargo.excluded_novelty_type_ids.ids)
+        leave_type_ids = set(embargo.excluded_leave_type_ids.ids)
+        overtime_type_ids = set(embargo.excluded_overtime_type_ids.ids)
+        if not (concept_ids or novelty_type_ids or leave_type_ids or overtime_type_ids):
+            return 0.0
+
+        Novelty = self.env['hr.novelty'].sudo()
+        Leave = self.env['hr.leave'].sudo()
+        Overtime = self.env['hr.overtime'].sudo()
+
+        def is_excluded(concept_id, novelty_id, leave_id, overtime_id, is_rest_or_dayoff):
+            if concept_id and concept_id in concept_ids:
+                return True
+            if novelty_id and novelty_type_ids:
+                return Novelty.browse(novelty_id).novelty_type_id.id in novelty_type_ids
+            if leave_id and leave_type_ids:
+                leave = Leave.browse(leave_id)
+                leave_type = (leave.holidays_leave_type_id if is_rest_or_dayoff
+                              else leave.leave_type_id)
+                return leave_type.id in leave_type_ids
+            if overtime_id and overtime_type_ids:
+                return Overtime.browse(overtime_id).overtime_type_id.id in overtime_type_ids
+            return False
+
+        current_lines = (data_payslip.get('payslip_line_concept', [])
+                         + data_payslip.get('payslip_line_novelty', []))
+        total = sum(
+            line.get('total', 0)
+            for line in current_lines
+            if is_excluded(line.get('concept_id'), line.get('novelty_id'),
+                           line.get('leave_id'), line.get('overtime_id'),
+                           line.get('is_rest_or_dayoff'))
+        )
+        previous_lines = self._get_month_previous_data(data_payslip)['lines']
+        total += sum(
+            line.total
+            for line in previous_lines
+            if is_excluded(line.concept_id.id, line.novelty_id.id, line.leave_id.id,
+                           line.overtime_id.id, line.is_rest_or_dayoff)
+        )
+        return total
+
     def _get_embargo_raw_base(self, data_payslip, embargo):
         """Base before any social-security/exclusion subtraction (RN02)."""
         base = sum(
@@ -153,7 +210,7 @@ class HrConcept(models.Model):
             base -= self._get_concepts_total(data_payslip, after_ss_deductions)
         elif embargo.ss_treatment == 'custom':
             base -= self._get_concepts_total(data_payslip, embargo.ss_deduction_concept_ids)
-        base -= self._get_concepts_total(data_payslip, embargo.excluded_concept_ids)
+        base -= self._get_excluded_total(data_payslip, embargo)
         return max(base, 0.0)
 
     def _get_month_paid_lines(self, data_payslip):
@@ -194,6 +251,13 @@ class HrConcept(models.Model):
             rate = 0.0
             amount = embargo.fixed_quota_value
         elif embargo_type.calculation_type == 'percentage':
+            # Only the amount exceeding the minimum wage can be garnished, so the
+            # percentage is taken from that excess — except for alimony (bounded
+            # by 50% of the earnings instead) and for garnishments flagged to
+            # ignore the legal ceiling, which take it from the whole base.
+            if (embargo_type.legal_type != 'alimony'
+                    and not embargo.skip_legal_ceiling):
+                base = max(base - smmlv, 0.0)
             rate = embargo.percentage_value
             amount = base * embargo.percentage_value / 100
         elif embargo_type.calculation_type in (
@@ -264,6 +328,7 @@ class HrConcept(models.Model):
         net = sum(round(data_payslip.get(category, 0)) for category in GROSS_EARNINGS_CATEGORIES)
         net -= round(data_payslip.get('deductions', 0))
         net -= round(data_payslip.get('CES', 0))
+        net -= round(data_payslip.get('CES_FOND', 0))
         return net
 
     def _apply_settlement_debt(self, data_payslip, embargos, allocated):

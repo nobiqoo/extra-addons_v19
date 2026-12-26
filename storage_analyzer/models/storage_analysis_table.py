@@ -13,14 +13,14 @@ class StorageAnalysisTable(models.Model):
         required=True,
         ondelete='cascade',
     )
-    is_latest = fields.Boolean(
-        string='Último Análisis',
-        related='analysis_id.is_latest',
-        store=True,
-    )
     analysis_date = fields.Datetime(
         related='analysis_id.analysis_date',
         store=True,
+    )
+    rank = fields.Integer(
+        string='Posición',
+        readonly=True,
+        help='Posición por tamaño total dentro del análisis (1 = mayor).',
     )
     
     # Información de la tabla
@@ -32,16 +32,12 @@ class StorageAnalysisTable(models.Model):
         string='Modelo Técnico',
     )
     model_description = fields.Char(
-        string='Descripción del Modelo',
+        string='Descripción Modelo',
     )
     
     # Estadísticas
     row_count = fields.Integer(
         string='Registros',
-    )
-    row_count_formatted = fields.Char(
-        string='Registros (formato)',
-        compute='_compute_row_count_formatted',
     )
     
     # Tamaños
@@ -77,17 +73,6 @@ class StorageAnalysisTable(models.Model):
         ('log', 'Auditoría/Logs'),
         ('other', 'Otros'),
     ], string='Categoría', compute='_compute_category', store=True)
-    
-    @api.depends('row_count')
-    def _compute_row_count_formatted(self):
-        for line in self:
-            count = line.row_count
-            if count >= 1000000:
-                line.row_count_formatted = f"{count/1000000:.2f}M"
-            elif count >= 1000:
-                line.row_count_formatted = f"{count/1000:.1f}K"
-            else:
-                line.row_count_formatted = str(count)
     
     @api.depends('table_name', 'model_name')
     def _compute_category(self):

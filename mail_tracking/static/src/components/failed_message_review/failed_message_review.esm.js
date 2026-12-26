@@ -9,24 +9,27 @@ export class FailedMessageReview extends Component {
     setup() {
         this.message = useState(this.props.message);
         this.orm = useService("orm");
+        this.notification = useService("notification");
+        this.store = useService("mail.store");
     }
     async setFailedMessageReviewed() {
         await this.orm.call("mail.message", "set_need_action_done", [
             [this.message.id],
         ]);
     }
-    retryFailedMessage() {
-        this.env.services.action.doAction("mail.mail_resend_message_action", {
-            additionalContext: {
-                mail_message_to_resend: this.message.id,
-            },
-            onClose: async () => {
-                // Check if message is still 'failed' after Retry
-                await this.orm.call("mail.message", "get_failed_messages", [
-                    [this.message.id],
-                ]);
-            },
-        });
+    async retryFailedMessage() {
+        const result = await this.orm.call("mail.message", "action_retry_failed", [
+            [this.message.id],
+        ]);
+        this.notification.add(result.message, {type: result.type});
+        if (result.done) {
+            this.message.is_failed_message = false;
+            const failedBox = this.store.failed;
+            if (failedBox?.messages.some((m) => m.id === this.message.id)) {
+                failedBox.counter--;
+                failedBox.messages.delete(this.message);
+            }
+        }
     }
     get thread() {
         return this.props.message.thread;

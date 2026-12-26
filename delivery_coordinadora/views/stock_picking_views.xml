@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_picking_form_coordinadora" model="ir.ui.view">
+        <field name="name">stock.picking.form.coordinadora</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock_delivery.view_picking_withcarrier_out_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='carrier_tracking_ref']" position="after">
+                <field name="coordinadora_estado" class="oe_inline ms-2" invisible="not coordinadora_estado" readonly="1"/>
+                <button name="action_coordinadora_consultar" type="object" string="Consultar estado" class="btn-link"
+                        invisible="not carrier_tracking_ref or delivery_type != 'coordinadora'"/>
+                <button name="action_coordinadora_anular" type="object" string="Anular guía" class="btn-link text-danger"
+                        invisible="not carrier_tracking_ref or delivery_type != 'coordinadora' or state == 'done'"/>
+                <button name="action_coordinadora_reintentar" type="object" string="Reintentar guía" class="btn-link"
+                        invisible="carrier_tracking_ref or not coordinadora_rechazo"/>
+            </xpath>
+            <xpath expr="//sheet" position="before">
+                <div class="alert alert-danger mb-0" role="alert" invisible="carrier_tracking_ref or not coordinadora_rechazo">
+                    <strong>Coordinadora rechazó la guía:</strong> <field name="coordinadora_rechazo" readonly="1"/>
+                </div>
+            </xpath>
+            <xpath expr="//notebook" position="inside">
+                <page string="Seguimiento Coordinadora" name="coordinadora" invisible="not coordinadora_evento_ids">
+                    <field name="coordinadora_evento_ids" readonly="1">
+                        <list>
+                            <field name="fecha"/>
+                            <field name="codigo"/>
+                            <field name="codigo_estado" optional="hide"/>
+                            <field name="descripcion"/>
+                            <field name="guia" optional="hide"/>
+                        </list>
+                    </field>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="stock_picking_batch_form_coordinadora" model="ir.ui.view">
+        <field name="name">stock.picking.batch.form.coordinadora</field>
+        <field name="model">stock.picking.batch</field>
+        <field name="inherit_id" ref="stock_picking_batch.stock_picking_batch_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <button name="action_coordinadora_generar_guias" type="object" string="Generar guías Coordinadora"
+                        invisible="state in ('draft', 'cancel')"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_coordinadora_anular_form" model="ir.ui.view">
+        <field name="name">coordinadora.anular.form</field>
+        <field name="model">coordinadora.anular</field>
+        <field name="arch" type="xml">
+            <form string="Anular guía">
+                <group>
+                    <field name="picking_id"/>
+                    <field name="guia"/>
+                    <field name="motivo" placeholder="Por qué se anula la guía"/>
+                </group>
+                <footer>
+                    <button name="action_anular" type="object" string="Anular guía" class="btn-danger"/>
+                    <button special="cancel" string="Cancelar"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>

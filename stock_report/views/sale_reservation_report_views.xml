@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="sale_reservation_report_view_list" model="ir.ui.view">
+        <field name="name">sale.reservation.report.list</field>
+        <field name="model">sale.reservation.report</field>
+        <field name="arch" type="xml">
+            <list string="Reservas de pedidos" create="0" edit="0" delete="0"
+                  decoration-warning="days_reserved &gt;= 7" decoration-muted="qty_reserved == 0">
+                <field name="partner_id" width="170px"/>
+                <field name="order_id"/>
+                <field name="date_order" optional="hide"/>
+                <field name="commitment_date" optional="hide"/>
+                <field name="default_code"/>
+                <field name="product_id" context="{'display_default_code': False}"/>
+                <field name="product_uom_qty" string="Pedida" sum="Total"/>
+                <field name="qty_delivered" string="Despachada" sum="Total"/>
+                <field name="qty_reserved" string="Reservada" sum="Total" decoration-bf="1"/>
+                <field name="qty_not_reserved" string="Sin reservar" sum="Total" optional="show"/>
+                <field name="qty_pending" string="Pendiente" sum="Total" optional="hide"/>
+                <field name="product_uom_id"/>
+                <field name="currency_id" column_invisible="True"/>
+                <field name="amount_reserved" sum="Total" optional="hide"/>
+                <field name="reserved_since" optional="show"/>
+                <field name="days_reserved" string="Días" optional="show"/>
+                <field name="reservation_reminder_date" widget="date" optional="hide"/>
+                <field name="user_id" widget="many2one_avatar_user" optional="show"/>
+                <field name="warehouse_id" optional="hide"/>
+                <field name="company_id" groups="base.group_multi_company" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="sale_reservation_report_view_pivot" model="ir.ui.view">
+        <field name="name">sale.reservation.report.pivot</field>
+        <field name="model">sale.reservation.report</field>
+        <field name="arch" type="xml">
+            <pivot string="Reservas de pedidos" sample="1">
+                <field name="partner_id" type="row"/>
+                <field name="product_uom_qty" type="measure"/>
+                <field name="qty_delivered" type="measure"/>
+                <field name="qty_reserved" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="sale_reservation_report_view_search" model="ir.ui.view">
+        <field name="name">sale.reservation.report.search</field>
+        <field name="model">sale.reservation.report</field>
+        <field name="arch" type="xml">
+            <search string="Reservas de pedidos">
+                <field name="partner_id"/>
+                <field name="order_id"/>
+                <field name="default_code"/>
+                <field name="product_id"/>
+                <field name="user_id"/>
+                <field name="warehouse_id"/>
+                <filter string="Con reserva" name="filter_reserved" domain="[('qty_reserved', '&gt;', 0)]"/>
+                <filter string="Pendiente sin reservar" name="filter_not_reserved" domain="[('qty_not_reserved', '&gt;', 0)]"/>
+                <separator/>
+                <filter string="Reservado hace 7 días o más" name="filter_old" domain="[('days_reserved', '&gt;=', 7)]"/>
+                <filter string="Sin aviso enviado" name="filter_no_reminder" domain="[('qty_reserved', '&gt;', 0), ('reservation_reminder_date', '=', False)]"/>
+                <separator/>
+                <filter string="Mis pedidos" name="filter_my" domain="[('user_id', '=', uid)]"/>
+                <group>
+                    <filter string="Cliente" name="group_partner" context="{'group_by': 'partner_id'}"/>
+                    <filter string="Pedido" name="group_order" context="{'group_by': 'order_id'}"/>
+                    <filter string="Producto" name="group_product" context="{'group_by': 'product_id'}"/>
+                    <filter string="Asesor" name="group_user" context="{'group_by': 'user_id'}"/>
+                    <filter string="Almacén" name="group_warehouse" context="{'group_by': 'warehouse_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_sale_reservation_report" model="ir.actions.act_window">
+        <field name="name">Reservas de pedidos</field>
+        <field name="res_model">sale.reservation.report</field>
+        <field name="view_mode">list,pivot</field>
+        <field name="search_view_id" ref="sale_reservation_report_view_search"/>
+        <field name="context">{'search_default_filter_reserved': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No hay pedidos con productos reservados</p>
+            <p>Aquí aparecen las líneas de los pedidos confirmados con lo pedido, lo despachado y lo reservado.</p>
+        </field>
+    </record>
+
+    <menuitem id="menu_sale_reservation_report"
+              name="Reservas de pedidos"
+              parent="sale.sale_order_menu"
+              action="action_sale_reservation_report"
+              groups="sales_team.group_sale_salesman"
+              sequence="36"/>
+
+    <menuitem id="menu_stock_reservation_report"
+              name="Reservas de pedidos"
+              parent="stock.menu_warehouse_report"
+              action="action_sale_reservation_report"
+              sequence="90"/>
+</odoo>

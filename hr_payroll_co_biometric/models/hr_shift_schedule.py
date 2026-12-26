@@ -46,6 +46,7 @@ class HrShiftSchedule(models.Model):
         string='Sede / Lugar de Trabajo',
         domain="[('type', 'in', ['other', False])]",
     )
+    area_id = fields.Many2one('hr.contract.area', string='Área', ondelete='restrict', tracking=True)
     department_id = fields.Many2one('hr.department', string='Departamento')
     user_id = fields.Many2one(
         'res.users',
@@ -122,6 +123,25 @@ class HrShiftSchedule(models.Model):
     def action_draft(self):
         self.write({'state': 'draft'})
 
+    @api.ondelete(at_uninstall=False)
+    def _unlink_only_unconfirmed(self):
+        if any(rec.state in ('confirmed', 'done') for rec in self):
+            raise UserError('No se puede eliminar una programación confirmada o ejecutada.')
+
+    def action_change_shift_wizard(self):
+        self.ensure_one()
+        if self.state not in ('confirmed', 'done'):
+            raise UserError('La programación debe estar confirmada o ejecutada.')
+        action = self.action_generate_lines_wizard()
+        action['name'] = 'Cambiar Turno de un Día'
+        action['context'].update({
+            'default_action': 'change_shift',
+            'default_change_date': self.date_start,
+            'default_area_id': False,
+            'default_department_id': False,
+        })
+        return action
+
     def action_generate_lines_wizard(self):
         """Abre wizard para generación masiva de asignaciones."""
         return {
@@ -133,6 +153,8 @@ class HrShiftSchedule(models.Model):
             'context': {
                 'default_action': 'generate',
                 'default_schedule_id': self.id,
+                'default_area_id': self.area_id.id,
+                'default_department_id': self.department_id.id,
                 'default_date_start': self.date_start,
                 'default_date_end': self.date_end,
             },
@@ -152,6 +174,8 @@ class HrShiftSchedule(models.Model):
             'context': {
                 'default_action': 'process',
                 'default_schedule_id': self.id,
+                'default_area_id': self.area_id.id,
+                'default_department_id': self.department_id.id,
                 'default_date_start': self.date_start,
                 'default_date_end': self.date_end,
             },
@@ -218,6 +242,8 @@ class HrShiftScheduleLine(models.Model):
         compute='_compute_planned_times',
         store=True,
     )
+
+    area_id = fields.Many2one('hr.contract.area', related='schedule_id.area_id', store=True)
 
     address_id = fields.Many2one(
         'res.partner',
@@ -402,6 +428,24 @@ class HrShiftScheduleLine(models.Model):
             record.action_compute_from_biometric()
             line.attendance_record_id = record
             line.state = line._get_state_from_attendance_result(record.attendance_result)
+
+    @api.ondelete(at_uninstall=False)
+    def _unlink_only_unconfirmed(self):
+        if any(line.schedule_id.state in ('confirmed', 'done') for line in self):
+            raise UserError('No se pueden eliminar líneas de programaciones confirmadas o ejecutadas.')
+
+    def write(self, vals):
+        if 'schedule_id' in vals and any(
+            line.schedule_id.state in ('confirmed', 'done')
+            and line.schedule_id.id != vals['schedule_id'] for line in self
+        ):
+            raise UserError('No se pueden trasladar líneas de una programación confirmada o ejecutada.')
+        changed = self.filtered(lambda line: 'shift_id' in vals and line.shift_id.id != vals['shift_id'])
+        processed = changed.filtered(lambda line: line.attendance_record_id or line.state != 'scheduled')
+        result = super().write(vals)
+        if processed:
+            processed.action_process_attendance()
+        return result
 
     def _get_state_from_attendance_result(self, attendance_result):
         """Mapea el resultado detallado al estado simple de la línea."""

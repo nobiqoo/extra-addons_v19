@@ -76,7 +76,7 @@ class GradeScale(models.Model):
     # wk.school.class.modality_id (models/class_modality.py), en vez del
     # Selection fijo que traía el código.
     modality_id = fields.Many2one(
-        'wk.school.colombo.class.modality', string="Programa o modalidad")
+        'wk.school.colombo.class.modality', string="Programa")
     pass_grade = fields.Float(
         string="Nota mínima de aprobación", default=60.0)
     grade_decimals = fields.Integer(

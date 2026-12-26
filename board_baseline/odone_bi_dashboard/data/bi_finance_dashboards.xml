@@ -1,0 +1,519 @@
+<?xml version='1.0' encoding='utf-8'?>
+<odoo noupdate="1">
+  <record id="source_finance_book" model="bi.data.source">
+    <field name="name">Finanzas · Libro contable registrado</field>
+    <field name="model_id" ref="account.model_account_move_line"/>
+    <field name="domain">[('parent_state', '=', 'posted')]</field>
+    <field name="date_field_id" ref="account.field_account_move_line__date"/>
+    <field name="description">Fuente de los tableros financieros. Solo apuntes registrados; cada visual conserva los permisos, filtros fijos y compañía del tablero.</field>
+  </record>
+  <record id="finance_field_date" model="bi.data.source.field">
+    <field name="source_id" ref="source_finance_book"/>
+    <field name="field_id" ref="account.field_account_move_line__date"/>
+    <field name="label">Fecha contable</field>
+    <field name="role">dimension</field>
+  </record>
+  <record id="finance_field_date_maturity" model="bi.data.source.field">
+    <field name="source_id" ref="source_finance_book"/>
+    <field name="field_id" ref="account.field_account_move_line__date_maturity"/>
+    <field name="label">Fecha de vencimiento</field>
+    <field name="role">dimension</field>
+  </record>
+  <record id="finance_field_partner_id" model="bi.data.source.field">
+    <field name="source_id" ref="source_finance_book"/>
+    <field name="field_id" ref="account.field_account_move_line__partner_id"/>
+    <field name="label">Cliente / tercero</field>
+    <field name="role">dimension</field>
+  </record>
+  <record id="finance_field_account_id" model="bi.data.source.field">
+    <field name="source_id" ref="source_finance_book"/>
+    <field name="field_id" ref="account.field_account_move_line__account_id"/>
+    <field name="label">Cuenta contable</field>
+    <field name="role">dimension</field>
+  </record>
+  <record id="finance_field_move_id" model="bi.data.source.field">
+    <field name="source_id" ref="source_finance_book"/>
+    <field name="field_id" ref="account.field_account_move_line__move_id"/>
+    <field name="label">Asiento / factura</field>
+    <field name="role">dimension</field>
+  </record>
+  <record id="finance_field_journal_id" model="bi.data.source.field">
+    <field name="source_id" ref="source_finance_book"/>
+    <field name="field_id" ref="account.field_account_move_line__journal_id"/>
+    <field name="label">Diario</field>
+    <field name="role">dimension</field>
+  </record>
+  <record id="finance_field_company_id" model="bi.data.source.field">
+    <field name="source_id" ref="source_finance_book"/>
+    <field name="field_id" ref="account.field_account_move_line__company_id"/>
+    <field name="label">Compañía</field>
+    <field name="role">dimension</field>
+  </record>
+  <record id="finance_field_balance" model="bi.data.source.field">
+    <field name="source_id" ref="source_finance_book"/>
+    <field name="field_id" ref="account.field_account_move_line__balance"/>
+    <field name="label">Saldo contable</field>
+    <field name="role">both</field>
+  </record>
+  <record id="finance_field_debit" model="bi.data.source.field">
+    <field name="source_id" ref="source_finance_book"/>
+    <field name="field_id" ref="account.field_account_move_line__debit"/>
+    <field name="label">Débito</field>
+    <field name="role">both</field>
+  </record>
+  <record id="finance_field_credit" model="bi.data.source.field">
+    <field name="source_id" ref="source_finance_book"/>
+    <field name="field_id" ref="account.field_account_move_line__credit"/>
+    <field name="label">Crédito</field>
+    <field name="role">both</field>
+  </record>
+  <record id="dashboard_finance_receivables" model="bi.dashboard">
+    <field name="name">Cartera · Indicadores de rotación</field>
+    <field name="description">Plantilla editable con saldos históricos, ventas netas a crédito, rotación, días y antigüedad. No crea facturas ni pagos de prueba.</field>
+    <field name="sequence">20</field>
+    <field name="user_id" ref="base.user_admin"/>
+    <field name="company_id" ref="base.main_company"/>
+    <field name="is_published" eval="False"/>
+  </record>
+  <record id="page_finance_receivables" model="bi.dashboard.page">
+    <field name="name">Rotación y antigüedad</field>
+    <field name="dashboard_id" ref="dashboard_finance_receivables"/>
+    <field name="sequence">1</field>
+    <field name="background_color">#f4f6fa</field>
+  </record>
+  <record id="page_finance_aging_comparison" model="bi.dashboard.page">
+    <field name="name">Antigüedad y comparación</field>
+    <field name="dashboard_id" ref="dashboard_finance_receivables"/>
+    <field name="sequence">2</field>
+    <field name="background_color">#f4f6fa</field>
+  </record>
+  <record id="dashboard_finance_income" model="bi.dashboard">
+    <field name="name">Finanzas · Estado de resultados</field>
+    <field name="description">Plantilla de estado de resultados con cuentas desplegables, subtotales y comparación anual. Clasificación por tipo contable y prefijos PUC ajustables.</field>
+    <field name="sequence">21</field>
+    <field name="user_id" ref="base.user_admin"/>
+    <field name="company_id" ref="base.main_company"/>
+    <field name="is_published" eval="False"/>
+  </record>
+  <record id="page_finance_income" model="bi.dashboard.page">
+    <field name="name">Estado de resultados</field>
+    <field name="dashboard_id" ref="dashboard_finance_income"/>
+    <field name="sequence">1</field>
+    <field name="background_color">#f4f6fa</field>
+  </record>
+  <record id="page_finance_comparison" model="bi.dashboard.page">
+    <field name="name">Comparación anual</field>
+    <field name="dashboard_id" ref="dashboard_finance_income"/>
+    <field name="sequence">2</field>
+    <field name="background_color">#f4f6fa</field>
+  </record>
+  <record id="widget_finance_ar_title" model="bi.dashboard.widget">
+    <field name="name">ROTACIÓN DE CARTERA</field>
+    <field name="dashboard_id" ref="dashboard_finance_receivables"/>
+    <field name="page_id" ref="page_finance_receivables"/>
+    <field name="data_source_id" ref="source_finance_book"/>
+    <field name="widget_type">text</field>
+    <field name="layout_positioned" eval="True"/>
+    <field name="layout_x">16</field>
+    <field name="layout_y">16</field>
+    <field name="layout_width">1168</field>
+    <field name="layout_height">60</field>
+    <field name="color">#174a79</field>
+    <field name="text_color">#ffffff</field>
+    <field name="decimal_places">2</field>
+    <field name="aggregation">count</field>
+    <field name="text_content">ROTACIÓN DE CARTERA</field>
+    <field name="background_color">#172c4d</field>
+    <field name="font_size">22</field>
+  <field name="show_title" eval="False"/></record>
+  <record id="widget_finance_ar_explanation" model="bi.dashboard.widget">
+    <field name="name">Cómo se calcula</field>
+    <field name="dashboard_id" ref="dashboard_finance_receivables"/>
+    <field name="page_id" ref="page_finance_receivables"/>
+    <field name="data_source_id" ref="source_finance_book"/>
+    <field name="widget_type">text</field>
+    <field name="layout_positioned" eval="True"/>
+    <field name="layout_x">16</field>
+    <field name="layout_y">92</field>
+    <field name="layout_width">1168</field>
+    <field name="layout_height">72</field>
+    <field name="color">#174a79</field>
+    <field name="text_color">#253241</field>
+    <field name="decimal_places">2</field>
+    <field name="aggregation">count</field>
+    <field name="text_content">Rotación = ventas netas a crédito / cartera promedio. Cartera promedio = (saldo inicial + saldo final) / 2. Días de cartera = días del período / rotación. Usa Desde y Hasta; sin fechas, año hasta hoy.</field>
+    <field name="font_size">13</field>
+  <field name="show_title" eval="False"/></record>
+  <record id="widget_finance_ar_turnover" model="bi.dashboard.widget">
+    <field name="name">Rotación de cartera (veces)</field>
+    <field name="dashboard_id" ref="dashboard_finance_receivables"/>
+    <field name="page_id" ref="page_finance_receivables"/>
+    <field name="data_source_id" ref="source_finance_book"/>
+    <field name="widget_type">kpi</field>
+    <field name="layout_positioned" eval="True"/>
+    <field name="layout_x">16</field>
+    <field name="layout_y">180</field>
+    <field name="layout_width">280</field>
+    <field name="layout_height">140</field>
+    <field name="color">#174a79</field>
+    <field name="text_color">#253241</field>
+    <field name="decimal_places">2</field>
+    <field name="aggregation">count</field>
+    <field name="finance_metric">ar_turnover</field>
+    <field name="number_units">none</field>
+  </record>
+  <record id="widget_finance_ar_days" model="bi.dashboard.widget">
+    <field name="name">Días de cartera</field>
+    <field name="dashboard_id" ref="dashboard_finance_receivables"/>
+    <field name="page_id" ref="page_finance_receivables"/>
+    <field name="data_source_id" ref="source_finance_book"/>
+    <field name="widget_type">kpi</field>
+    <field name="layout_positioned" eval="True"/>
+    <field name="layout_x">312</field>
+    <field name="layout_y">180</field>
+    <field name="layout_width">280</field>
+    <field name="layout_height">140</field>
+    <field name="color">#635b9f</field>
+    <field name="text_color">#253241</field>
+    <field name="decimal_places">2</field>
+    <field name="aggregation">count</field>
+    <field name="finance_metric">ar_days</field>
+    <field name="number_units">none</field>
+  </record>
+  <record id="widget_finance_credit_sales" model="bi.dashboard.widget">
+    <field name="name">Ventas netas a crédito</field>
+    <field name="dashboard_id" ref="dashboard_finance_receivables"/>
+    <field name="page_id" ref="page_finance_receivables"/>
+    <field name="data_source_id" ref="source_finance_book"/>
+    <field name="widget_type">kpi</field>
+    <field name="layout_positioned" eval="True"/>
+    <field name="layout_x">608</field>
+    <field name="layout_y">180</field>
+    <field name="layout_width">280</field>
+    <field name="layout_height">140</field>
+    <field name="color">#138269</field>
+    <field name="text_color">#253241</field>
+    <field name="decimal_places">2</field>
+    <field name="aggregation">count</field>
+    <field name="finance_metric">credit_sales</field>
+    <field name="number_units">auto</field>
+  </record>
+  <record id="widget_finance_ar_overdue" model="bi.dashboard.widget">
+    <field name="name">Cartera vencida al corte</field>
+    <field name="dashboard_id" ref="dashboard_finance_receivables"/>
+    <field name="page_id" ref="page_finance_receivables"/>
+    <field name="data_source_id" ref="source_finance_book"/>
+    <field name="widget_type">kpi</field>
+    <field name="layout_positioned" eval="True"/>
+    <field name="layout_x">904</field>
+    <field name="layout_y">180</field>
+    <field name="layout_width">280</field>
+    <field name="layout_height">140</field>
+    <field name="color">#b84238</field>
+    <field name="text_color">#253241</field>
+    <field name="decimal_places">2</field>
+    <field name="aggregation">count</field>
+    <field name="finance_metric">ar_overdue</field>
+    <field name="number_units">auto</field>
+  </record>
+  <record id="widget_finance_ar_opening" model="bi.dashboard.widget">
+    <field name="name">Cartera inicial</field>
+    <field name="dashboard_id" ref="dashboard_finance_receivables"/>
+    <field name="page_id" ref="page_finance_receivables"/>
+    <field name="data_source_id" ref="source_finance_book"/>
+    <field name="widget_type">kpi</field>
+    <field name="layout_positioned" eval="True"/>
+    <field name="layout_x">16</field>
+    <field name="layout_y">336</field>
+    <field name="layout_width">376</field>
+    <field name="layout_height">140</field>
+    <field name="color">#174a79</field>
+    <field name="text_color">#253241</field>
+    <field name="decimal_places">2</field>
+    <field name="aggregation">count</field>
+    <field name="finance_metric">ar_opening</field>
+    <field name="number_units">auto</field>
+  </record>
+  <record id="widget_finance_ar_closing" model="bi.dashboard.widget">
+    <field name="name">Cartera final</field>
+    <field name="dashboard_id" ref="dashboard_finance_receivables"/>
+    <field name="page_id" ref="page_finance_receivables"/>
+    <field name="data_source_id" ref="source_finance_book"/>
+    <field name="widget_type">kpi</field>
+    <field name="layout_positioned" eval="True"/>
+    <field name="layout_x">412</field>
+    <field name="layout_y">336</field>
+    <field name="layout_width">376</field>
+    <field name="layout_height">140</field>
+    <field name="color">#174a79</field>
+    <field name="text_color">#253241</field>
+    <field name="decimal_places">2</field>
+    <field name="aggregation">count</field>
+    <field name="finance_metric">ar_closing</field>
+    <field name="number_units">auto</field>
+  </record>
+  <record id="widget_finance_ar_average" model="bi.dashboard.widget">
+    <field name="name">Cartera promedio</field>
+    <field name="dashboard_id" ref="dashboard_finance_receivables"/>
+    <field name="page_id" ref="page_finance_receivables"/>
+    <field name="data_source_id" ref="source_finance_book"/>
+    <field name="widget_type">kpi</field>
+    <field name="layout_positioned" eval="True"/>
+    <field name="layout_x">808</field>
+    <field name="layout_y">336</field>
+    <field name="layout_width">376</field>
+    <field name="layout_height">140</field>
+    <field name="color">#174a79</field>
+    <field name="text_color">#253241</field>
+    <field name="decimal_places">2</field>
+    <field name="aggregation">count</field>
+    <field name="finance_metric">ar_average</field>
+    <field name="number_units">auto</field>
+  </record>
+  <record id="widget_finance_ar_trend" model="bi.dashboard.widget">
+    <field name="name">Rotación por mes · no anualizada</field>
+    <field name="dashboard_id" ref="dashboard_finance_receivables"/>
+    <field name="page_id" ref="page_finance_receivables"/>
+    <field name="data_source_id" ref="source_finance_book"/>
+    <field name="widget_type">line</field>
+    <field name="layout_positioned" eval="True"/>
+    <field name="layout_x">16</field>
+    <field name="layout_y">492</field>
+    <field name="layout_width">760</field>
+    <field name="layout_height">320</field>
+    <field name="color">#174a79</field>
+    <field name="text_color">#253241</field>
+    <field name="decimal_places">2</field>
+    <field name="aggregation">count</field>
+    <field name="finance_metric">ar_turnover</field>
+    <field name="chart_grid" eval="True"/>
+    <field name="smooth_line" eval="False"/>
+  </record>
+  <record id="widget_finance_ar_aging" model="bi.dashboard.widget">
+    <field name="name">Antigüedad de saldos al corte</field>
+    <field name="dashboard_id" ref="dashboard_finance_receivables"/>
+    <field name="page_id" ref="page_finance_receivables"/>
+    <field name="data_source_id" ref="source_finance_book"/>
+    <field name="widget_type">horizontal_bar</field>
+    <field name="layout_positioned" eval="True"/>
+    <field name="layout_x">792</field>
+    <field name="layout_y">492</field>
+    <field name="layout_width">392</field>
+    <field name="layout_height">320</field>
+    <field name="color">#c16b35</field>
+    <field name="text_color">#253241</field>
+    <field name="decimal_places">2</field>
+    <field name="aggregation">count</field>
+    <field name="finance_metric">ar_aging</field>
+    <field name="number_units">auto</field>
+  </record>
+  <record id="widget_finance_ar_detail" model="bi.dashboard.widget">
+    <field name="name">Cartera pendiente al corte · detalle por vencimiento</field>
+    <field name="dashboard_id" ref="dashboard_finance_receivables"/>
+    <field name="page_id" ref="page_finance_receivables"/>
+    <field name="data_source_id" ref="source_finance_book"/>
+    <field name="widget_type">table</field>
+    <field name="layout_positioned" eval="True"/>
+    <field name="layout_x">16</field>
+    <field name="layout_y">828</field>
+    <field name="layout_width">1168</field>
+    <field name="layout_height">400</field>
+    <field name="color">#174a79</field>
+    <field name="text_color">#253241</field>
+    <field name="decimal_places">2</field>
+    <field name="aggregation">count</field>
+    <field name="finance_metric">ar_detail</field>
+    <field name="table_font_size">12</field>
+    <field name="table_cell_padding">6</field>
+    <field name="limit">0</field>
+  </record>
+  <record id="widget_finance_ar_policy" model="bi.dashboard.widget">
+    <field name="name">Criterio de la plantilla</field>
+    <field name="dashboard_id" ref="dashboard_finance_receivables"/>
+    <field name="page_id" ref="page_finance_receivables"/>
+    <field name="data_source_id" ref="source_finance_book"/>
+    <field name="widget_type">text</field>
+    <field name="layout_positioned" eval="True"/>
+    <field name="layout_x">16</field>
+    <field name="layout_y">1244</field>
+    <field name="layout_width">1168</field>
+    <field name="layout_height">100</field>
+    <field name="color">#174a79</field>
+    <field name="text_color">#253241</field>
+    <field name="decimal_places">2</field>
+    <field name="aggregation">count</field>
+    <field name="text_content">Ventas a crédito: ingresos de facturas de cliente registradas cuyo vencimiento es posterior a la fecha de factura, menos notas de crédito (considerando la factura original). Ventas sin impuestos; cartera contable con impuestos, en moneda de la compañía. El promedio usa los saldos inicial y final. — significa base insuficiente. La antigüedad reconstruye los pagos y conciliaciones hasta el corte.</field>
+    <field name="font_size">12</field>
+  <field name="show_title" eval="False"/></record>
+  <record id="widget_finance_aging_explanation" model="bi.dashboard.widget">
+    <field name="name">Cómo elegir los cortes</field>
+    <field name="dashboard_id" ref="dashboard_finance_receivables"/>
+    <field name="page_id" ref="page_finance_aging_comparison"/>
+    <field name="data_source_id" ref="source_finance_book"/>
+    <field name="widget_type">text</field>
+    <field name="aggregation">count</field>
+    <field name="layout_positioned" eval="True"/>
+    <field name="layout_x">16</field>
+    <field name="layout_y">16</field>
+    <field name="layout_width">1168</field>
+    <field name="layout_height">88</field>
+    <field name="background_color">#172c4d</field>
+    <field name="text_color">#ffffff</field>
+    <field name="font_size">14</field>
+    <field name="text_content">Los gráficos usan los apuntes registrados de la compañía del tablero. Usa Hasta para la distribución a un corte. En el comparativo se guardan dos fechas fijas, inicialmente los dos últimos cierres mensuales, editables en el diseñador. Selecciona un tramo para consultar su detalle al corte.</field>
+  </record>
+  <record id="widget_finance_aging_snapshot" model="bi.dashboard.widget">
+    <field name="name">Cartera por edades al corte</field>
+    <field name="dashboard_id" ref="dashboard_finance_receivables"/>
+    <field name="page_id" ref="page_finance_aging_comparison"/>
+    <field name="data_source_id" ref="source_finance_book"/>
+    <field name="widget_type">pie</field>
+    <field name="aggregation">count</field>
+    <field name="finance_metric">ar_aging</field>
+    <field name="finance_compare">none</field>
+    <field name="layout_positioned" eval="True"/>
+    <field name="layout_x">16</field>
+    <field name="layout_y">120</field>
+    <field name="layout_width">520</field>
+    <field name="layout_height">520</field>
+    <field name="number_units">auto</field>
+    <field name="decimal_places">2</field>
+  </record>
+  <record id="widget_finance_aging_two_cutoffs" model="bi.dashboard.widget">
+    <field name="name">Cartera por edades · comparación de dos cortes</field>
+    <field name="dashboard_id" ref="dashboard_finance_receivables"/>
+    <field name="page_id" ref="page_finance_aging_comparison"/>
+    <field name="data_source_id" ref="source_finance_book"/>
+    <field name="widget_type">horizontal_bar</field>
+    <field name="aggregation">count</field>
+    <field name="finance_metric">ar_aging</field>
+    <field name="finance_compare">two_cutoffs</field>
+    <field name="finance_cutoff_date" eval="(DateTime.today().replace(day=1) - relativedelta(months=1, days=1)).strftime('%Y-%m-%d')"/>
+    <field name="finance_second_cutoff_date" eval="(DateTime.today().replace(day=1) - timedelta(days=1)).strftime('%Y-%m-%d')"/>
+    <field name="bar_mode">grouped</field>
+    <field name="layout_positioned" eval="True"/>
+    <field name="layout_x">552</field>
+    <field name="layout_y">120</field>
+    <field name="layout_width">632</field>
+    <field name="layout_height">520</field>
+    <field name="limit">0</field>
+    <field name="number_units">auto</field>
+    <field name="decimal_places">2</field>
+  </record>
+  <record id="widget_finance_er_title" model="bi.dashboard.widget">
+    <field name="name">ESTADO DE RESULTADOS</field>
+    <field name="dashboard_id" ref="dashboard_finance_income"/>
+    <field name="page_id" ref="page_finance_income"/>
+    <field name="data_source_id" ref="source_finance_book"/>
+    <field name="widget_type">text</field>
+    <field name="layout_positioned" eval="True"/>
+    <field name="layout_x">16</field>
+    <field name="layout_y">16</field>
+    <field name="layout_width">920</field>
+    <field name="layout_height">60</field>
+    <field name="color">#174a79</field>
+    <field name="text_color">#ffffff</field>
+    <field name="decimal_places">2</field>
+    <field name="aggregation">count</field>
+    <field name="text_content">ESTADO DE RESULTADOS</field>
+    <field name="background_color">#172c4d</field>
+    <field name="font_size">22</field>
+  <field name="show_title" eval="False"/></record>
+  <record id="widget_finance_er_compare_button" model="bi.dashboard.widget">
+    <field name="name">Comparar años</field>
+    <field name="dashboard_id" ref="dashboard_finance_income"/>
+    <field name="page_id" ref="page_finance_income"/>
+    <field name="data_source_id" ref="source_finance_book"/>
+    <field name="widget_type">button</field>
+    <field name="layout_positioned" eval="True"/>
+    <field name="layout_x">952</field>
+    <field name="layout_y">16</field>
+    <field name="layout_width">232</field>
+    <field name="layout_height">60</field>
+    <field name="color">#174a79</field>
+    <field name="text_color">#253241</field>
+    <field name="decimal_places">2</field>
+    <field name="aggregation">count</field>
+    <field name="text_content">Comparar años</field>
+    <field name="button_action">go_to_page</field>
+    <field name="target_page_id" ref="page_finance_comparison"/>
+    <field name="button_icon">fa-arrow-right</field>
+  <field name="show_title" eval="False"/></record>
+  <record id="widget_finance_er_statement" model="bi.dashboard.widget">
+    <field name="name">Estado de resultados · cuentas desplegables</field>
+    <field name="dashboard_id" ref="dashboard_finance_income"/>
+    <field name="page_id" ref="page_finance_income"/>
+    <field name="data_source_id" ref="source_finance_book"/>
+    <field name="widget_type">financial_statement</field>
+    <field name="layout_positioned" eval="True"/>
+    <field name="layout_x">96</field>
+    <field name="layout_y">96</field>
+    <field name="layout_width">1008</field>
+    <field name="layout_height">1050</field>
+    <field name="color">#174a79</field>
+    <field name="text_color">#253241</field>
+    <field name="decimal_places">2</field>
+    <field name="aggregation">count</field>
+    <field name="finance_compare">none</field>
+    <field name="number_units">none</field>
+    <field name="show_title" eval="False"/>
+  </record>
+  <record id="widget_finance_er_comparison" model="bi.dashboard.widget">
+    <field name="name">Estado de resultados · comparación anual</field>
+    <field name="dashboard_id" ref="dashboard_finance_income"/>
+    <field name="page_id" ref="page_finance_comparison"/>
+    <field name="data_source_id" ref="source_finance_book"/>
+    <field name="widget_type">financial_statement</field>
+    <field name="layout_positioned" eval="True"/>
+    <field name="layout_x">16</field>
+    <field name="layout_y">96</field>
+    <field name="layout_width">1168</field>
+    <field name="layout_height">1050</field>
+    <field name="color">#174a79</field>
+    <field name="text_color">#253241</field>
+    <field name="decimal_places">2</field>
+    <field name="aggregation">count</field>
+    <field name="finance_compare">previous_year</field>
+    <field name="number_units">none</field>
+    <field name="show_title" eval="False"/>
+  </record>
+  <record id="widget_finance_er_comparison_title" model="bi.dashboard.widget">
+    <field name="name">COMPARACIÓN ANUAL</field>
+    <field name="dashboard_id" ref="dashboard_finance_income"/>
+    <field name="page_id" ref="page_finance_comparison"/>
+    <field name="data_source_id" ref="source_finance_book"/>
+    <field name="widget_type">text</field>
+    <field name="layout_positioned" eval="True"/>
+    <field name="layout_x">16</field>
+    <field name="layout_y">16</field>
+    <field name="layout_width">920</field>
+    <field name="layout_height">60</field>
+    <field name="color">#174a79</field>
+    <field name="text_color">#ffffff</field>
+    <field name="decimal_places">2</field>
+    <field name="aggregation">count</field>
+    <field name="text_content">ESTADO DE RESULTADOS · COMPARACIÓN ANUAL</field>
+    <field name="background_color">#172c4d</field>
+    <field name="font_size">20</field>
+  <field name="show_title" eval="False"/></record>
+  <record id="widget_finance_er_back_button" model="bi.dashboard.widget">
+    <field name="name">Volver al resultado</field>
+    <field name="dashboard_id" ref="dashboard_finance_income"/>
+    <field name="page_id" ref="page_finance_comparison"/>
+    <field name="data_source_id" ref="source_finance_book"/>
+    <field name="widget_type">button</field>
+    <field name="layout_positioned" eval="True"/>
+    <field name="layout_x">952</field>
+    <field name="layout_y">16</field>
+    <field name="layout_width">232</field>
+    <field name="layout_height">60</field>
+    <field name="color">#174a79</field>
+    <field name="text_color">#253241</field>
+    <field name="decimal_places">2</field>
+    <field name="aggregation">count</field>
+    <field name="text_content">Volver al resultado</field>
+    <field name="button_action">go_to_page</field>
+    <field name="target_page_id" ref="page_finance_income"/>
+    <field name="button_icon">fa-arrow-left</field>
+  <field name="show_title" eval="False"/></record>
+</odoo>

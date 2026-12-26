@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<odoo>
+    <record id="res_config_settings_resource_availability_view_form" model="ir.ui.view">
+        <field name="name">res.config.settings.resource.availability.view.form</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="planning.res_config_settings_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//block[@name='planning']" position="after">
+                <block title="Disponibilidad de recursos" name="planning_resource_availability">
+                    <setting help="Utilización resultante a partir de la cual se advierte sobrecarga al asignar consultores">
+                        <field name="planning_overload_threshold"/>
+                    </setting>
+                    <setting help="Crea un evento de calendario (sincronizado con Google) por cada turno publicado con «Enviar a calendario» y por cada visita de Servicio de Campo, con el gerente del proyecto como organizador y los consultores o técnicos como asistentes. Apagado no se crean ni actualizan eventos">
+                        <field name="planning_calendar_bridge"/>
+                    </setting>
+                    <setting help="Porcentaje de la capacidad de cada consultor reservado para soporte; se descuenta de la capacidad neta de los indicadores">
+                        <field name="planning_support_reserve"/>
+                    </setting>
+                    <setting help="Porcentaje de la capacidad neta semanal que cada consultor debe registrar antes del lunes a las 10:00; si no, él y su jefe reciben una actividad">
+                        <field name="timesheet_registration_threshold"/>
+                    </setting>
+                    <setting string="Resumen semanal" help="El lunes a las 7:00 se envía por correo el resumen con las cifras fuera de meta de la semana anterior. Estos usuarios (Gerencia) lo reciben completo; cada gerente de proyecto y jefe directo recibe lo suyo">
+                        <field name="pmo_summary_user_ids" widget="many2many_tags" options="{'no_create': True}"/>
+                    </setting>
+                    <setting help="Score = 100000·Especialidad + 10·Horas libres + ws·Seniority + wc·Continuidad − wk·Costo/hora. Con los pesos en 0 se ordena por especialidad y horas libres.">
+                        <div class="content-group">
+                            <div class="row">
+                                <label for="planning_score_seniority_weight" class="col-lg-6 o_light_label"/>
+                                <field name="planning_score_seniority_weight" class="col-lg-4"/>
+                            </div>
+                            <div class="row">
+                                <label for="planning_score_continuity_weight" class="col-lg-6 o_light_label"/>
+                                <field name="planning_score_continuity_weight" class="col-lg-4"/>
+                            </div>
+                            <div class="row">
+                                <label for="planning_score_cost_weight" class="col-lg-6 o_light_label"/>
+                                <field name="planning_score_cost_weight" class="col-lg-4"/>
+                            </div>
+                        </div>
+                    </setting>
+                </block>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="res_config_settings_project_phases_view_form" model="ir.ui.view">
+        <field name="name">res.config.settings.project.phases.view.form</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="project.res_config_settings_view_form"/>
+        <field name="arch" type="xml">
+            <setting id="project_stages" position="after">
+                <setting id="project_auto_phases" help="Al crear un proyecto se crea una tarea por cada etapa de proyecto marcada como fase, y la etapa del proyecto avanza con las fases" invisible="not group_project_stages">
+                    <field name="project_auto_phases"/>
+                </setting>
+            </setting>
+        </field>
+    </record>
+</odoo>

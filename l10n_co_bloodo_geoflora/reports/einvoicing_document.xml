@@ -211,8 +211,12 @@
                     </thead>
                     <tbody class="invoice_tbody">
                         <t t-foreach="rg_categories" t-as="rg_category">
-                            <tr style="background-color: #e6e6e6; border-top: 1px solid black;">
-                                <td colspan="99"><strong><t t-out="rg_t('CATEGORÍA: ')"/><t t-out="rg_category['name'].upper()"/></strong></td>
+                            <tr t-if="not rg_category['individual']" style="background-color: #e6e6e6; border-top: 1px solid black;">
+                                <td colspan="99"><strong t-out="rg_category['header']"/></td>
+                            </tr>
+                            <!-- Líneas sin el atributo de agrupación: una a una, sin encabezado ni subtotal -->
+                            <tr t-if="rg_category['individual']" style="border-top: 1px solid black;">
+                                <td colspan="99" style="padding: 0;"/>
                             </tr>
                             <tr t-foreach="rg_category['groups']" t-as="rg_group">
                                 <td><span t-out="rg_group['description']"/></td>
@@ -231,7 +235,7 @@
                                     <span class="text-nowrap" t-out="rg_group['subtotal']" t-options="{'widget': 'monetary', 'display_currency': doc.currency_id}"/>
                                 </td>
                             </tr>
-                            <tr style="border-top: 1px solid black; border-bottom: 1px solid black;">
+                            <tr t-if="not rg_category['individual']" style="border-top: 1px solid black; border-bottom: 1px solid black;">
                                 <td><strong><t t-out="rg_t('Subtotal ')"/><t t-out="rg_category['name']"/></strong></td>
                                 <td class="text-right">
                                     <strong t-if="rg_category['quantity'] is not False" t-out="rg_category['quantity']" t-options="{'widget': 'float', 'decimal_precision': 'Product Unit'}"/>
@@ -251,7 +255,7 @@
             <!-- Información WebFlor de los pedidos de origen -->
             <t t-set="rg_webflor" t-value="doc._get_rg_webflor_data()"/>
             <div t-if="rg_webflor" class="row mt-1" style="page-break-inside: avoid; font-family: arial, sans-serif;">
-                <div class="col-6">
+                <div t-if="rg_webflor['general']" class="col-6">
                     <table class="table-sm invoice_line_table rg_compact" name="webflor_general">
                         <thead>
                             <tr><th colspan="2" class="text-center"><span t-out="rg_t('INFORMACIÓN WEBFLOR')"/></th></tr>
@@ -283,9 +287,10 @@
             <t t-set="rg_price_digits" t-value="doc.env['decimal.precision'].precision_get('Product Price')"/>
         </xpath>
 
-        <!-- Totales -->
+        <!-- Totales: junto a los totales van los Términos y condiciones de la
+             factura; la resolución de la DIAN pasa al lugar de las notas finales. -->
         <xpath expr="//div[@id='resolution']/span" position="replace">
-            <span t-out="doc._rg_field_text(doc.journal_id, 'resolution_text')"/>
+            <span t-if="doc.narration" t-field="doc.narration"/>
         </xpath>
         <xpath expr="//b[text()='Tipo de moneda']" position="replace">
             <b t-out="rg_t('Tipo de moneda')"/>
@@ -365,6 +370,9 @@
         </xpath>
         <xpath expr="//span[@t-raw='doc.company_id.tributary_information']" position="replace">
             <span class="p_info" t-raw="doc._rg_field_text(doc.company_id, 'tributary_information')"/>
+        </xpath>
+        <xpath expr="//t[@t-if='doc.narration']" position="replace">
+            <span class="p_info" t-out="doc._rg_field_text(doc.journal_id, 'resolution_text')"/>
         </xpath>
 
         <!-- Pie -->

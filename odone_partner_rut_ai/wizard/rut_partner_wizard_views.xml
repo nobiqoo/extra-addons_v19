@@ -1,0 +1,252 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="rut_partner_wizard_view_form" model="ir.ui.view">
+        <field name="name">rut.partner.wizard.form</field>
+        <field name="model">rut.partner.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Tercero desde el RUT">
+                <field name="state" invisible="1"/>
+                <field name="mode" invisible="1"/>
+                <field name="blocking" invisible="1"/>
+                <field name="company_id" invisible="1"/>
+                <field name="rut_mimetype" invisible="1"/>
+                <field name="duplicate_id" invisible="1"/>
+                <field name="fiscal_position_count" invisible="1"/>
+                <field name="nit" invisible="1"/>
+                <field name="has_attached_rut" invisible="1"/>
+                <field name="pending_fields" invisible="1"/>
+
+                <group invisible="state != 'upload'">
+                    <group>
+                        <field name="mode" widget="radio" string="¿Qué quiere hacer?"/>
+                        <field name="partner_id" invisible="mode != 'update'" required="mode == 'update'"
+                               options="{'no_create': True}"/>
+                        <field name="rut_file" filename="rut_filename"
+                               required="mode == 'create' or not has_attached_rut"/>
+                        <field name="rut_filename" invisible="1"/>
+                        <field name="bank_file" filename="bank_file_name"/>
+                        <field name="bank_file_name" invisible="1"/>
+                        <div colspan="2" invisible="mode != 'update' or not has_attached_rut">
+                            <button name="action_use_attached_rut" type="object" icon="fa-paperclip"
+                                    class="btn-link" string="Usar el RUT que ya tiene adjunto el contacto"/>
+                        </div>
+                    </group>
+                    <group string="El tercero es">
+                        <field name="is_customer"/>
+                        <field name="is_supplier"/>
+                    </group>
+                    <div class="text-muted" colspan="2">
+                        RUT de la DIAN en PDF, JPG o PNG (máximo 10 MB). El PDF descargado de la DIAN se lee
+                        sin IA; los escaneados y las fotos los lee el agente de IA configurado en Ajustes.
+                    </div>
+                </group>
+
+                <div class="row" invisible="state != 'review'">
+                    <div class="col-lg-4">
+                        <field name="rut_file" widget="pdf_viewer" readonly="1" nolabel="1"
+                               invisible="rut_mimetype != 'application/pdf'"/>
+                        <field name="rut_file" widget="image" readonly="1" nolabel="1"
+                               invisible="rut_mimetype == 'application/pdf'"/>
+                    </div>
+                    <div class="col-lg-8">
+                        <div class="alert alert-info" role="status" invisible="mode != 'update' or not partner_id">
+                            Actualización de <field name="partner_id" readonly="1" class="fw-bold"/>: marque en
+                            la pestaña Diferencias los campos que quiere aplicar.
+                        </div>
+                        <div class="alert alert-warning" role="status" invisible="not ai_error">
+                            <field name="ai_error" readonly="1"/>
+                        </div>
+                        <notebook>
+                            <page string="Revisión" name="review">
+                                <div class="border border-warning rounded p-2 mb-3" invisible="not pending_fields">
+                                    <h5 class="text-warning-emphasis">Completar lo que falta</h5>
+                                    <p class="text-muted small mb-1">
+                                        El RUT no trajo estos datos o no se encontraron en Odoo: elíjalos o escríbalos aquí.
+                                    </p>
+                                    <group>
+                                        <field name="id_type_id" placeholder="Elija el tipo de documento…" class="border-bottom" options="{'no_create': True}"
+                                               invisible="not pending_fields or ',id_type_id,' not in pending_fields"/>
+                                        <field name="vat" placeholder="Escriba el número…" class="border-bottom" invisible="not pending_fields or ',vat,' not in pending_fields"/>
+                                        <field name="dv" placeholder="Escriba el DV…" class="border-bottom" invisible="not pending_fields or ',dv,' not in pending_fields"/>
+                                        <field name="company_name" placeholder="Escriba la razón social…" class="border-bottom" invisible="not pending_fields or ',company_name,' not in pending_fields"/>
+                                        <field name="lastname1" placeholder="Escriba el primer apellido…" class="border-bottom" invisible="not pending_fields or ',lastname1,' not in pending_fields"/>
+                                        <field name="name1" placeholder="Escriba el primer nombre…" class="border-bottom" invisible="not pending_fields or ',name1,' not in pending_fields"/>
+                                        <field name="country_id" placeholder="Elija el país…" class="border-bottom" options="{'no_create': True}"
+                                               invisible="not pending_fields or ',country_id,' not in pending_fields"/>
+                                        <field name="state_id" placeholder="Elija el departamento…" class="border-bottom" options="{'no_create': True}"
+                                               invisible="not pending_fields or ',state_id,' not in pending_fields"/>
+                                        <field name="city_id" placeholder="Elija la ciudad…" class="border-bottom" options="{'no_create': True}"
+                                               invisible="not pending_fields or ',city_id,' not in pending_fields"/>
+                                        <field name="street" placeholder="Escriba la dirección…" class="border-bottom" invisible="not pending_fields or ',street,' not in pending_fields"/>
+                                        <field name="email" placeholder="Escriba el correo…" class="border-bottom" invisible="not pending_fields or ',email,' not in pending_fields"/>
+                                        <field name="phone" placeholder="Escriba el teléfono…" class="border-bottom" invisible="not pending_fields or ',phone,' not in pending_fields"/>
+                                        <field name="ciiu_main_id" placeholder="Elija la actividad CIIU…" class="border-bottom" options="{'no_create': True}"
+                                               invisible="not pending_fields or ',ciiu_main_id,' not in pending_fields"/>
+                                        <field name="tax_scheme_id" placeholder="Elija la responsabilidad fiscal…" class="border-bottom" options="{'no_create': True}"
+                                               invisible="not pending_fields or ',tax_scheme_id,' not in pending_fields"/>
+                                        <field name="obligation_ids" placeholder="Elija las obligaciones…" class="border-bottom" widget="many2many_tags" options="{'no_create': True}"
+                                               invisible="not pending_fields or ',obligation_ids,' not in pending_fields"/>
+                                        <field name="fiscal_position_id" placeholder="Elija la posición fiscal…" class="border-bottom" options="{'no_create': True}"
+                                               invisible="not pending_fields or ',fiscal_position_id,' not in pending_fields"/>
+                                        <field name="rut_date" placeholder="Fecha del RUT…" class="border-bottom" invisible="not pending_fields or ',rut_date,' not in pending_fields"/>
+                                    </group>
+                                </div>
+                                <div class="mb-3" invisible="not extra_ids">
+                                    <h5>Otros datos del RUT</h5>
+                                    <p class="text-muted small mb-1">
+                                        Datos que no tienen un campo propio en el contacto: elija en "Guardar en" dónde
+                                        quiere guardarlos, o déjelo vacío para no guardarlos.
+                                    </p>
+                                    <field name="extra_ids" nolabel="1">
+                                        <list editable="bottom" create="0" delete="0">
+                                            <field name="label"/>
+                                            <field name="value"/>
+                                            <field name="target"/>
+                                        </list>
+                                    </field>
+                                </div>
+                                <field name="check_html" nolabel="1"/>
+                            </page>
+                            <page string="Datos" name="data">
+                                <group>
+                                    <group string="Identificación">
+                                        <field name="company_type"/>
+                                        <field name="id_type_id" options="{'no_create': True}"/>
+                                        <field name="vat"/>
+                                        <field name="dv"/>
+                                        <field name="company_name" invisible="company_type != 'company'"/>
+                                        <field name="lastname1" invisible="company_type != 'person'"/>
+                                        <field name="lastname2" invisible="company_type != 'person'"/>
+                                        <field name="name1" invisible="company_type != 'person'"/>
+                                        <field name="name2" invisible="company_type != 'person'"/>
+                                        <field name="commercial_name"/>
+                                        <field name="rut_date"/>
+                                    </group>
+                                    <group string="Ubicación y contacto">
+                                        <field name="country_id" options="{'no_create': True}"/>
+                                        <field name="state_id" options="{'no_create': True}"/>
+                                        <field name="city_id" options="{'no_create': True}"/>
+                                        <field name="street"/>
+                                        <field name="zip"/>
+                                        <field name="email"/>
+                                        <field name="edi_email"/>
+                                        <field name="phone"/>
+                                    </group>
+                                    <group string="Datos tributarios">
+                                        <field name="ciiu_main_id" options="{'no_create': True}"/>
+                                        <field name="ciiu_other_ids" widget="many2many_tags" options="{'no_create': True}"/>
+                                        <field name="tax_scheme_id" options="{'no_create': True}"/>
+                                        <field name="fiscal_regimen"/>
+                                        <field name="obligation_ids" widget="many2many_tags" options="{'no_create': True}"/>
+                                        <field name="fiscal_position_id" options="{'no_create': True}"/>
+                                    </group>
+                                    <group string="El tercero es">
+                                        <field name="is_customer"/>
+                                        <field name="is_supplier"/>
+                                    </group>
+                                </group>
+                            </page>
+                            <page string="Diferencias" name="differences" invisible="mode != 'update'">
+                                <group>
+                                    <field name="only_empty" widget="boolean_toggle"/>
+                                </group>
+                                <field name="line_ids" nolabel="1">
+                                    <list editable="bottom" create="0" delete="0" decoration-muted="not apply">
+                                        <field name="field_name" column_invisible="1"/>
+                                        <field name="apply" widget="boolean_toggle"/>
+                                        <field name="label"/>
+                                        <field name="current_value"/>
+                                        <field name="new_value"/>
+                                    </list>
+                                </field>
+                            </page>
+                            <page string="Lectura" name="reading">
+                                <group>
+                                    <field name="ai_used"/>
+                                    <field name="ai_provider" invisible="not ai_used"/>
+                                    <field name="ai_model" invisible="not ai_used"/>
+                                    <field name="ai_tokens" invisible="not ai_used"/>
+                                </group>
+                            </page>
+                        </notebook>
+                    </div>
+                </div>
+
+                <footer>
+                    <button name="action_read" type="object" string="Leer RUT" class="btn-primary"
+                            invisible="state != 'upload'" data-hotkey="q"/>
+                    <button name="action_create_partner" type="object" string="Crear tercero" class="btn-primary"
+                            invisible="state != 'review' or mode != 'create' or blocking" data-hotkey="q"/>
+                    <button name="action_apply_changes" type="object" string="Aplicar cambios" class="btn-primary"
+                            invisible="state != 'review' or mode != 'update' or blocking" data-hotkey="q"/>
+                    <span class="text-danger align-self-center" invisible="state != 'review' or not blocking">
+                        Corrija los campos en rojo para continuar.
+                    </span>
+                    <button string="Cancelar" class="btn-secondary" special="cancel" data-hotkey="x"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_rut_partner_wizard" model="ir.actions.act_window">
+        <field name="name">Crear desde RUT</field>
+        <field name="res_model">rut.partner.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+        <field name="context">{'default_mode': 'create', 'dialog_size': 'extra-large'}</field>
+        <field name="group_ids" eval="[(4, ref('group_partner_rut'))]"/>
+    </record>
+
+    <record id="action_rut_partner_wizard_update" model="ir.actions.act_window">
+        <field name="name">Completar o actualizar con RUT</field>
+        <field name="res_model">rut.partner.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+        <field name="context">{'default_mode': 'update', 'dialog_size': 'extra-large'}</field>
+        <field name="binding_model_id" ref="base.model_res_partner"/>
+        <field name="binding_view_types">list,form</field>
+        <field name="group_ids" eval="[(4, ref('group_partner_rut'))]"/>
+    </record>
+
+    <!-- Same assistant from Accounting: the partner comes already marked as customer or vendor -->
+    <record id="action_rut_partner_wizard_customer" model="ir.actions.act_window">
+        <field name="name">Crear cliente desde RUT</field>
+        <field name="res_model">rut.partner.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+        <field name="context">{'default_mode': 'create', 'default_is_customer': True, 'dialog_size': 'extra-large'}</field>
+        <field name="group_ids" eval="[(4, ref('group_partner_rut'))]"/>
+    </record>
+
+    <record id="action_rut_partner_wizard_supplier" model="ir.actions.act_window">
+        <field name="name">Crear proveedor desde RUT</field>
+        <field name="res_model">rut.partner.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+        <field name="context">{'default_mode': 'create', 'default_is_supplier': True, 'dialog_size': 'extra-large'}</field>
+        <field name="group_ids" eval="[(4, ref('group_partner_rut'))]"/>
+    </record>
+
+    <menuitem id="menu_rut_partner_wizard_customer"
+              name="Crear cliente desde RUT"
+              parent="account.menu_finance_receivables"
+              action="action_rut_partner_wizard_customer"
+              groups="group_partner_rut"
+              sequence="111"/>
+
+    <menuitem id="menu_rut_partner_wizard_supplier"
+              name="Crear proveedor desde RUT"
+              parent="account.menu_finance_payables"
+              action="action_rut_partner_wizard_supplier"
+              groups="group_partner_rut"
+              sequence="201"/>
+
+    <menuitem id="menu_rut_partner_wizard"
+              name="Crear desde RUT"
+              parent="contacts.menu_contacts"
+              action="action_rut_partner_wizard"
+              groups="group_partner_rut"
+              sequence="3"/>
+
+</odoo>

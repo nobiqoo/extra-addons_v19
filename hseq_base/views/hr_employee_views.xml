@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_employee_form_hseq" model="ir.ui.view">
+        <field name="name">hr.employee.form.hseq</field>
+        <field name="model">hr.employee</field>
+        <field name="inherit_id" ref="hr.view_employee_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//page[@name='hr_settings']" position="before">
+                <page string="SST" name="hseq">
+                    <group>
+                        <group string="Afiliación">
+                            <field name="hseq_work_center_id"/>
+                            <field name="hseq_risk_class_id"/>
+                            <field name="hseq_link_type"/>
+                            <field name="hseq_is_minor" invisible="not hseq_is_minor"/>
+                        </group>
+                        <group string="Tallas de dotación">
+                            <field name="hseq_shirt_size"/>
+                            <field name="hseq_pants_size"/>
+                            <field name="hseq_shoe_size"/>
+                        </group>
+                    </group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_employee_filter_hseq" model="ir.ui.view">
+        <field name="name">hr.employee.search.hseq</field>
+        <field name="model">hr.employee</field>
+        <field name="inherit_id" ref="hr.view_employee_filter"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='job_id']" position="after">
+                <field name="hseq_work_center_id"/>
+            </xpath>
+            <xpath expr="//group" position="inside">
+                <filter name="group_hseq_work_center" string="Centro de trabajo SST"
+                        context="{'group_by': 'hseq_work_center_id'}"/>
+                <filter name="group_hseq_risk_class" string="Clase de riesgo ARL"
+                        context="{'group_by': 'hseq_risk_class_id'}"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

@@ -171,7 +171,30 @@ class AccountauxiliaryWizard(models.Model):
                                r['date'], r['move'], not r['bold']]
             )
             query_data = self._add_initial_final(query_data)
+        if self._has_import_column():
+            query_data = [self._with_import_column(row) for row in query_data]
         return {'report_data': query_data and query_data or []}
+
+    def _has_import_column(self):
+        """Columna «Importación» si los apuntes la tienen (módulo de importaciones instalado) y
+        alguna de las compañías activas usa las funciones avanzadas de importación."""
+        if 'import_names' not in self.env['account.move.line']._fields:
+            return False
+        companies = self.env.companies
+        return 'purchase_import_advanced' in companies._fields and any(
+            companies.mapped('purchase_import_advanced'))
+
+    @api.model
+    def _with_import_column(self, row):
+        """La columna va después de «Línea» en todas las filas, también en las de totales."""
+        new_row = {}
+        for key, value in row.items():
+            if key == 'import_name':
+                continue
+            new_row[key] = value
+            if key == 'line':
+                new_row['import_name'] = row.get('import_name') or ''
+        return new_row
 
     def _execute_query(self, query):
         self.env.cr.execute(query)
@@ -200,6 +223,10 @@ class AccountauxiliaryWizard(models.Model):
             am.name as move,
             aml.name as line,
         """
+        if self._has_import_column():
+            query += """
+            aml.import_names as import_name,
+            """
 
         if self.currency_by:
             query += """
@@ -665,6 +692,8 @@ class AccountauxiliaryWizard(models.Model):
             ('move', _('Move')),
             ('line', _('Line')),
         ]
+        if self._has_import_column():
+            report_header += [('import_name', _('Importación'))]
 
         if self.currency_by:
             report_header += [

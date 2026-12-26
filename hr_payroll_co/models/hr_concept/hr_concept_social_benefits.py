@@ -857,6 +857,80 @@ class HrConcept(models.Model):
             'log_ids': logs
         }
 
+    def _CES_FOND(self, data_payslip):
+        """Cesantías del año anterior consignadas al fondo: se liquidan en la
+        nómina de febrero y se pagan al fondo (NETO_CES_FOND), no al empleado."""
+        fiscal_code = data_payslip['contract'].fiscal_type_id.code
+        if fiscal_code in ('12', '23'):
+            return
+
+        if not self._apply_labor_reform(data_payslip) and fiscal_code == '19':
+            return
+
+        if data_payslip['contract'].contract_type_id.type_class == 'int':
+            return
+
+        if data_payslip['period'].end.month != 2:
+            raise ValidationError(
+                'Las cesantías consignadas al fondo solo se pueden calcular en nóminas de Febrero.')
+
+        date_ref = data_payslip['period'].end - relativedelta(years=1)
+        date_from = date_ref.replace(month=1, day=1)
+        date_to = date_ref.replace(month=12, day=31)
+
+        if date_to < data_payslip['contract'].date_start:
+            return
+
+        logs = self._initialize_logs(data_payslip)
+
+        if date_from < data_payslip['contract'].date_start:
+            date_from = data_payslip['contract'].date_start
+
+        if data_payslip['contract'].apprentice_to_worker_date and data_payslip['contract'].apprentice_to_worker_date > date_from:
+            date_from = data_payslip['contract'].apprentice_to_worker_date
+
+        if fiscal_code == '19':
+            labor_reform_start_date = self.get_labor_reform_start_date()
+            if date_from < labor_reform_start_date:
+                date_from = labor_reform_start_date
+
+        base, qty, accrued_ces_fond = self._compute_social_benefits(
+            data_payslip, date_from, date_to, True, logs)
+
+        payment_period = {'start': data_payslip['period'].end.replace(
+            month=1, day=1), 'end': data_payslip['period'].end}
+        total_previous = {}
+        concepts = ('CES_FOND',)
+        self._get_total_concepts(
+            data_payslip['cr'], total_previous, payment_period, data_payslip['contract'].id, concepts)
+        ces_fond_paid = total_previous.get('CES_FOND', 0)
+
+        last_year_period = {'start': date_from, 'end': date_to}
+        total_previous = {}
+        concepts = ('CES_PART',)
+        self._get_total_concepts(
+            data_payslip['cr'], total_previous, last_year_period, data_payslip['contract'].id, concepts)
+        ces_part_paid = total_previous.get('CES_PART', 0)
+
+        total = accrued_ces_fond - ces_fond_paid - ces_part_paid
+        data_payslip['CES_FOND'] = total
+        logs['total'] = total
+        return {
+            'name': self.name,
+            'payslip_id': data_payslip['payslip_id'],
+            'category': self.category,
+            'value': base,
+            'qty': qty,
+            'rate': 100,
+            'total': total,
+            'origin': 'local',
+            'concept_id': self.id,
+            'leave_id': None,
+            'novelty_id': None,
+            'overtime_id': None,
+            'log_ids': logs
+        }
+
     def _ICESLY(self, data_payslip):
         fiscal_code = data_payslip['contract'].fiscal_type_id.code
         if fiscal_code in ('12', '23'):
@@ -880,6 +954,9 @@ class HrConcept(models.Model):
                 date_from = data_payslip['contract'].date_start
             if data_payslip['contract'].settlement_date and date_to > data_payslip['contract'].settlement_date:
                 date_to = data_payslip['contract'].settlement_date
+
+            if data_payslip['contract'].apprentice_to_worker_date and data_payslip['contract'].apprentice_to_worker_date > date_from:
+                date_from = data_payslip['contract'].apprentice_to_worker_date
 
             if fiscal_code == '19':
                 labor_reform_start_date = self.get_labor_reform_start_date()
@@ -1066,6 +1143,9 @@ class HrConcept(models.Model):
         if date_from < data_payslip['contract'].date_start:
             date_from = data_payslip['contract'].date_start
 
+        if data_payslip['contract'].apprentice_to_worker_date and data_payslip['contract'].apprentice_to_worker_date > date_from:
+            date_from = data_payslip['contract'].apprentice_to_worker_date
+
         if fiscal_code == '19':
             labor_reform_start_date = self.get_labor_reform_start_date()
             if date_from < labor_reform_start_date:
@@ -1075,13 +1155,27 @@ class HrConcept(models.Model):
             data_payslip, date_from, date_to)
 
         current_period = {'start': date_from, 'end': date_to}
-        data_payslip['accrued_ces_part'] = (total, qty, current_period)
 
         total_previous = {}
         concepts = ('CES_PART',)
         self._get_total_concepts(
             data_payslip['cr'], total_previous, current_period, data_payslip['contract'].id, concepts)
         total -= total_previous.get('CES_PART', 0)
+
+        # Retiro parcial por novedad (art. 102 Ley 50 de 1990): se paga el valor
+        # de la novedad hasta el saldo disponible; si ya se pagó todo, nada.
+        novelty_id = None
+        novelty_lines = data_payslip.get('ces_part_novelties')
+        if novelty_lines:
+            requested = sum(line.amount for line in novelty_lines)
+            total = max(0, min(requested, round(total)))
+            if len(novelty_lines) == 1:
+                novelty_id = novelty_lines[0].novelty_id.id
+            if not total:
+                return
+
+        # ICES_PART liquida los intereses sobre el valor efectivamente pagado
+        data_payslip['accrued_ces_part'] = (total, qty, current_period)
 
         return {
             'name': self.name,
@@ -1094,24 +1188,24 @@ class HrConcept(models.Model):
             'origin': 'local',
             'concept_id': self.id,
             'leave_id': None,
-            'novelty_id': None,
+            'novelty_id': novelty_id,
             'overtime_id': None,
         }
 
     def _ICES_PART(self, data_payslip):
         if 'accrued_ces_part' not in data_payslip:
+            # Por novedad, CES_PART no liquida nada si no hay saldo o si el
+            # contrato no causa cesantías: no hay intereses que pagar.
+            if data_payslip.get('ces_part_novelties'):
+                return
             raise ValidationError(
                 'No se ha calculado cesantías parciales')
 
+        # Intereses proporcionales sobre el valor de cesantías pagado en esta
+        # nómina; los retiros anteriores ya liquidaron sus propios intereses.
         accrued_ces_part, qty, current_period = data_payslip['accrued_ces_part']
         rate = 0.12 * qty / data_payslip['contract'].get_benefits_days_base()
         total = accrued_ces_part * rate
-
-        total_previous = {}
-        concepts = ('ICES_PART',)
-        self._get_total_concepts(
-            data_payslip['cr'], total_previous, current_period, data_payslip['contract'].id, concepts)
-        total -= total_previous.get('CES_PART', 0)
 
         return {
             'name': self.name,
@@ -1603,10 +1697,13 @@ class HrConcept(models.Model):
                                   'vacaciones no tiene cuenta contable configurada.')
         partner_id = data_payslip['contract'].employee_id.partner_id
 
+        # Se busca por NIT: el empleado puede tener mas de un tercero
+        # (p. ej. contactos duplicados) con apuntes de la provision.
         prv_vac_previous = self.env['account.move.line'].search([
             ('account_id', '=', prv_vac_account.id),
             ('parent_state', '=', 'posted'),
-            ('partner_id', '=', partner_id.id)])
+            ('partner_id.vat', '=', partner_id.vat) if partner_id.vat
+            else ('partner_id', '=', partner_id.id)])
 
         prv_vac_previous_amount = sum(
             [x.credit - x.debit for x in prv_vac_previous])

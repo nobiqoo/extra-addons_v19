@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="hseq_work_center_view_list" model="ir.ui.view">
+        <field name="name">hseq.work.center.list</field>
+        <field name="model">hseq.work.center</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="code"/>
+                <field name="name"/>
+                <field name="city"/>
+                <field name="risk_class_id"/>
+                <field name="responsible_id" widget="many2one_avatar_user"/>
+                <field name="employee_count"/>
+                <field name="company_id" groups="base.group_multi_company"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="hseq_work_center_view_form" model="ir.ui.view">
+        <field name="name">hseq.work.center.form</field>
+        <field name="model">hseq.work.center</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_employees" type="object" class="oe_stat_button" icon="fa-users">
+                            <field name="employee_count" widget="statinfo" string="Trabajadores"/>
+                        </button>
+                    </div>
+                    <widget name="web_ribbon" title="Archivado" bg_color="text-bg-danger" invisible="active"/>
+                    <div class="oe_title">
+                        <h1><field name="name" placeholder="Ej.: Sede Bogotá - Planta"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="code"/>
+                            <field name="partner_id"/>
+                            <field name="city"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="active" invisible="1"/>
+                        </group>
+                        <group>
+                            <field name="risk_class_id"/>
+                            <field name="ciiu_code"/>
+                            <field name="responsible_id" widget="many2one_avatar_user"/>
+                            <field name="supervisor_ids" widget="many2many_tags_avatar"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Geocerca" name="geofence">
+                            <group>
+                                <field name="latitude"/>
+                                <field name="longitude"/>
+                                <field name="geofence_radius"/>
+                            </group>
+                        </page>
+                        <page string="Notas" name="notes">
+                            <field name="note"/>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="hseq_work_center_view_search" model="ir.ui.view">
+        <field name="name">hseq.work.center.search</field>
+        <field name="model">hseq.work.center</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name" filter_domain="['|', ('name', 'ilike', self), ('code', 'ilike', self)]"/>
+                <field name="responsible_id"/>
+                <filter name="archived" string="Archivados" domain="[('active', '=', False)]"/>
+                <group>
+                    <filter name="group_risk" string="Clase de riesgo" context="{'group_by': 'risk_class_id'}"/>
+                    <filter name="group_company" string="Compañía" context="{'group_by': 'company_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="hseq_work_center_action" model="ir.actions.act_window">
+        <field name="name">Centros de trabajo</field>
+        <field name="res_model">hseq.work.center</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Cree el primer centro de trabajo</p>
+            <p>Cada sede tiene su clase de riesgo, responsable SST y supervisores.</p>
+        </field>
+    </record>
+
+    <menuitem id="menu_hseq_work_center" action="hseq_work_center_action"
+              parent="menu_hseq_config" sequence="10"/>
+</odoo>

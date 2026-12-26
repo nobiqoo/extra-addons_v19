@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="res_config_settings_view_form_partner_approval" model="ir.ui.view">
+        <field name="name">res.config.settings.view.form.partner.approval</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="base_setup.res_config_settings_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//block[@name='contacts_setting_container']" position="inside">
+                <setting string="Aprobación de terceros" company_dependent="1"
+                         help="El tercero nuevo queda por aprobar y no se puede usar en ventas, compras, facturas ni pagos hasta que lo aprueben.">
+                    <field name="partner_approval_enabled"/>
+                    <div class="content-group" invisible="not partner_approval_enabled">
+                        <div class="row mt8">
+                            <label for="partner_approval_category_id" string="Tipo de aprobación" class="col-lg-4 o_light_label"/>
+                            <field name="partner_approval_category_id" required="partner_approval_enabled"/>
+                        </div>
+                        <div class="row">
+                            <label for="partner_approval_auto_request" string="Solicitar al crear" class="col-lg-4 o_light_label"/>
+                            <field name="partner_approval_auto_request"/>
+                        </div>
+                        <div class="text-muted small">Los aprobadores, el mínimo de aprobaciones y el orden se configuran
+                            en el tipo de aprobación (app Aprobaciones).</div>
+                    </div>
+                </setting>
+                <setting string="SAGRILAFT" company_dependent="1"
+                         help="Documentos que se piden a cada tercero; sin los obligatorios o vencidos no se puede aprobar.">
+                    <field name="sagrilaft_enabled"/>
+                    <div class="mt8" invisible="not sagrilaft_enabled">
+                        <button name="%(action_sagrilaft_document_type)d" type="action" icon="oi-arrow-right"
+                                string="Documentos requeridos" class="btn-link"/>
+                    </div>
+                </setting>
+            </xpath>
+        </field>
+    </record>
+
+</odoo>

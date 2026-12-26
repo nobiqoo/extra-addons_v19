@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="account_loans_co.LoanAmortizationTable">
+        <div class="o_loan_amortization_table w-100">
+            <t t-if="!resId">
+                <p class="text-muted p-3">Guarde el préstamo y calcule el plan con el botón «Calcular plan» o con el asistente estándar.</p>
+            </t>
+            <t t-elif="state.data">
+                <t t-set="data" t-value="state.data"/>
+                <div class="d-flex justify-content-end mb-2" t-if="data.can_add_charge">
+                    <button class="btn btn-sm btn-secondary" t-on-click="onAddCharge" t-att-disabled="state.busy">
+                        <i class="fa fa-plus me-1"/>Agregar concepto
+                    </button>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover align-middle o_loan_table">
+                        <thead>
+                            <tr>
+                                <th class="text-end">#</th>
+                                <th>Vence</th>
+                                <th class="text-end">Capital</th>
+                                <th class="text-end">Intereses</th>
+                                <t t-foreach="data.columns" t-as="col" t-key="col.id">
+                                    <th class="text-end" t-att-title="col.amount_type === 'fixed' ? 'Fijo' : 'Variable'">
+                                        <t t-esc="col.name"/>
+                                    </th>
+                                </t>
+                                <th class="text-end">IVA</th>
+                                <th class="text-end">Total cuota</th>
+                                <th class="text-end">Balance pendiente</th>
+                                <th class="text-center o_loan_sticky_col">Asiento</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr t-if="!data.rows.length">
+                                <td t-att-colspan="9 + data.columns.length" class="text-muted text-center">
+                                    Sin plan de amortización.
+                                </td>
+                            </tr>
+                            <t t-foreach="data.rows" t-as="row" t-key="row.id">
+                                <tr t-att-class="rowClass(row)">
+                                    <td class="text-end">
+                                        <t t-if="row.line_type === 'installment'" t-esc="row.sequence"/>
+                                    </td>
+                                    <td>
+                                        <t t-if="row.editable">
+                                            <input type="date" class="o_input o_loan_input_date" t-att-value="row.date"
+                                                   t-on-change="(ev) => this.onCellChange(row, 'date', ev)" t-att-disabled="state.busy"/>
+                                        </t>
+                                        <t t-else="">
+                                            <t t-esc="date(row.date)"/>
+                                        </t>
+                                        <span t-if="row.line_type !== 'installment'" class="badge text-bg-info ms-1" t-esc="row.line_type_label"/>
+                                        <span t-if="row.is_historical" class="badge text-bg-secondary ms-1">Histórica</span>
+                                    </td>
+                                    <t t-foreach="['principal', 'interest']" t-as="fname" t-key="fname">
+                                        <td class="text-end">
+                                            <t t-call="account_loans_co.LoanAmortizationCell">
+                                                <t t-set="field" t-value="fname"/>
+                                                <t t-set="value" t-value="row[fname]"/>
+                                            </t>
+                                        </td>
+                                    </t>
+                                    <t t-foreach="data.columns" t-as="col" t-key="col.id">
+                                        <td class="text-end">
+                                            <t t-call="account_loans_co.LoanAmortizationCell">
+                                                <t t-set="field" t-value="'charge_' + col.id"/>
+                                                <t t-set="value" t-value="row.charges[col.id]"/>
+                                            </t>
+                                        </td>
+                                    </t>
+                                    <td class="text-end">
+                                        <t t-call="account_loans_co.LoanAmortizationCell">
+                                            <t t-set="field" t-value="'vat_amount'"/>
+                                            <t t-set="value" t-value="row.vat_amount"/>
+                                        </t>
+                                    </td>
+                                    <td class="text-end fw-bold" t-esc="money(row.total_amount)"/>
+                                    <td class="text-end" t-esc="money(row.balance)"/>
+                                    <td class="text-center text-nowrap o_loan_sticky_col">
+                                        <t t-if="row.move_id">
+                                            <a href="#" t-on-click.prevent="() => this.onOpenMove(row)">
+                                                <i class="fa fa-check-circle text-success me-1"/><t t-esc="row.move_name"/>
+                                            </a>
+                                        </t>
+                                        <t t-elif="row.can_post">
+                                            <button class="btn btn-sm btn-primary" t-on-click="() => this.onPost(row)" t-att-disabled="state.busy">Causar</button>
+                                        </t>
+                                    </td>
+                                </tr>
+                            </t>
+                        </tbody>
+                        <tfoot t-if="data.rows.length">
+                            <tr class="fw-bold">
+                                <td colspan="2">Totales</td>
+                                <td class="text-end" t-esc="money(data.totals.principal)"/>
+                                <td class="text-end" t-esc="money(data.totals.interest)"/>
+                                <t t-foreach="data.columns" t-as="col" t-key="col.id">
+                                    <td class="text-end" t-esc="money(data.totals.charges[col.id])"/>
+                                </t>
+                                <td class="text-end" t-esc="money(data.totals.vat_amount)"/>
+                                <td class="text-end" t-esc="money(data.totals.total_amount)"/>
+                                <td colspan="2"/>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            </t>
+        </div>
+    </t>
+
+    <t t-name="account_loans_co.LoanAmortizationCell">
+        <t t-if="row.editable">
+            <input type="text" inputmode="decimal" class="o_input text-end o_loan_input"
+                   t-att-value="number(value)" t-att-disabled="state.busy"
+                   t-on-change="(ev) => this.onCellChange(row, field, ev)"/>
+        </t>
+        <t t-else="">
+            <t t-esc="number(value)"/>
+        </t>
+    </t>
+</templates>

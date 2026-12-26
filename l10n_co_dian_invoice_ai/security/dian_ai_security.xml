@@ -11,7 +11,7 @@
         <record id="rule_dian_ai_rule_company" model="ir.rule">
             <field name="name">Agente DIAN - Reglas: multicompañía</field>
             <field name="model_id" ref="model_dian_ai_rule"/>
-            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+            <field name="domain_force">['|', ('company_id', '=', False), ('company_id', 'in', company_ids)]</field>
         </record>
 
         <record id="rule_dian_ai_run_company" model="ir.rule">
@@ -21,4 +21,10 @@
         </record>
 
     </data>
+
+    <!-- The rule above is noupdate: bases installed before the rules of all companies get the domain here -->
+    <function model="ir.rule" name="write">
+        <value eval="[ref('rule_dian_ai_rule_company')]"/>
+        <value eval="{'domain_force': &quot;['|', ('company_id', '=', False), ('company_id', 'in', company_ids)]&quot;}"/>
+    </function>
 </odoo>

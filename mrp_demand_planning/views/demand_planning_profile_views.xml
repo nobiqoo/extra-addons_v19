@@ -1,0 +1,156 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="demand_planning_profile_view_list" model="ir.ui.view">
+        <field name="name">demand.planning.profile.list</field>
+        <field name="model">demand.planning.profile</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="sequence" widget="handle"/>
+                <field name="complete_name"/>
+                <field name="period"/>
+                <field name="history_source"/>
+                <field name="method"/>
+                <field name="service_level"/>
+                <field name="safety_stock_method"/>
+                <field name="lead_time_source"/>
+                <field name="planning_mode"/>
+                <field name="company_id" groups="base.group_multi_company" optional="show"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="demand_planning_profile_view_form" model="ir.ui.view">
+        <field name="name">demand.planning.profile.form</field>
+        <field name="model">demand.planning.profile</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_reset_from_parent" type="object" string="Restaurar desde el padre"
+                            invisible="not parent_id" confirm="Los parámetros vuelven a los del perfil padre. ¿Continuar?"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_items" type="object" class="oe_stat_button" icon="fa-cubes">
+                            <field name="item_count" widget="statinfo" string="Productos"/>
+                        </button>
+                    </div>
+                    <widget name="web_ribbon" title="Archivado" bg_color="text-bg-danger" invisible="active"/>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1><field name="name" placeholder="p. ej. Importados clase A"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="parent_id"/>
+                            <field name="overridden_display" invisible="not parent_id"/>
+                        </group>
+                        <group>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="active" invisible="1"/>
+                        </group>
+                    </group>
+                    <field name="description" placeholder="Cuándo usar este perfil..."/>
+                    <notebook>
+                        <page string="Historia" name="history">
+                            <group>
+                                <group string="Fuente">
+                                    <field name="period"/>
+                                    <field name="history_periods"/>
+                                    <field name="history_source"/>
+                                    <field name="date_base" invisible="history_source != 'sale'"/>
+                                    <field name="subtract_returns"/>
+                                    <field name="estimate_lost_sales"/>
+                                </group>
+                                <group string="Atípicos y picos">
+                                    <field name="outlier_method"/>
+                                    <field name="outlier_threshold" invisible="outlier_method == 'none'"/>
+                                    <field name="outlier_treatment" invisible="outlier_method == 'none'"/>
+                                    <field name="level_shift_periods" invisible="outlier_method == 'none'"/>
+                                    <field name="order_peak_factor"/>
+                                </group>
+                            </group>
+                        </page>
+                        <page string="Pronóstico" name="forecast">
+                            <group>
+                                <group>
+                                    <field name="method"/>
+                                    <field name="error_metric"/>
+                                    <field name="validation_periods"/>
+                                </group>
+                                <group>
+                                    <field name="horizon"/>
+                                    <field name="interval_level"/>
+                                </group>
+                            </group>
+                        </page>
+                        <page string="Abastecimiento" name="supply">
+                            <group>
+                                <group string="Stock de seguridad">
+                                    <field name="safety_stock_method"/>
+                                    <field name="service_level" invisible="safety_stock_method != 'service'"/>
+                                    <field name="safety_stock_days" invisible="safety_stock_method != 'days'"/>
+                                    <field name="safety_stock_fixed" invisible="safety_stock_method != 'fixed'"/>
+                                </group>
+                                <group string="Lead time">
+                                    <field name="lead_time_source"/>
+                                    <field name="lead_time_percentile" invisible="lead_time_source != 'real_percentile'"/>
+                                    <field name="lead_time_alert_percent"/>
+                                </group>
+                                <group string="Lote">
+                                    <field name="lot_policy"/>
+                                    <field name="lot_qty" invisible="lot_policy != 'fixed'"/>
+                                    <field name="lot_periods" invisible="lot_policy != 'periods'"/>
+                                    <field name="order_cost" invisible="lot_policy != 'eoq'"/>
+                                    <field name="holding_cost_percent" invisible="lot_policy != 'eoq'"/>
+                                    <field name="lot_min"/>
+                                </group>
+                                <group string="Ejecución">
+                                    <field name="planning_mode"/>
+                                    <field name="auto_replenish" invisible="planning_mode == 'none'"/>
+                                    <field name="frozen_periods" invisible="planning_mode != 'mps'"/>
+                                    <field name="orderpoint_basis" invisible="planning_mode != 'orderpoint'"/>
+                                    <field name="orderpoint_update_mode" invisible="planning_mode != 'orderpoint' or orderpoint_basis != 'forecast'"/>
+                                    <field name="orderpoint_change_percent" invisible="planning_mode != 'orderpoint' or orderpoint_basis != 'forecast'"/>
+                                </group>
+                            </group>
+                        </page>
+                        <page string="Perfiles hijos" name="children" invisible="not child_ids">
+                            <field name="child_ids" readonly="1">
+                                <list>
+                                    <field name="name"/>
+                                    <field name="overridden_display"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="demand_planning_profile_view_search" model="ir.ui.view">
+        <field name="name">demand.planning.profile.search</field>
+        <field name="model">demand.planning.profile</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="complete_name"/>
+                <filter name="archived" string="Archivados" domain="[('active', '=', False)]"/>
+                <filter name="group_mode" string="Planear con" context="{'group_by': 'planning_mode'}"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_demand_planning_profile" model="ir.actions.act_window">
+        <field name="name">Perfiles de planeación</field>
+        <field name="res_model">demand.planning.profile</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Cree un perfil de planeación</p>
+            <p>Un perfil reúne todas las reglas: periodo, método de pronóstico, atípicos, stock de seguridad,
+                lead time y lote. Un perfil hijo hereda del padre todo lo que no cambie.</p>
+        </field>
+    </record>
+
+</odoo>

@@ -1,0 +1,335 @@
+// Agente Financiero dashboard
+
+$gf-sana: #28a745;
+$gf-atencion: #f0ad4e;
+$gf-riesgo: #dc3545;
+$gf-sin-dato: #adb5bd;
+$gf-info: #2a78d6;
+
+$gf-zones: (
+    "sana": $gf-sana,
+    "atencion": $gf-atencion,
+    "riesgo": $gf-riesgo,
+    "sin_dato": $gf-sin-dato,
+    "info": $gf-info,
+);
+
+.o_gf_dashboard {
+    background-color: var(--body-bg, var(--bs-body-bg));
+
+    .o_gf_topbar {
+        position: sticky;
+        top: 0;
+        z-index: 5;
+        // Opaque: the cards must not show through when scrolling (--bs-body-bg is transparent in the backend)
+        background-color: $o-view-background-color;
+        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.06);
+    }
+
+    .o_gf_title {
+        font-weight: 600;
+    }
+
+    .o_gf_ask {
+        max-width: 960px;
+    }
+
+    .o_gf_month {
+        min-width: 150px;
+    }
+
+    .o_gf_analytic {
+        max-width: 240px;
+    }
+
+    .o_gf_tabs {
+        scrollbar-width: thin;
+
+        .nav-link {
+            font-weight: 500;
+        }
+    }
+
+    .o_gf_loading_overlay {
+        position: absolute;
+        inset: 0;
+        z-index: 4;
+        background-color: rgba(255, 255, 255, 0.45);
+    }
+
+    .o_gf_section_title {
+        font-size: 1.05rem;
+        font-weight: 600;
+        margin-bottom: 0.5rem;
+    }
+
+    // Responsive card grids
+    .o_gf_grid {
+        display: grid;
+        gap: 0.75rem;
+        grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    }
+
+    .o_gf_grid_sm {
+        grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+    }
+
+    .o_gf_grid_headline {
+        grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    }
+
+    .o_gf_grid_tiles {
+        grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    }
+
+    .o_gf_bsc_columns {
+        display: grid;
+        gap: 0.75rem;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+
+        @media (max-width: 1199.98px) {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        @media (max-width: 575.98px) {
+            grid-template-columns: 1fr;
+        }
+    }
+
+    .o_gf_bsc_radar {
+        max-width: 640px;
+    }
+
+    .o_gf_card {
+        border-radius: 0.5rem;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+    }
+
+    // KPI cards
+    .o_gf_kpi_card {
+        cursor: pointer;
+        transition: box-shadow 0.15s ease-in-out, transform 0.15s ease-in-out;
+
+        &:hover,
+        &:focus-visible {
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+            transform: translateY(-1px);
+            outline: none;
+        }
+    }
+
+    .o_gf_tile .o_gf_kpi_value {
+        font-size: 1.6rem;
+        white-space: nowrap;
+    }
+
+    .o_gf_kpi_value {
+        font-size: 1.75rem;
+        font-weight: 700;
+        line-height: 1.15;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .o_gf_kpi_text {
+        color: var(--bs-secondary-color, #6c757d);
+    }
+
+    .o_gf_kpi_action {
+        background-color: rgba($gf-atencion, 0.12);
+    }
+
+    .o_gf_kpi_formula code {
+        white-space: normal;
+        word-break: break-word;
+    }
+
+    .o_gf_glossary {
+        cursor: help;
+    }
+
+    // Zones: colored left border and badges
+    @each $zone, $color in $gf-zones {
+        .o_gf_zone_#{$zone} {
+            border-left: 5px solid $color !important;
+        }
+
+        .o_gf_zone_bg_#{$zone} {
+            background-color: $color;
+            color: if($zone == "atencion" or $zone == "sin_dato", #212529, #fff);
+        }
+    }
+
+    .o_gf_zone_badge {
+        font-weight: 600;
+        flex-shrink: 0;
+        max-width: none;
+        overflow: visible;
+    }
+
+    .o_gf_category {
+        cursor: pointer;
+
+        &:hover {
+            background-color: rgba(0, 0, 0, 0.02);
+        }
+    }
+
+    .o_gf_progress {
+        height: 6px;
+    }
+
+    .o_gf_reco + .o_gf_reco {
+        border-top: 1px solid var(--bs-border-color);
+    }
+
+    .o_gf_reco {
+        border-left: none !important;
+    }
+
+    .o_gf_chip {
+        white-space: normal;
+        border-radius: 1rem;
+    }
+
+    // DuPont tree
+    .o_gf_dupont_root {
+        max-width: 320px;
+        background-color: rgba($gf-info, 0.06);
+    }
+
+    .o_gf_dupont_connector {
+        width: 2px;
+        height: 18px;
+        margin: 0 auto;
+        background-color: var(--bs-border-color);
+    }
+
+    .o_gf_dupont_box {
+        min-width: 150px;
+        flex: 0 1 180px;
+    }
+
+    .o_gf_dupont_driver {
+        border-color: $gf-info !important;
+        box-shadow: 0 0 0 2px rgba($gf-info, 0.25);
+    }
+
+    // P&L table
+    .o_gf_pl_table,
+    .o_gf_cash_table {
+        font-variant-numeric: tabular-nums;
+
+        th[scope="row"] {
+            font-weight: normal;
+        }
+    }
+
+    tr.o_gf_pl_subtotal > * {
+        font-weight: 600;
+        background-color: rgba(0, 0, 0, 0.03);
+    }
+
+    tr.o_gf_pl_total > * {
+        font-weight: 700;
+        background-color: rgba($gf-info, 0.1);
+        border-top: 2px solid var(--bs-border-color);
+    }
+
+    tr.o_gf_pl_highlight > * {
+        font-weight: 600;
+        background-color: rgba($gf-sana, 0.08);
+    }
+
+    tr.o_gf_pl_pct > * {
+        font-style: italic;
+        color: var(--bs-secondary-color, #6c757d);
+    }
+
+    // Cash table
+    .o_gf_cash_table {
+        font-size: 0.85rem;
+
+        .o_gf_sticky_col {
+            position: sticky;
+            left: 0;
+            z-index: 1;
+            background-color: var(--bs-body-bg);
+            min-width: 200px;
+        }
+
+        tr.o_gf_estimated > * {
+            font-style: italic;
+        }
+
+        td.o_gf_below_min {
+            color: $gf-riesgo;
+            font-weight: 700;
+            background-color: rgba($gf-riesgo, 0.08);
+        }
+    }
+
+    .o_gf_legend_dot {
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        vertical-align: middle;
+    }
+
+    .o_gf_signal {
+        cursor: pointer;
+
+        &:hover,
+        &:focus-visible {
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+            outline: none;
+        }
+    }
+
+    @media (max-width: 767.98px) {
+        .o_gf_topbar {
+            position: static;
+        }
+
+        .o_gf_kpi_value {
+            font-size: 1.5rem;
+        }
+
+        .o_gf_filters {
+            width: 100%;
+        }
+    }
+}
+
+// Shared by the KPI dialog (rendered outside the dashboard root)
+.o_gf_kpi_dialog {
+    .o_gf_kpi_value_lg {
+        font-size: 2.25rem;
+        font-weight: 700;
+        line-height: 1.1;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .o_gf_kpi_action {
+        background-color: rgba($gf-atencion, 0.12);
+    }
+
+    .o_gf_prewrap {
+        white-space: pre-line;
+    }
+
+    @each $zone, $color in $gf-zones {
+        .o_gf_zone_bg_#{$zone} {
+            background-color: $color;
+            color: if($zone == "atencion" or $zone == "sin_dato", #212529, #fff);
+        }
+    }
+}
+
+.o_gf_chart_empty {
+    pointer-events: none;
+}
+
+.o_gf_chart_field .o_gf_chart_empty_field {
+    background-color: rgba(0, 0, 0, 0.02);
+}

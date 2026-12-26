@@ -1,0 +1,1060 @@
+<?xml version="1.0" encoding="utf-8"?>
+<templates xml:space="preserve">
+    <t t-name="odone_bi_dashboard.Dashboard">
+        <div class="o_odone_bi h-100 overflow-auto" t-ref="root" t-att-class="{'o_bi_presenting': state.presenting, 'o_bi_phone': state.smallScreen, 'o_bi_mobile_cards': phoneReading, 'o_bi_phone_options': state.phoneOptions}" tabindex="-1">
+            <div class="o_bi_toolbar d-flex flex-wrap align-items-center gap-2 px-3 py-2">
+                <select class="form-select o_bi_dashboard_select" aria-label="Tablero" t-on-change="changeDashboard">
+                    <option t-if="!state.dashboards.length" value="">No hay tableros disponibles</option>
+                    <option t-foreach="state.dashboards" t-as="dashboard" t-key="dashboard.id"
+                            t-att-value="dashboard.id" t-att-selected="dashboard.id === state.dashboardId">
+                        <t t-esc="dashboard.name"/>
+                    </option>
+                </select>
+                <button t-if="state.smallScreen" class="btn btn-outline-secondary o_bi_phone_options_toggle" aria-label="Mostrar opciones del tablero" t-att-aria-expanded="state.phoneOptions ? 'true' : 'false'" t-on-click="() => { this.state.phoneOptions = !this.state.phoneOptions; }"><i class="fa fa-sliders"/></button>
+                <label class="o_bi_filter_label">Desde
+                    <input type="date" name="dateFrom" class="form-control" t-att-value="state.dateFrom" t-on-change="changeFilter"/>
+                </label>
+                <label class="o_bi_filter_label">Hasta
+                    <input type="date" name="dateTo" class="form-control" t-att-value="state.dateTo" t-on-change="changeFilter"/>
+                </label>
+                <button class="btn btn-primary o_bi_refresh_button" t-on-click="load" t-att-disabled="state.loading">
+                    <i class="fa fa-refresh me-1"/>Actualizar
+                </button>
+                <button t-if="state.dateFrom || state.dateTo" class="btn btn-outline-secondary" t-on-click="clearFilters">
+                    Limpiar filtros
+                </button>
+                <button t-if="state.data?.can_edit" class="btn btn-outline-primary ms-lg-auto" t-on-click="editDashboard">
+                    <i class="fa fa-magic me-1"/><t t-esc="state.designerOpen ? 'Ver tablero' : 'Diseñar visualmente'"/>
+                </button>
+            </div>
+
+            <div t-if="availablePages.length" class="o_bi_sheet_tabs" role="tablist" aria-label="Hojas del informe">
+                <button t-foreach="availablePages" t-as="page" t-key="page.id"
+                        t-att-class="'o_bi_sheet_tab ' + (state.pageId === page.id ? 'active' : '')"
+                        t-att-title="page.name"
+                        t-att-data-page-id="page.id" t-att-aria-selected="state.pageId === page.id ? 'true' : 'false'" role="tab"
+                        t-on-click="() => this.changePage(page.id)">
+                    <i t-att-class="'fa me-1 ' + (page.visibility === 'hidden' ? 'fa-eye-slash' : page.visibility === 'selected' ? 'fa-users' : 'fa-file-o')"/><t t-esc="page.name"/>
+                    <i t-if="page.is_locked" class="fa fa-lock ms-1" title="Diseño bloqueado"/>
+                </button>
+                <button t-if="state.designerOpen" class="o_bi_sheet_add" t-on-click="createPage" title="Crear hoja">
+                    <i class="fa fa-plus me-1"/>Nueva hoja
+                </button>
+            </div>
+
+            <div t-if="state.error" class="alert alert-danger m-3"><t t-esc="state.error"/></div>
+            <div t-if="state.loading and !state.data" class="o_bi_loading p-5 text-center">
+                <i class="fa fa-spinner fa-spin fa-2x mb-3"/><div>Cargando tablero…</div>
+            </div>
+            <div t-elif="!state.dashboards.length" class="o_bi_empty m-4 p-5 text-center">
+                <i class="fa fa-bar-chart fa-3x mb-3"/>
+                <h3>Cree su primer tablero</h3>
+                <p>Configure una fuente de datos y agregue indicadores desde el menú Diseñador.</p>
+            </div>
+            <div t-if="state.data?.empty_message" class="o_bi_empty m-4 p-4" t-esc="state.data.empty_message"/>
+            <div t-if="state.designerOpen and pageLocked" class="alert alert-info m-3"><i class="fa fa-lock me-2"/>Esta hoja tiene el diseño bloqueado. Puedes desbloquearla en <strong>Administrar hojas</strong>.</div>
+            <div t-if="state.designerOpen and state.designer and !pageLocked" class="o_bi_designer">
+                <aside class="o_bi_fields_panel">
+                    <div class="o_bi_panel_title">
+                        <div><i class="fa fa-database me-2"/>Datos</div>
+                        <button class="btn btn-sm btn-link" title="Configurar fuentes" t-on-click="openSources">
+                            <i class="fa fa-cog"/>
+                        </button>
+                    </div>
+                    <label class="form-label">Fuente</label>
+                    <select class="form-select mb-3" t-on-change="changeDesignerSource" t-att-disabled="!!(state.widgetForm.payrollMetric || state.widgetForm.presentationProgress)">
+                        <option t-foreach="state.designer.sources" t-as="source" t-key="source.id"
+                                t-att-value="source.id" t-att-selected="source.id === state.selectedSourceId">
+                            <t t-esc="source.name"/>
+                        </option>
+                    </select>
+                    <button class="btn btn-outline-primary btn-sm w-100 mb-3" t-att-disabled="!selectedSource" t-on-click="() => this.openCalculation()">
+                        <i class="fa fa-calculator me-1"/>Nuevo cálculo
+                    </button>
+                    <div class="input-group input-group-sm mb-3">
+                        <span class="input-group-text"><i class="fa fa-search"/></span>
+                        <input class="form-control" placeholder="Buscar en todos los campos…" t-att-value="state.fieldSearch"
+                               t-on-input="changeFieldSearch"/>
+                    </div>
+                    <div class="o_bi_recommended_note mb-2">
+                        <i class="fa fa-star me-1"/>Mostrando campos recomendados. Al buscar se incluyen también los avanzados.
+                    </div>
+                    <label t-if="hiddenAdvancedFieldCount" class="o_bi_technical_toggle mb-2">
+                        <input type="checkbox" class="form-check-input" t-att-checked="state.showAdvancedFields"
+                               t-on-change="toggleAdvancedFields"/>
+                        <span>Mostrar <t t-esc="hiddenAdvancedFieldCount"/> campos relacionados avanzados</span>
+                    </label>
+                    <label t-if="hiddenTechnicalFieldCount" class="o_bi_technical_toggle mb-3">
+                        <input type="checkbox" class="form-check-input" t-att-checked="state.showTechnicalFields"
+                               t-on-change="toggleTechnicalFields"/>
+                        <span>Mostrar <t t-esc="hiddenTechnicalFieldCount"/> campos técnicos</span>
+                    </label>
+                    <div t-if="!filteredFields.length" class="o_bi_fields_empty">
+                        <i class="fa fa-magic d-block mb-2"/>
+                        No hay campos preparados. Abra la configuración de la fuente y pulse
+                        <strong>Preparar todos los campos</strong>.
+                    </div>
+                    <div t-if="dimensionFields.length" class="o_bi_field_group">
+                        <h6>Dimensiones</h6>
+                        <button t-foreach="panelDimensionFields" t-as="field" t-key="field.id"
+                                class="o_bi_field" draggable="true"
+                                t-on-dragstart="(ev) => this.dragField(ev, field)" t-on-click="() => this.chooseField(field)">
+                            <i t-att-class="field.related ? 'fa fa-link' : 'fa fa-font'"/>
+                            <span><t t-esc="field.label"/><small t-esc="field.path"/></span>
+                            <span t-if="field.can_edit_calculation" role="button" title="Editar cálculo" class="o_bi_edit_calculation"
+                                  t-on-click.stop="() => this.openCalculation(field)"><i class="fa fa-pencil"/></span>
+                        </button>
+                        <div t-if="dimensionFields.length > panelDimensionFields.length" class="o_bi_field_more">
+                            Se muestran 250 de <t t-esc="dimensionFields.length"/>. Use el buscador para localizar los demás.
+                        </div>
+                    </div>
+                    <div t-if="measureFields.length" class="o_bi_field_group">
+                        <h6>Medidas</h6>
+                        <button t-foreach="panelMeasureFields" t-as="field" t-key="field.id"
+                                class="o_bi_field o_bi_measure" draggable="true"
+                                t-on-dragstart="(ev) => this.dragField(ev, field)" t-on-click="() => this.chooseField(field, 'measure')">
+                            <i class="fa fa-calculator"/>
+                            <span><t t-esc="field.label"/><small t-esc="field.path"/></span>
+                            <span t-if="field.can_edit_calculation" role="button" title="Editar cálculo" class="o_bi_edit_calculation"
+                                  t-on-click.stop="() => this.openCalculation(field)"><i class="fa fa-pencil"/></span>
+                        </button>
+                        <div t-if="measureFields.length > panelMeasureFields.length" class="o_bi_field_more">
+                            Se muestran 250 de <t t-esc="measureFields.length"/>. Use el buscador para localizar los demás.
+                        </div>
+                    </div>
+                </aside>
+
+                <section class="o_bi_designer_canvas">
+                    <div class="o_bi_canvas_toolbar">
+                        <div>
+                            <h3>Constructor visual</h3>
+                            <span>Seleccione una visual y arrastre los campos.</span>
+                        </div>
+                        <button class="btn btn-outline-primary" t-on-click="newWidget">
+                            <i class="fa fa-plus me-1"/>Nueva visual
+                        </button>
+                    </div>
+                    <div t-if="state.calculationOpen" class="o_bi_calculation_editor">
+                        <div class="d-flex align-items-center justify-content-between mb-2">
+                            <strong><i class="fa fa-calculator me-2"/>Editor de cálculos</strong>
+                            <button class="btn btn-sm btn-link" title="Cerrar editor de cálculos" t-att-disabled="state.calculationBusy"
+                                    t-on-click="() => { this.state.calculationOpen = false; }"><i class="fa fa-times"/></button>
+                        </div>
+                        <p class="small text-muted">Fuente: <t t-esc="selectedSource.name"/>. Pulse un campo del panel Datos para insertarlo. Los cálculos respetan sus permisos y los filtros del informe.</p>
+                        <div class="row g-2 mb-2">
+                            <label class="col-6">Nombre
+                                <input class="form-control" name="label" aria-label="Nombre del cálculo" t-att-value="state.calculationForm.label" t-on-input="changeCalculation"/>
+                            </label>
+                            <label class="col-6">Código de referencia
+                                <input class="form-control" name="path" aria-label="Código del cálculo" t-att-value="state.calculationForm.path" t-att-readonly="!!state.calculationForm.id" t-on-input="changeCalculation"/>
+                            </label>
+                            <label class="col-6">Tipo de cálculo
+                                <select class="form-select" name="calculation_kind" aria-label="Tipo de cálculo" t-on-change="changeCalculation">
+                                    <option value="measure" t-att-selected="state.calculationForm.calculation_kind === 'measure'">Medida: se recalcula por filtro y grupo</option>
+                                    <option value="column" t-att-selected="state.calculationForm.calculation_kind === 'column'">Columna: calcula cada registro</option>
+                                </select>
+                            </label>
+                            <label class="col-6">Resultado
+                                <select class="form-select" name="result_type" aria-label="Tipo de resultado" t-on-change="changeCalculation">
+                                    <option t-foreach="[['float', 'Número decimal'], ['integer', 'Número entero'], ['char', 'Texto'], ['boolean', 'Sí / No'], ['date', 'Fecha']]"
+                                            t-as="kind" t-key="kind[0]" t-att-value="kind[0]" t-att-selected="state.calculationForm.result_type === kind[0]" t-esc="kind[1]"/>
+                                </select>
+                            </label>
+                        </div>
+                        <label class="w-100">Fórmula
+                            <textarea class="form-control o_bi_formula_input" name="formula" rows="4" maxlength="3000" aria-label="Fórmula del cálculo"
+                                      t-ref="formulaInput" t-att-value="state.calculationForm.formula" t-on-input="changeCalculation" placeholder="DIVIDE(SUM([amount_total]), COUNTROWS(), 0)"/>
+                        </label>
+                        <div class="d-flex flex-wrap gap-1 my-2">
+                            <button t-foreach="calculationFunctions" t-as="snippet" t-key="snippet" class="btn btn-sm btn-light o_bi_formula_snippet"
+                                    t-on-click="() => this.insertFormula(snippet)" t-esc="snippet"/>
+                        </div>
+                        <p class="small text-muted mb-2">Sintaxis inspirada en DAX, con un subconjunto de funciones. Use referencias [código]; cada cálculo pertenece a una fuente. TOTAL conserva los filtros y quita la agrupación de la visual. Vista previa hasta 100.000 registros.</p>
+                        <div t-if="state.calculationError" class="alert alert-danger py-2" role="alert" t-esc="state.calculationError"/>
+                        <div t-if="state.calculationResult" class="o_bi_calculation_result mb-2">
+                            <strong>Vista previa · <t t-esc="state.calculationResult.record_count"/> registros</strong>
+                            <div t-if="state.calculationForm.calculation_kind === 'measure'" class="fs-4" t-esc="formatValue(state.calculationResult.value)"/>
+                            <div t-foreach="state.calculationResult.samples" t-as="sample" t-key="sample_index" class="d-flex justify-content-between gap-3">
+                                <span t-esc="sample.name"/><strong t-esc="formatValue(sample.value)"/>
+                            </div>
+                        </div>
+                        <div class="d-flex gap-2">
+                            <button class="btn btn-outline-primary" t-on-click="previewCalculation" t-att-disabled="state.calculationBusy">Probar fórmula</button>
+                            <button class="btn btn-primary" t-on-click="saveCalculation" t-att-disabled="state.calculationBusy">
+                                <i t-if="state.calculationBusy" class="fa fa-spinner fa-spin me-1"/>Guardar cálculo
+                            </button>
+                        </div>
+                    </div>
+                    <div t-if="!state.widgetForm.payrollMetric and !state.widgetForm.presentationProgress" class="o_bi_visual_families" role="tablist" aria-label="Familias de visualización">
+                        <button t-foreach="visualFamilies" t-as="family" t-key="family.id"
+                                t-att-class="'o_bi_family ' + (state.visualFamily === family.id ? 'active' : '')"
+                                t-on-click="() => this.selectFamily(family.id)" role="tab"
+                                t-att-aria-selected="state.visualFamily === family.id">
+                            <i t-att-class="'fa ' + family.icon"/><span t-esc="family.label"/>
+                        </button>
+                    </div>
+                    <div t-if="!state.widgetForm.payrollMetric and !state.widgetForm.presentationProgress" class="o_bi_visual_picker" aria-label="Variantes de visualización">
+                        <button t-foreach="visualVariants" t-as="visual" t-key="visual[0] + ':' + visual[1]"
+                                t-att-class="'o_bi_visual_type ' + (isVisualSelected(visual) ? 'active' : '')"
+                                t-att-data-visual-type="visual[0]" t-att-data-bar-mode="visual[1]"
+                                t-on-click="() => this.selectVariant(visual)">
+                            <svg t-if="['bar', 'horizontal_bar'].includes(visual[0])" class="o_bi_variant_glyph" viewBox="0 0 64 42" aria-hidden="true">
+                                <rect t-foreach="barVariantRects(visual)" t-as="rect" t-key="rect.key"
+                                      t-att-x="rect.x" t-att-y="rect.y" t-att-width="rect.width" t-att-height="rect.height" t-att-fill="rect.fill"/>
+                            </svg>
+                            <i t-else="" t-att-class="'fa ' + visual[3]"/><span t-esc="visual[2]"/>
+                        </button>
+                    </div>
+                    <div class="o_bi_preview_card">
+                        <div class="o_bi_preview_header">
+                            <strong t-esc="state.widgetForm.name || 'Nueva visualización'"/>
+                            <span t-if="state.preview?.payroll_period" t-att-title="state.preview.payroll_note" t-esc="state.preview.payroll_period"/>
+                            <span t-else="">Vista previa de configuración</span>
+                        </div>
+                        <div class="o_bi_preview_body" t-att-class="{'o_bi_preview_aging': isAgingVisual(state.preview)}">
+                            <div class="o_bi_preview_visual" t-att-class="{'o_bi_statistical_preview': isStatisticalChart(state.widgetForm.type)}" t-att-style="appearanceStyle(previewWidget)">
+                                <div t-if="state.previewLoading" class="o_bi_preview_placeholder">
+                                    <i class="fa fa-spinner fa-spin fa-2x"/><span>Calculando con datos reales…</span>
+                                </div>
+                                <div t-elif="state.previewError" class="o_bi_preview_placeholder text-danger">
+                                    <i class="fa fa-exclamation-triangle fa-2x"/><span t-esc="state.previewError"/>
+                                </div>
+                                <div t-elif="!isPreviewReady" class="o_bi_preview_placeholder">
+                                    <i t-att-class="'fa o_bi_preview_icon ' + ({
+                                        kpi: 'fa-tachometer', bar: 'fa-bar-chart', horizontal_bar: 'fa-align-left',
+                                        line: 'fa-line-chart', area: 'fa-area-chart', pie: 'fa-pie-chart',
+                                        doughnut: 'fa-circle-o-notch', radar: 'fa-connectdevelop',
+                                        polar_area: 'fa-bullseye', scatter: 'fa-braille', gaussian: 'fa-area-chart',
+                                        world_map: 'fa-globe', table: 'fa-table', filter: 'fa-filter',
+                                        button: 'fa-square', text: 'fa-font', divider: 'fa-minus'
+                                    }[state.widgetForm.type])" t-att-style="'color:' + state.widgetForm.color"/>
+                                    <span t-if="comparingAgingCutoffs">Selecciona dos fechas de corte en orden cronológico.</span>
+                                    <span t-else="">Seleccione los campos para ver el resultado real.</span>
+                                </div>
+                                <FinancialStatement t-elif="state.preview and ['financial_statement', 'measure_matrix'].includes(state.preview.type)" widget="previewWidget" formatValue="(value, currency, format) => this.formatValue(value, currency, this.visualNumberFormat(format))"/>
+                                <div t-elif="state.preview and state.preview.type === 'kpi'" class="o_bi_preview_kpi">
+                                    <strong t-att-style="kpiValueStyle(previewWidget)" t-att-title="kpiValue(previewWidget, true)"
+                                            t-esc="kpiValue(previewWidget)"/>
+                                    <span t-esc="state.preview.name"/>
+                                </div>
+                                <WorldMap t-elif="state.preview and state.preview.type === 'world_map'" widget="previewWidget"
+                                          formatValue="(value, currency, format) => this.formatValue(value, currency, format)"/>
+                                <BiAgingVisual t-elif="isAgingVisual(state.preview)" widget="previewWidget">
+                                    <canvas data-bi-preview="true" role="img" aria-label="Distribución de la cartera por edades"/>
+                                </BiAgingVisual>
+                                <t t-elif="state.preview and isStatisticalChart(state.preview.type)">
+                                    <div t-if="state.preview.statistical.count" class="o_bi_preview_chart o_bi_statistical_plot">
+                                        <canvas data-bi-preview="true" role="img" t-att-aria-label="state.preview.name"/>
+                                    </div>
+                                    <t t-call="odone_bi_dashboard.StatisticalSummary"><t t-set="widget" t-value="previewWidget"/></t>
+                                </t>
+                                <t t-elif="state.preview and ['bar', 'horizontal_bar', 'line', 'area', 'pie', 'doughnut', 'radar', 'polar_area'].includes(state.preview.type)">
+                                    <div class="o_bi_preview_chart"><canvas data-bi-preview="true"/>
+                                        <div t-if="!state.preview.rows.length" class="o_bi_preview_no_data">Sin datos para esta combinación.</div>
+                                    </div>
+                                    <t t-call="odone_bi_dashboard.SeriesLegend"><t t-set="widget" t-value="previewWidget"/></t>
+                                </t>
+                                <div t-elif="state.preview and state.preview.type === 'table'" class="table-responsive o_bi_preview_table">
+                                    <table t-att-class="'table table-sm table-striped mb-0 ' + tableClass(previewWidget)" t-att-style="tableStyle(previewWidget)">
+                                        <colgroup><col t-foreach="state.preview.columns" t-as="column" t-key="column.key" t-att-style="tableColumnStyle(previewWidget, column)"/></colgroup>
+                                        <thead><tr>
+                                            <th t-foreach="state.preview.columns" t-as="column" t-key="column.key"
+                                                scope="col" t-att-class="column.numeric ? 'text-end' : ''" t-att-title="column.label"
+                                                t-att-aria-sort="tableSortDirection(previewWidget, column_index, 'preview')">
+                                                <t t-call="odone_bi_dashboard.TableColumnHeading">
+                                                    <t t-set="headingWidget" t-value="previewWidget"/><t t-set="headingScope" t-value="'preview'"/>
+                                                </t>
+                                                <span t-if="!previewWidget.presentation_progress" class="o_bi_column_resize" role="separator" aria-orientation="vertical" title="Arrastrar para cambiar ancho"
+                                                      t-on-pointerdown="(ev) => this.startColumnResize(ev, previewWidget, column_index, true)"/>
+                                            </th>
+                                        </tr></thead>
+                                        <tbody>
+                                            <tr t-foreach="tableRows(state.preview, 'preview')" t-as="row" t-key="row_index" t-att-class="{'o_bi_row_total': row.is_total}">
+                                                <td t-foreach="state.preview.columns" t-as="column" t-key="column.key"
+                                                    t-att-class="column.numeric ? 'text-end' : ''" t-att-title="row.cells[column_index] ?? ''"
+                                                    t-esc="formatTableCell(row.cells[column_index], column, previewWidget)"/>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                    <t t-call="odone_bi_dashboard.TablePager"><t t-set="widget" t-value="state.preview"/><t t-set="tableScope" t-value="'preview'"/></t>
+                                </div>
+                                <FilterSlicer t-elif="state.preview and state.preview.type === 'filter'" widget="previewWidget"/>
+                                <div t-elif="state.preview and state.preview.type === 'button'" class="o_bi_preview_kpi">
+                                    <button class="btn btn-lg" t-att-style="buttonStyle(previewWidget)">
+                                        <i t-if="previewWidget.button_icon !== 'none'" t-att-class="'fa me-1 ' + previewWidget.button_icon"/>
+                                        <t t-esc="state.preview.name"/>
+                                    </button>
+                                </div>
+                                <div t-elif="state.preview and state.preview.type === 'text'" class="o_bi_report_text" t-esc="state.preview.text_content || state.preview.name"/>
+                                <div t-elif="state.preview and state.preview.type === 'divider'" class="o_bi_divider_content">
+                                    <span t-att-style="dividerStyle(previewWidget)"/>
+                                </div>
+                            </div>
+                            <div t-if="!isAgingVisual(state.preview)" class="o_bi_drop_zones">
+                                <div t-if="isStatisticalChart(state.widgetForm.type)" class="o_bi_drop_zone"
+                                     t-on-dragover="allowDrop" t-on-drop="(ev) => this.dropField(ev, 'dimension')">
+                                    <small t-esc="state.widgetForm.type === 'scatter' ? 'Eje X numérico' : 'Campo numérico'"/>
+                                    <strong t-esc="fieldLabel(state.widgetForm.dimensionId)"/>
+                                </div>
+                                <div t-if="state.widgetForm.type === 'scatter'" class="o_bi_drop_zone"
+                                     t-on-dragover="allowDrop" t-on-drop="(ev) => this.dropField(ev, 'measure')">
+                                    <small>Eje Y numérico</small>
+                                    <strong t-esc="fieldLabel(state.widgetForm.measureId)"/>
+                                </div>
+                                <div t-if="state.widgetForm.type === 'scatter'" class="o_bi_drop_zone"
+                                     t-on-dragover="allowDrop" t-on-drop="(ev) => this.dropField(ev, 'series')">
+                                    <small>Color por grupo (opcional)</small>
+                                    <strong t-esc="state.widgetForm.seriesId ? fieldLabel(state.widgetForm.seriesId) : 'Arrastre un campo categórico'"/>
+                                </div>
+                                <div t-if="!isStatisticalChart(state.widgetForm.type) and !usesNativeMetric and !['kpi', 'table', 'financial_statement', 'measure_matrix'].includes(state.widgetForm.type) and !isContentType(state.widgetForm.type)" class="o_bi_drop_zone"
+                                     t-on-dragover="allowDrop" t-on-drop="(ev) => this.dropField(ev, 'dimension')">
+                                    <small>Eje / dimensión</small>
+                                    <strong t-esc="fieldLabel(state.widgetForm.dimensionId)"/>
+                                </div>
+                                <div t-if="!isStatisticalChart(state.widgetForm.type) and !usesNativeMetric and !['filter', 'table', 'financial_statement', 'measure_matrix'].includes(state.widgetForm.type) and !isContentType(state.widgetForm.type)" class="o_bi_drop_zone"
+                                     t-on-dragover="allowDrop" t-on-drop="(ev) => this.dropField(ev, 'measure')">
+                                    <small>Valor / medida</small>
+                                    <strong t-esc="state.widgetForm.aggregation === 'count' ? 'Cantidad de registros' : fieldLabel(state.widgetForm.measureId)"/>
+                                </div>
+                                <div t-if="supportsSeries and !state.widgetForm.payrollMetric" class="o_bi_drop_zone"
+                                     t-on-dragover="allowDrop" t-on-drop="(ev) => this.dropField(ev, 'series')">
+                                    <small>Serie / leyenda (opcional)</small>
+                                    <strong t-esc="state.widgetForm.seriesId ? fieldLabel(state.widgetForm.seriesId) : 'Arrastre un campo para comparar grupos'"/>
+                                </div>
+                                <div t-if="state.widgetForm.type === 'table' and !usesNativeMetric" class="o_bi_drop_zone"
+                                     t-on-dragover="allowDrop" t-on-drop="(ev) => this.dropField(ev, 'table')">
+                                    <small>Columnas de tabla</small>
+                                    <strong>Arrastre campos aquí para agregar columnas</strong>
+                                    <small><t t-esc="state.widgetForm.tableColumns.length"/> de 20 columnas. Edite los títulos en Formato.</small>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="o_bi_existing_visuals">
+                        <div class="o_bi_canvas_controls">
+                            <h5>Lienzo libre <small>Mueva desde el encabezado y cambie el tamaño desde la esquina.</small></h5>
+                            <span t-if="state.layoutSaving" class="text-muted"><i class="fa fa-spinner fa-spin me-1"/>Guardando posición…</span>
+                            <label>Zoom <select class="form-select form-select-sm" aria-label="Zoom del lienzo" t-on-change="changeCanvasZoom" t-att-value="state.canvasZoom">
+                                <option value="fit">Ajustar</option><option value="100">100 %</option>
+                                <option value="80">80 %</option><option value="60">60 %</option>
+                            </select></label>
+                        </div>
+                        <div class="o_bi_canvas_viewport" t-ref="reportViewport">
+                        <div class="o_bi_canvas_stage" t-att-style="canvasStageStyle">
+                        <div class="o_bi_report_canvas o_bi_free_canvas" t-att-style="canvasStyle">
+                            <article t-foreach="state.designer.widgets" t-as="widget" t-key="widget.id"
+                                     t-att-class="'o_bi_report_item ' + (state.widgetForm.id === widget.id ? 'active' : '')"
+                                     t-att-data-layout-id="widget.id"
+                                     t-att-style="widgetStyle({...widget, pa_tonnage: designerWidgetData(widget.id)?.pa_tonnage})">
+                                <t t-set="visualData" t-value="designerWidgetData(widget.id)"/>
+                                <div class="o_bi_report_item_header" t-on-pointerdown="(ev) => this.startPointerInteraction(ev, widget, 'move')">
+                                    <i class="fa fa-arrows o_bi_drag_handle" title="Mover"/>
+                                    <strong t-esc="widget.name"/>
+                                    <button class="btn btn-sm btn-link" title="Editar" t-on-click="() => this.editWidget(widget)"><i class="fa fa-pencil"/></button>
+                                    <button class="btn btn-sm btn-link text-danger" title="Eliminar" t-on-click="() => this.deleteWidget(widget)"><i class="fa fa-trash"/></button>
+                                </div>
+                                <div t-if="!visualData" class="o_bi_preview_placeholder"><i class="fa fa-spinner fa-spin"/></div>
+                                <FinancialStatement t-elif="['financial_statement', 'measure_matrix'].includes(visualData.type)" widget="visualData" formatValue="(value, currency, format) => this.formatValue(value, currency, this.visualNumberFormat(format))"/>
+                                <div t-elif="visualData.type === 'kpi'" class="o_bi_designer_kpi">
+                                    <strong t-att-style="kpiValueStyle(visualData)" t-att-title="kpiValue(visualData, true)" t-esc="kpiValue(visualData)"/>
+                                </div>
+                                <WorldMap t-elif="visualData.type === 'world_map'" widget="visualData"
+                                          formatValue="(value, currency, format) => this.formatValue(value, currency, format)"/>
+                                <BiAgingVisual t-elif="isAgingVisual(visualData)" widget="visualData">
+                                    <canvas t-att-data-designer-widget-id="visualData.id" role="img" aria-label="Distribución de la cartera por edades"/>
+                                </BiAgingVisual>
+                                <t t-elif="isStatisticalChart(visualData.type)">
+                                    <div t-if="visualData.statistical.count" class="o_bi_designer_chart">
+                                        <canvas t-att-data-designer-widget-id="visualData.id" role="img" t-att-aria-label="visualData.name"/>
+                                    </div>
+                                    <t t-call="odone_bi_dashboard.StatisticalSummary"><t t-set="widget" t-value="visualData"/></t>
+                                </t>
+                                <t t-elif="['bar', 'horizontal_bar', 'line', 'area', 'pie', 'doughnut', 'radar', 'polar_area'].includes(visualData.type)">
+                                    <div class="o_bi_designer_chart"><canvas t-att-data-designer-widget-id="visualData.id"/></div>
+                                    <t t-call="odone_bi_dashboard.SeriesLegend"><t t-set="widget" t-value="visualData"/></t>
+                                </t>
+                                <div t-elif="visualData.type === 'table'" class="table-responsive o_bi_designer_table">
+                                    <table t-att-class="'table table-sm mb-0 ' + tableClass(visualData)" t-att-style="tableStyle(visualData)">
+                                        <colgroup><col t-foreach="visualData.columns" t-as="column" t-key="column.key" t-att-style="tableColumnStyle(visualData, column)"/></colgroup>
+                                        <thead><tr>
+                                            <th t-foreach="visualData.columns" t-as="column" t-key="column.key"
+                                                scope="col" t-att-class="column.numeric ? 'text-end' : ''" t-att-title="column.label"
+                                                t-att-aria-sort="tableSortDirection(visualData, column_index, 'designer')">
+                                                <t t-call="odone_bi_dashboard.TableColumnHeading">
+                                                    <t t-set="headingWidget" t-value="visualData"/><t t-set="headingScope" t-value="'designer'"/>
+                                                </t>
+                                                <span t-if="!visualData.presentation_progress" class="o_bi_column_resize" role="separator" aria-orientation="vertical" title="Arrastrar para cambiar ancho"
+                                                      t-on-pointerdown="(ev) => this.startColumnResize(ev, visualData, column_index)"/>
+                                            </th>
+                                        </tr></thead>
+                                        <tbody><tr t-foreach="tableRows(visualData, 'designer')" t-as="row" t-key="row_index" t-att-class="{'o_bi_row_total': row.is_total}">
+                                            <td t-foreach="visualData.columns" t-as="column" t-key="column.key"
+                                                t-att-class="column.numeric ? 'text-end' : ''" t-att-title="row.cells[column_index] ?? ''"
+                                                t-esc="formatTableCell(row.cells[column_index], column, visualData)"/>
+                                        </tr></tbody>
+                                    </table>
+                                    <t t-call="odone_bi_dashboard.TablePager"><t t-set="widget" t-value="visualData"/><t t-set="tableScope" t-value="'designer'"/></t>
+                                </div>
+                                <FilterSlicer t-elif="visualData.type === 'filter'" widget="visualData" selected="filterChoices(visualData)"
+                                              onChange="(choices) => this.setFilterChoices(visualData, choices)"
+                                              getOptions="(search, offset) => this.fetchFilterOptions(visualData, search, offset)"/>
+                                <div t-elif="visualData.type === 'button'" class="o_bi_designer_content">
+                                    <button class="btn" t-att-style="buttonStyle(visualData)">
+                                        <i t-if="visualData.button_icon !== 'none'" aria-hidden="true" t-att-class="'fa me-1 ' + visualData.button_icon"/>
+                                        <t t-esc="visualData.name"/>
+                                    </button>
+                                </div>
+                                <div t-elif="visualData.type === 'text'" class="o_bi_report_text" t-esc="visualData.text_content || visualData.name"/>
+                                <div t-elif="visualData.type === 'divider'" class="o_bi_divider_content"><span t-att-style="dividerStyle(visualData)"/></div>
+                                <div class="o_bi_resize_handle" role="slider" title="Cambiar tamaño" aria-label="Cambiar tamaño"
+                                     t-on-pointerdown="(ev) => this.startPointerInteraction(ev, widget, 'resize')"/>
+                            </article>
+                        </div>
+                        </div>
+                        </div>
+                    </div>
+                </section>
+
+                <aside class="o_bi_properties_panel">
+                    <div class="o_bi_panel_title"><div><i class="fa fa-sliders me-2"/>Formato</div></div>
+                    <details t-if="activePage" class="o_bi_format_section" open="open">
+                        <summary>Hoja del informe</summary>
+                        <label class="form-label mt-2">Nombre de la hoja</label>
+                        <input class="form-control mb-2" name="name" data-page-setting="name" t-att-value="activePage.name"
+                               t-on-change="changePageStyle" t-att-disabled="state.pageSaving"/>
+                        <div class="row g-2 mb-2">
+                            <label class="col-6 form-label">Fondo de hoja
+                                <input type="color" class="form-control form-control-color" name="background_color" data-page-setting="background_color"
+                                       t-att-value="activePage.background_color" t-on-change="changePageStyle"/>
+                            </label>
+                            <label class="col-6 form-label">Color cuadrícula
+                                <input type="color" class="form-control form-control-color" name="grid_color" data-page-setting="grid_color"
+                                       t-att-value="activePage.grid_color" t-on-change="changePageStyle"/>
+                            </label>
+                        </div>
+                        <label class="o_bi_format_check mb-2">
+                            <input type="checkbox" name="show_grid" data-page-setting="show_grid" t-att-checked="activePage.show_grid" t-on-change="changePageStyle"/>
+                            Mostrar cuadrícula
+                        </label>
+                        <div class="d-flex gap-1">
+                            <button class="btn btn-sm btn-outline-primary" t-on-click="duplicatePage"><i class="fa fa-copy me-1"/>Duplicar hoja</button>
+                            <button class="btn btn-sm btn-outline-danger" t-on-click="deletePage" t-att-disabled="availablePages.length &lt; 2" title="Eliminar hoja"><i class="fa fa-trash"/></button>
+                        </div>
+                        <small class="o_bi_property_hint d-block mt-2" t-esc="state.pageSaving ? 'Guardando hoja…' : 'Los cambios de hoja se guardan automáticamente.'"/>
+                    </details>
+                    <label class="form-label">Título</label>
+                    <input class="form-control mb-3" name="name" t-att-value="state.widgetForm.name"
+                           t-on-input="changeDesignerValue"/>
+                    <div t-if="state.widgetForm.type === 'measure_matrix'">
+                        <MeasureMatrixEditor rows="state.widgetForm.matrixRows" fields="selectedSource?.fields || []" onChange="(rows) => this.changeMatrixRows(rows)"/>
+                        <label class="form-label">Fecha para esta visual</label>
+                        <select class="form-select mb-2" name="matrixDateId" aria-label="Fecha para mis indicadores" t-on-change="changeDesignerValue">
+                            <option value="0" t-att-selected="!state.widgetForm.matrixDateId">Usar la fecha preparada de los datos</option>
+                            <option t-foreach="(selectedSource?.fields || []).filter((field) => ['date', 'datetime'].includes(field.type) and field.calculation_kind === 'field')" t-as="field" t-key="field.id" t-att-value="field.id" t-att-selected="state.widgetForm.matrixDateId === field.id" t-esc="field.label"/>
+                        </select>
+                        <label class="form-label">Comparar períodos</label>
+                        <select class="form-select mb-3" aria-label="Comparar indicadores" t-on-change="changeFinanceComparison">
+                            <option value="none" t-att-selected="state.widgetForm.financeCompare === 'none'">Sin comparación</option>
+                            <option value="previous_year" t-att-disabled="!selectedSource?.date_filter_configured and !state.widgetForm.matrixDateId" t-att-selected="state.widgetForm.financeCompare === 'previous_year'">Mismo período del año anterior</option>
+                        </select>
+                    </div>
+                    <div t-if="selectedSource?.model === 'account.move.line' and state.widgetForm.type !== 'measure_matrix'" class="o_bi_format_section mb-3">
+                        <label t-if="state.widgetForm.type !== 'financial_statement'" class="form-label">Indicador de cartera</label>
+                        <select t-if="state.widgetForm.type !== 'financial_statement'" class="form-select mb-2" aria-label="Indicador de cartera" t-on-change="changeFinanceMetric">
+                            <option value="" t-att-selected="!state.widgetForm.financeMetric">Campos y medidas habituales</option>
+                            <option t-foreach="financeMetricOptions" t-as="metric" t-key="metric[0]" t-att-value="metric[0]" t-att-selected="state.widgetForm.financeMetric === metric[0]" t-esc="metric[1]"/>
+                        </select>
+                        <t t-if="state.widgetForm.financeMetric === 'ar_aging'">
+                            <label for="bi_aging_comparison" class="form-label">Presentación de cartera</label>
+                            <select id="bi_aging_comparison" class="form-select mb-2" t-on-change="changeFinanceComparison">
+                                <option value="none" t-att-selected="!comparingAgingCutoffs">Un corte</option>
+                                <option value="two_cutoffs" t-att-selected="comparingAgingCutoffs">Comparar dos cortes</option>
+                            </select>
+                            <label for="bi_aging_cutoff_date" class="form-label" t-esc="comparingAgingCutoffs ? 'Primer corte' : 'Fecha de corte fija'"/>
+                            <input id="bi_aging_cutoff_date" type="date" class="form-control mb-2" name="financeCutoffDate"
+                                   t-att-value="state.widgetForm.financeCutoffDate" t-on-change="changeDesignerValue"/>
+                            <t t-if="comparingAgingCutoffs">
+                                <label for="bi_aging_second_cutoff_date" class="form-label">Segundo corte</label>
+                                <input id="bi_aging_second_cutoff_date" type="date" class="form-control mb-2" name="financeSecondCutoffDate"
+                                       t-att-value="state.widgetForm.financeSecondCutoffDate" t-on-change="changeDesignerValue"/>
+                                <p t-if="!agingCutoffsReady" class="o_bi_property_hint">El segundo corte debe ser posterior al primero.</p>
+                            </t>
+                            <p t-else="" class="o_bi_property_hint">Si queda vacía, la gráfica usa la fecha Hasta del tablero. Si Hasta está vacía, usa la fecha de hoy.</p>
+                        </t>
+                        <label t-if="state.widgetForm.type === 'financial_statement'" class="form-label">Comparación financiera</label>
+                        <select t-if="state.widgetForm.type === 'financial_statement'" class="form-select mb-2" aria-label="Comparación financiera" t-on-change="changeFinanceComparison">
+                            <option value="none" t-att-selected="state.widgetForm.financeCompare === 'none'">Sin comparación</option>
+                            <option value="previous_year" t-att-selected="state.widgetForm.financeCompare === 'previous_year'">Mismo período del año anterior</option>
+                        </select>
+                        <p t-if="state.widgetForm.type === 'financial_statement' || (state.widgetForm.financeMetric &amp;&amp; state.widgetForm.financeMetric !== 'ar_aging')" class="o_bi_property_hint">Solo asientos registrados, en moneda de la compañía. Use Desde y Hasta para cambiar el período; sin fechas se muestra el año hasta hoy.</p>
+                    </div>
+                    <div t-if="state.widgetForm.type === 'filter'" class="o_bi_format_section mb-3">
+                        <label class="form-label">Diseño del filtro</label>
+                        <select class="form-select mb-2" name="filter_style" aria-label="Diseño del filtro" t-on-change="changeAppearance">
+                            <option value="chips" t-att-selected="state.widgetForm.appearance.filter_style === 'chips'">Botones</option>
+                            <option value="dropdown" t-att-selected="state.widgetForm.appearance.filter_style === 'dropdown'">Selector desplegable</option>
+                            <option value="list" t-att-selected="state.widgetForm.appearance.filter_style === 'list'">Lista con casillas</option>
+                        </select>
+                        <label class="o_bi_format_check"><input type="checkbox" name="filter_multi" t-att-checked="state.widgetForm.appearance.filter_multi" t-on-change="changeAppearance"/>Permitir varios valores</label>
+                        <label class="o_bi_format_check"><input type="checkbox" name="filter_search" t-att-checked="state.widgetForm.appearance.filter_search" t-on-change="changeAppearance"/>Mostrar búsqueda</label>
+                        <label class="form-label mt-2">Aplicar filtro a</label>
+                        <select class="form-select mb-2" name="filter_scope" aria-label="Alcance del filtro" t-on-change="changeAppearance">
+                            <option value="related" t-att-selected="state.widgetForm.appearance.filter_scope === 'related'">Fuentes relacionadas</option>
+                            <option value="source" t-att-selected="state.widgetForm.appearance.filter_scope === 'source'">Solo esta fuente</option>
+                        </select>
+                        <p class="o_bi_property_hint">Varios valores del mismo filtro se combinan con O; los distintos filtros se combinan con Y. Se relacionan clientes, asesores, productos y otras referencias por su identificador.</p>
+                    </div>
+                    <div t-if="state.widgetForm.type === 'table' and !usesNativeMetric" class="o_bi_table_builder">
+                        <details class="o_bi_format_section mb-3" open="open">
+                            <summary>Tamaño y ajuste de tabla</summary>
+                            <button class="btn btn-outline-primary btn-sm w-100 my-2" t-on-click="fitTableColumns">Ajustar columnas al ancho</button>
+                            <label class="o_bi_format_check"><input type="checkbox" name="table_fit_width" t-att-checked="state.widgetForm.appearance.table_fit_width" t-on-change="changeAppearance"/>Mostrar todas las columnas al ancho del visual</label>
+                            <label class="o_bi_format_check"><input type="checkbox" name="table_wrap_text" t-att-checked="state.widgetForm.appearance.table_wrap_text" t-on-change="changeAppearance"/>Texto en varias líneas</label>
+                            <div class="row g-2 my-2">
+                                <label class="col-6 form-label">Letra (px)
+                                    <input type="number" name="table_font_size" min="8" max="32" class="form-control form-control-sm" aria-label="Letra de tabla"
+                                           t-att-value="state.widgetForm.appearance.table_font_size" t-on-input="changeAppearance"/>
+                                </label>
+                                <label class="col-6 form-label">Espaciado (px)
+                                    <input type="number" name="table_cell_padding" min="0" max="16" class="form-control form-control-sm" aria-label="Espaciado de tabla"
+                                           t-att-value="state.widgetForm.appearance.table_cell_padding" t-on-input="changeAppearance"/>
+                                </label>
+                            </div>
+                            <p class="o_bi_property_hint">Arrastre el borde de un encabezado. En el lienzo se guarda al soltar; en la vista previa pulse Actualizar visual. El ajuste al ancho reparte proporcionalmente los anchos de las columnas.</p>
+                        </details>
+                        <label class="form-label">Modo de tabla</label>
+                        <select class="form-select mb-2" name="tableMode" t-on-change="changeDesignerValue">
+                            <option value="grouped" t-att-selected="state.widgetForm.tableMode === 'grouped'">Agrupada / resumen</option>
+                            <option value="records" t-att-selected="state.widgetForm.tableMode === 'records'">Registros / detalle</option>
+                        </select>
+                        <p class="o_bi_property_hint" t-esc="state.widgetForm.tableMode === 'grouped' ? 'Agrupe los registros y muestre sumas, promedios o la fecha más antigua o reciente de cada grupo.' : 'Muestra una fila por registro con los campos seleccionados.'"/>
+                        <details class="o_bi_format_section">
+                            <summary>Consulta de la tabla</summary>
+                            <div class="mt-2 d-grid gap-2">
+                                <button type="button" class="btn btn-outline-primary btn-sm text-start" t-att-disabled="!selectedSource" t-on-click="openTableQueryFilter">
+                                    <i class="fa fa-filter me-1" aria-hidden="true"/>Filtros de consulta
+                                    <span t-if="state.widgetForm.tableQueryFilter?.conditions?.length" class="badge text-bg-primary ms-1" t-esc="state.widgetForm.tableQueryFilter.conditions.length"/>
+                                </button>
+                                <label>
+                                    <span class="form-label">Ordenar por</span>
+                                    <select class="form-select form-select-sm" name="tableSortKey" t-on-change="changeDesignerValue">
+                                        <option value="0" t-att-selected="!state.widgetForm.tableSortKey">Orden predeterminado</option>
+                                        <option t-foreach="tableOrderColumns" t-as="column" t-key="column.key" t-att-value="column.key"
+                                                t-att-selected="state.widgetForm.tableSortKey === column.key" t-esc="column.label || (column.fieldId ? fieldLabel(column.fieldId) : 'Cantidad de registros')"/>
+                                    </select>
+                                </label>
+                                <label t-if="state.widgetForm.tableSortKey">
+                                    <span class="form-label">Dirección</span>
+                                    <select class="form-select form-select-sm" name="tableSortDirection" t-on-change="changeDesignerValue">
+                                        <option value="asc" t-att-selected="state.widgetForm.tableSortDirection === 'asc'">Ascendente</option>
+                                        <option value="desc" t-att-selected="state.widgetForm.tableSortDirection === 'desc'">Descendente</option>
+                                    </select>
+                                </label>
+                                <label>
+                                    <span class="form-label">Máximo de filas</span>
+                                    <input type="number" min="0" max="10000" class="form-control form-control-sm" name="limit" aria-label="Máximo de filas"
+                                           t-att-value="state.widgetForm.limit" t-on-input="changeDesignerValue"/>
+                                    <small class="o_bi_property_hint">0 = Todas las filas.</small>
+                                </label>
+                            </div>
+                        </details>
+                        <label class="form-label">Agregar columna</label>
+                        <div class="input-group mb-2">
+                            <select class="form-select form-select-sm" aria-label="Campo de nueva columna" t-on-change="selectTableField">
+                                <option value="0" t-att-selected="!state.tableFieldId">Seleccione un campo</option>
+                                <option value="-1" t-att-selected="state.tableFieldId === -1">Cantidad de registros</option>
+                                <option t-foreach="tableFields" t-as="field" t-key="field.id" t-att-value="field.id"
+                                        t-att-selected="state.tableFieldId === field.id" t-esc="field.label"/>
+                            </select>
+                            <button class="btn btn-outline-primary btn-sm" title="Agregar columna" t-on-click="addSelectedTableColumn"><i class="fa fa-plus"/></button>
+                        </div>
+                        <small class="o_bi_property_hint">También puede pulsar o arrastrar un campo del panel Datos.</small>
+                        <div t-foreach="state.widgetForm.tableColumns" t-as="column" t-key="column.key" class="o_bi_table_column_editor">
+                            <div class="o_bi_table_column_toolbar">
+                                <small t-esc="column.fieldId ? fieldLabel(column.fieldId) : 'Cantidad de registros'"/>
+                                <button class="btn btn-sm btn-link" title="Subir columna" t-att-disabled="column_index === 0" t-on-click="() => this.moveTableColumn(column_index, -1)"><i class="fa fa-arrow-up"/></button>
+                                <button class="btn btn-sm btn-link" title="Bajar columna" t-att-disabled="column_index === state.widgetForm.tableColumns.length - 1" t-on-click="() => this.moveTableColumn(column_index, 1)"><i class="fa fa-arrow-down"/></button>
+                                <button class="btn btn-sm btn-link text-danger" title="Quitar columna" t-on-click="() => this.removeTableColumn(column_index)"><i class="fa fa-times"/></button>
+                            </div>
+                            <input class="form-control form-control-sm mb-1" name="label" aria-label="Título de columna" maxlength="160" placeholder="Título de columna"
+                                   t-att-value="column.label" t-on-input="(ev) => this.changeTableColumn(ev, column)"/>
+                            <select t-if="state.widgetForm.tableMode === 'grouped'" class="form-select form-select-sm" name="aggregation" aria-label="Cálculo de columna"
+                                    t-on-change="(ev) => this.changeTableColumn(ev, column)">
+                                <option t-foreach="tableAggregationOptions(column)" t-as="option" t-key="option[0]"
+                                        t-att-value="option[0]" t-att-selected="column.aggregation === option[0]" t-esc="option[1]"/>
+                            </select>
+                            <label class="form-label mt-2 mb-1">Ancho base (px; 0 = automático)
+                                <input type="number" class="form-control form-control-sm" name="width" aria-label="Ancho de columna" min="0" max="2400" step="10"
+                                       t-att-value="column.width" t-on-input="(ev) => this.changeTableColumn(ev, column)"/>
+                            </label>
+                            <t t-if="isNumericTableColumn(column)">
+                                <label class="form-label mt-2">Unidades de columna</label>
+                                <select class="form-select form-select-sm" name="numberUnits" aria-label="Unidades de columna" t-on-change="(ev) => this.changeTableColumn(ev, column)">
+                                    <option value="inherit" t-att-selected="column.numberUnits === 'inherit'">Heredar del visual</option>
+                                    <option t-foreach="numberUnitOptions" t-as="unit" t-key="unit[0]" t-att-value="unit[0]" t-att-selected="column.numberUnits === unit[0]" t-esc="unit[1]"/>
+                                </select>
+                                <label class="form-label mt-2">Decimales (-1 = heredar)
+                                    <input type="number" name="decimalPlaces" min="-1" max="6" class="form-control form-control-sm" aria-label="Decimales de columna"
+                                           t-att-value="column.decimalPlaces" t-on-input="(ev) => this.changeTableColumn(ev, column)"/>
+                                </label>
+                            </t>
+                        </div>
+                    </div>
+                    <div t-if="isStatisticalChart(state.widgetForm.type)" class="d-grid gap-2 mb-3">
+                        <label>
+                            <span class="form-label" t-esc="state.widgetForm.type === 'scatter' ? 'Eje X numérico' : 'Campo numérico'"/>
+                            <select class="form-select" name="dimensionId" t-on-change="changeDesignerValue">
+                                <option value="0">Seleccione un campo</option>
+                                <option t-foreach="statisticalAxisFields" t-as="field" t-key="field.id"
+                                        t-att-value="field.id" t-att-selected="state.widgetForm.dimensionId === field.id"
+                                        t-att-disabled="state.widgetForm.type === 'scatter' and state.widgetForm.measureId === field.id" t-esc="field.label"/>
+                            </select>
+                        </label>
+                        <label t-if="state.widgetForm.type === 'scatter'">
+                            <span class="form-label">Eje Y numérico</span>
+                            <select class="form-select" name="measureId" t-on-change="changeDesignerValue">
+                                <option value="0">Seleccione un campo</option>
+                                <option t-foreach="statisticalAxisFields" t-as="field" t-key="field.id"
+                                        t-att-value="field.id" t-att-selected="state.widgetForm.measureId === field.id"
+                                        t-att-disabled="state.widgetForm.dimensionId === field.id" t-esc="field.label"/>
+                            </select>
+                        </label>
+                        <label t-if="state.widgetForm.type === 'scatter'">
+                            <span class="form-label">Color por grupo</span>
+                            <select class="form-select" name="seriesId" t-on-change="changeDesignerValue">
+                                <option value="0">Sin grupos</option>
+                                <option t-foreach="statisticalSeriesFields" t-as="field" t-key="field.id"
+                                        t-att-value="field.id" t-att-selected="state.widgetForm.seriesId === field.id" t-esc="field.label"/>
+                            </select>
+                        </label>
+                        <label>
+                            <span class="form-label">Máximo de registros</span>
+                            <input type="number" min="0" max="10000" class="form-control" name="limit"
+                                   t-att-value="state.widgetForm.limit" t-on-input="changeDesignerValue"/>
+                            <small class="o_bi_property_hint">0 usa hasta los primeros 10.000 registros del filtro.</small>
+                        </label>
+                    </div>
+                    <t t-else="">
+                    <label t-if="!usesNativeMetric and !['table', 'filter', 'financial_statement', 'measure_matrix'].includes(state.widgetForm.type) and !isContentType(state.widgetForm.type)" class="form-label">Agregación</label>
+                    <select t-if="!usesNativeMetric and !['table', 'filter', 'financial_statement', 'measure_matrix'].includes(state.widgetForm.type) and !isContentType(state.widgetForm.type)" class="form-select mb-3" name="aggregation" t-on-change="changeDesignerValue">
+                        <option value="count" t-att-selected="state.widgetForm.aggregation === 'count'">Cantidad</option>
+                        <option value="sum" t-att-selected="state.widgetForm.aggregation === 'sum'">Suma</option>
+                        <option value="avg" t-att-selected="state.widgetForm.aggregation === 'avg'">Promedio</option>
+                        <option value="min" t-att-selected="state.widgetForm.aggregation === 'min'">Mínimo</option>
+                        <option value="max" t-att-selected="state.widgetForm.aggregation === 'max'">Máximo</option>
+                        <option value="value" t-att-selected="state.widgetForm.aggregation === 'value'">Valor de medida calculada</option>
+                    </select>
+                    <label t-if="!state.widgetForm.payrollMetric and !['kpi', 'table', 'financial_statement', 'measure_matrix'].includes(state.widgetForm.type) and !isContentType(state.widgetForm.type)" class="form-label" t-esc="state.widgetForm.type === 'world_map' ? 'Ubicación / País' : 'Dimensión'"/>
+                    <select t-if="!state.widgetForm.payrollMetric and !['kpi', 'table', 'financial_statement', 'measure_matrix'].includes(state.widgetForm.type) and !isContentType(state.widgetForm.type)" class="form-select mb-3" name="dimensionId" t-on-change="changeDesignerValue">
+                        <option value="0">Sin dimensión</option>
+                        <option t-foreach="dimensionFields" t-as="field" t-key="field.id"
+                                t-att-value="field.id" t-att-selected="field.id === state.widgetForm.dimensionId"
+                                t-esc="field.label"/>
+                    </select>
+                    <div t-if="state.widgetForm.type === 'world_map'" class="o_bi_map_setup_hint mb-3">
+                        <label class="form-label">Detalle geográfico</label>
+                        <select class="form-select mb-2" name="map_level" aria-label="Detalle geográfico" t-on-change="changeAppearance">
+                            <option value="countries" t-att-selected="state.widgetForm.appearance.map_level === 'countries'">Países</option>
+                            <option value="cities" t-att-selected="state.widgetForm.appearance.map_level === 'cities'">Ciudades y municipios de Colombia</option>
+                        </select>
+                        <label class="form-label">Ciudad del cliente</label>
+                        <select class="form-select mb-2" name="mapCityFieldId" aria-label="Ciudad del cliente" t-on-change="changeDesignerValue">
+                            <option value="0">Detectar Ciudad de la fuente</option>
+                            <option t-foreach="mapCityFields" t-as="field" t-key="field.id"
+                                    t-att-value="field.id" t-att-selected="state.widgetForm.mapCityFieldId === field.id" t-esc="field.label"/>
+                        </select>
+                        <i class="fa fa-globe me-1"/>Seleccione País o Cliente › País. También admite códigos ISO de dos letras o nombres de país.
+                        Con Cantidad se cuentan registros; use una medida para ventas o clientes distintos. Todos los países se incluyen.
+                        <label t-if="state.widgetForm.appearance.map_level === 'countries'" class="form-label mt-2">Estilo del mapa</label>
+                        <select t-if="state.widgetForm.appearance.map_level === 'countries'" class="form-select" name="world_map_style" aria-label="Estilo del mapa" t-on-change="changeAppearance">
+                            <option value="filled" t-att-selected="state.widgetForm.appearance.world_map_style === 'filled'">Países coloreados</option>
+                            <option value="bubbles" t-att-selected="state.widgetForm.appearance.world_map_style === 'bubbles'">Burbujas proporcionales</option>
+                        </select>
+                    </div>
+                    <t t-if="supportsSeries and !state.widgetForm.payrollMetric">
+                        <label class="form-label">Serie / leyenda</label>
+                        <select class="form-select mb-2" name="seriesId" t-on-change="changeDesignerValue">
+                            <option value="0">Una sola serie</option>
+                            <option t-foreach="dimensionFields" t-as="field" t-key="field.id"
+                                    t-att-value="field.id" t-att-selected="field.id === state.widgetForm.seriesId" t-esc="field.label"/>
+                        </select>
+                        <p class="o_bi_property_hint">Por ejemplo: Mes en el eje y Vendedor como serie.</p>
+                    </t>
+                    <label t-if="!usesNativeMetric and !['filter', 'table', 'financial_statement', 'measure_matrix'].includes(state.widgetForm.type) and !isContentType(state.widgetForm.type)" class="form-label">Medida</label>
+                    <select t-if="!usesNativeMetric and !['filter', 'table', 'financial_statement', 'measure_matrix'].includes(state.widgetForm.type) and !isContentType(state.widgetForm.type)" class="form-select mb-3" name="measureId" t-on-change="changeDesignerValue"
+                            t-att-disabled="state.widgetForm.aggregation === 'count'">
+                        <option value="0">Sin medida</option>
+                        <option t-foreach="measureFields" t-as="field" t-key="field.id"
+                                t-att-value="field.id" t-att-selected="field.id === state.widgetForm.measureId"
+                                t-esc="field.label"/>
+                    </select>
+                    <label t-if="!['world_map', 'financial_statement', 'measure_matrix'].includes(state.widgetForm.type) and !usesNativeMetric and !isContentType(state.widgetForm.type)" class="form-label">Agrupar fechas por</label>
+                    <select t-if="!['world_map', 'financial_statement', 'measure_matrix'].includes(state.widgetForm.type) and !usesNativeMetric and !isContentType(state.widgetForm.type)" class="form-select mb-3" name="dateInterval" t-on-change="changeDesignerValue">
+                        <option value="day" t-att-selected="state.widgetForm.dateInterval === 'day'">Día</option>
+                        <option value="week" t-att-selected="state.widgetForm.dateInterval === 'week'">Semana</option>
+                        <option value="month" t-att-selected="state.widgetForm.dateInterval === 'month'">Mes</option>
+                        <option value="quarter" t-att-selected="state.widgetForm.dateInterval === 'quarter'">Trimestre</option>
+                        <option value="year" t-att-selected="state.widgetForm.dateInterval === 'year'">Año</option>
+                    </select>
+                    </t>
+                    <div class="row g-2">
+                        <div t-if="!isStatisticalChart(state.widgetForm.type) and !['table', 'world_map', 'financial_statement', 'measure_matrix'].includes(state.widgetForm.type) and !usesNativeMetric and !isContentType(state.widgetForm.type)" class="col-6"><label class="form-label">Elementos</label>
+                            <input type="number" min="0" max="10000" class="form-control" name="limit" aria-label="Cantidad de elementos"
+                                   t-att-value="state.widgetForm.limit" t-on-input="changeDesignerValue"/>
+                            <small class="o_bi_property_hint">0 = Todos, sin recortar categorías ni filas.</small>
+                            <button class="btn btn-link btn-sm p-0" t-on-click="() => { this.state.widgetForm.limit = 0; this.schedulePreview(); }">Mostrar todos</button></div>
+                        <div t-if="!selectedLayoutWidget" class="col-6"><label class="form-label">Ancho inicial</label>
+                            <select class="form-select" name="span" t-on-change="changeDesignerValue">
+                                <option value="3" t-att-selected="state.widgetForm.span === '3'">25%</option>
+                                <option value="4" t-att-selected="state.widgetForm.span === '4'">33%</option>
+                                <option value="6" t-att-selected="state.widgetForm.span === '6'">50%</option>
+                                <option value="8" t-att-selected="state.widgetForm.span === '8'">67%</option>
+                                <option value="12" t-att-selected="state.widgetForm.span === '12'">100%</option>
+                            </select></div>
+                    </div>
+                    <div t-if="selectedLayoutWidget" class="o_bi_position_fields mt-3">
+                        <label class="form-label">Posición y tamaño en el lienzo</label>
+                        <div class="row g-2">
+                            <label t-foreach="[['x', 'X'], ['y', 'Y'], ['width', 'Ancho px'], ['height', 'Alto px']]" t-as="coord" t-key="coord[0]" class="col-6">
+                                <span t-esc="coord[1]"/>
+                                <input type="number" class="form-control form-control-sm" t-att-name="coord[0]"
+                                       t-att-value="selectedLayoutWidget.layout[coord[0]]" t-att-disabled="state.layoutSaving"
+                                       t-on-change="changeLayoutValue"/>
+                            </label>
+                        </div>
+                    </div>
+                    <t t-if="state.widgetForm.type === 'text'">
+                        <label class="form-label mt-3">Contenido del texto</label>
+                        <textarea class="form-control mb-3" rows="5" name="textContent" t-on-input="changeDesignerValue" t-esc="state.widgetForm.textContent"/>
+                    </t>
+                    <t t-if="state.widgetForm.type === 'button'">
+                        <label class="form-label mt-3">Acción del botón</label>
+                        <select class="form-select mb-3" name="buttonAction" t-on-change="changeDesignerValue">
+                            <option value="refresh" t-att-selected="state.widgetForm.buttonAction === 'refresh'">Actualizar informe</option>
+                            <option value="clear_filters" t-att-selected="state.widgetForm.buttonAction === 'clear_filters'">Limpiar filtros</option>
+                            <option value="open_records" t-att-selected="state.widgetForm.buttonAction === 'open_records'">Abrir registros</option>
+                            <option value="go_to_page" t-att-selected="state.widgetForm.buttonAction === 'go_to_page'">Ir a una hoja</option>
+                            <option value="open_url" t-att-selected="state.widgetForm.buttonAction === 'open_url'">Abrir enlace</option>
+                        </select>
+                        <t t-if="state.widgetForm.buttonAction === 'go_to_page'">
+                            <label class="form-label">Hoja destino</label>
+                            <select class="form-select mb-3" name="targetPageId" t-on-change="changeDesignerValue">
+                                <option value="0">Seleccione una hoja</option>
+                                <option t-foreach="availablePages" t-as="page" t-key="page.id" t-att-value="page.id"
+                                        t-att-selected="page.id === state.widgetForm.targetPageId" t-esc="page.name"/>
+                            </select>
+                        </t>
+                        <t t-if="state.widgetForm.buttonAction === 'open_url'">
+                            <label class="form-label">Enlace</label>
+                            <input class="form-control mb-3" name="buttonUrl" placeholder="https://..." t-att-value="state.widgetForm.buttonUrl" t-on-input="changeDesignerValue"/>
+                        </t>
+                    </t>
+                    <details class="o_bi_format_section mt-3" open="open">
+                        <summary>Apariencia del visual</summary>
+                        <div class="row g-2 mt-1">
+                            <label t-foreach="[['background_color', 'Fondo'], ['text_color', 'Texto'], ['border_color', 'Borde']]" t-as="styleField" t-key="styleField[0]" class="col-4 form-label">
+                                <span t-esc="styleField[1]"/>
+                                <input type="color" class="form-control form-control-color" t-att-name="styleField[0]" t-att-value="state.widgetForm.appearance[styleField[0]]" t-on-input="changeAppearance"/>
+                            </label>
+                            <label t-foreach="[['border_width', 'Grosor borde', 0, 12], ['border_radius', 'Esquinas', 0, 80], ['font_size', 'Letra px', 10, 72]]" t-as="styleField" t-key="styleField[0]" class="col-4 form-label">
+                                <span t-esc="styleField[1]"/>
+                                <input type="number" class="form-control form-control-sm" t-att-name="styleField[0]" t-att-min="styleField[2]" t-att-max="styleField[3]"
+                                       t-att-value="state.widgetForm.appearance[styleField[0]]" t-on-input="changeAppearance"/>
+                            </label>
+                        </div>
+                        <label class="form-label mt-2">Alineación del texto</label>
+                        <select class="form-select mb-2" name="text_align" t-on-change="changeAppearance">
+                            <option t-foreach="[['left', 'Izquierda'], ['center', 'Centro'], ['right', 'Derecha']]" t-as="align" t-key="align[0]"
+                                    t-att-value="align[0]" t-att-selected="state.widgetForm.appearance.text_align === align[0]" t-esc="align[1]"/>
+                        </select>
+                        <label class="o_bi_format_check"><input type="checkbox" name="show_title" t-att-checked="state.widgetForm.appearance.show_title" t-on-change="changeAppearance"/>Mostrar título en el informe</label>
+                    </details>
+                    <details class="o_bi_format_section">
+                        <summary>Líneas y cuadrícula</summary>
+                        <label class="form-label mt-2">Grosor de línea</label>
+                        <input type="number" min="1" max="16" class="form-control mb-2" name="line_width" t-att-value="state.widgetForm.appearance.line_width" t-on-input="changeAppearance"/>
+                        <label class="form-label">Estilo de línea</label>
+                        <select class="form-select mb-2" name="line_style" t-on-change="changeAppearance">
+                            <option t-foreach="[['solid', 'Continua'], ['dashed', 'Discontinua'], ['dotted', 'Punteada']]" t-as="lineStyle" t-key="lineStyle[0]"
+                                    t-att-value="lineStyle[0]" t-att-selected="state.widgetForm.appearance.line_style === lineStyle[0]" t-esc="lineStyle[1]"/>
+                        </select>
+                        <t t-if="state.widgetForm.type === 'divider'">
+                            <label class="form-label">Orientación</label>
+                            <select class="form-select mb-2" name="line_orientation" t-on-change="changeAppearance">
+                                <option value="horizontal" t-att-selected="state.widgetForm.appearance.line_orientation === 'horizontal'">Horizontal</option>
+                                <option value="vertical" t-att-selected="state.widgetForm.appearance.line_orientation === 'vertical'">Vertical</option>
+                            </select>
+                        </t>
+                        <label class="o_bi_format_check"><input type="checkbox" name="smooth_line" t-att-checked="state.widgetForm.appearance.smooth_line" t-on-change="changeAppearance"/>Suavizar curvas</label>
+                        <label class="o_bi_format_check"><input type="checkbox" name="chart_grid" t-att-checked="state.widgetForm.appearance.chart_grid" t-on-change="changeAppearance"/>Mostrar cuadrícula de gráfica</label>
+                        <label class="form-label">Color de cuadrícula</label>
+                        <input type="color" class="form-control form-control-color" name="grid_color" t-att-value="state.widgetForm.appearance.grid_color" t-on-input="changeAppearance"/>
+                    </details>
+                    <details t-if="state.widgetForm.type === 'button'" class="o_bi_format_section" open="open">
+                        <summary>Estilo del botón</summary>
+                        <label class="form-label mt-2">Color del texto del botón</label>
+                        <input type="color" class="form-control form-control-color mb-2" name="button_text_color" t-att-value="state.widgetForm.appearance.button_text_color" t-on-input="changeAppearance"/>
+                        <label class="form-label">Icono</label>
+                        <select class="form-select" name="button_icon" t-on-change="changeAppearance">
+                            <option t-foreach="[['none', 'Sin icono'], ['fa-arrow-left', 'Flecha izquierda'], ['fa-arrow-right', 'Flecha derecha'], ['fa-home', 'Inicio'], ['fa-refresh', 'Actualizar'], ['fa-filter', 'Filtro'], ['fa-external-link', 'Enlace']]" t-as="icon" t-key="icon[0]"
+                                    t-att-value="icon[0]" t-att-selected="state.widgetForm.appearance.button_icon === icon[0]" t-esc="icon[1]"/>
+                        </select>
+                    </details>
+                    <label class="form-label mt-3">Color</label>
+                    <input type="color" class="form-control form-control-color mb-3" name="color"
+                           t-att-value="state.widgetForm.color" t-on-input="changeDesignerValue"/>
+                    <details t-if="!isContentType(state.widgetForm.type)" class="o_bi_format_section my-3" open="open">
+                        <summary>Formato de números</summary>
+                        <label t-if="!financeHasFixedUnit" class="form-label mt-2">Formato del valor</label>
+                        <select t-if="!financeHasFixedUnit" class="form-select mb-2" name="value_unit" aria-label="Formato del valor" t-on-change="changeAppearance">
+                            <option t-foreach="valueUnitOptions" t-as="unit" t-key="unit[0]" t-att-value="unit[0]"
+                                    t-att-selected="state.widgetForm.appearance.value_unit === unit[0]" t-esc="unit[1]"/>
+                        </select>
+                        <p t-else="" class="o_bi_property_hint mt-2" t-esc="state.widgetForm.financeMetric === 'ar_days' ? 'Este indicador se muestra en días.' : 'Este indicador se muestra en veces.'"/>
+                        <label t-if="!usesValueUnit" class="form-label mt-2">Unidades de visualización</label>
+                        <select t-if="!usesValueUnit" class="form-select mb-2" name="number_units" aria-label="Unidades de visualización" t-on-change="changeAppearance">
+                            <option t-foreach="numberUnitOptions" t-as="unit" t-key="unit[0]" t-att-value="unit[0]" t-att-selected="state.widgetForm.appearance.number_units === unit[0]" t-esc="unit[1]"/>
+                        </select>
+                        <label class="form-label">Decimales</label>
+                        <input type="number" class="form-control" name="decimal_places" min="0" max="6" aria-label="Decimales del visual"
+                               t-att-value="state.widgetForm.appearance.decimal_places" t-on-input="changeAppearance"/>
+                        <p t-if="!usesValueUnit" class="o_bi_property_hint mt-2">mil = miles · M = millones · mil M = miles de millones. Las columnas pueden tener su propio formato.</p>
+                    </details>
+                    <label t-if="!usesValueUnit" class="form-label">Moneda opcional</label>
+                    <input t-if="!usesValueUnit" class="form-control mb-4" name="currency" placeholder="COP"
+                           t-att-value="state.widgetForm.currency" t-on-input="changeDesignerValue"/>
+                    <button class="btn btn-primary w-100" t-on-click="saveWidget" t-att-disabled="state.saving || !agingCutoffsReady">
+                        <i t-att-class="state.saving ? 'fa fa-spinner fa-spin me-1' : 'fa fa-save me-1'"/>
+                        <t t-esc="state.widgetForm.id ? 'Actualizar visual' : 'Agregar al tablero'"/>
+                    </button>
+                    <button class="btn btn-link w-100 mt-2" t-on-click="openAdvancedDesigner">Configuración avanzada</button>
+                </aside>
+            </div>
+            <t t-elif="state.data and !state.data.empty_message">
+                <header class="o_bi_header px-4 py-3">
+                    <div>
+                        <h2 class="mb-1" t-esc="state.data.name"/>
+                        <p t-if="state.data.description" class="mb-0" t-esc="state.data.description"/>
+                    </div>
+                    <span t-if="state.loading" class="o_bi_refreshing"><i class="fa fa-spinner fa-spin me-1"/>Actualizando</span>
+                </header>
+                <div class="o_bi_reading_toolbar">
+                    <small>
+                        <i class="fa fa-hand-pointer-o me-1"/>Toca una barra o una fila para filtrar el informe. Usa <i class="fa fa-filter"/> para filtrar una sola visual.
+                        <t t-if="viewerWidgets.some((widget) => widget.comparison)"> En una comparación de fuentes, toca un punto para ver los registros de su serie y período.</t>
+                    </small>
+                    <button t-if="state.smallScreen" class="btn btn-sm btn-outline-primary" t-on-click="togglePhoneLayout" t-esc="state.phoneCards ? 'Vista original' : 'Lectura móvil'"/>
+                </div>
+                <div t-if="state.sourceFilters.length" class="o_bi_active_filters" aria-label="Filtros del informe">
+                    <span>Filtrando informe:</span>
+                    <button t-foreach="state.sourceFilters" t-as="filter" t-key="filter_index" class="btn btn-sm btn-outline-primary" t-on-click="() => this.removeSourceFilter(filter.widget_id)">
+                        <t t-esc="filter.label"/><i class="fa fa-times ms-2"/>
+                    </button>
+                    <button class="btn btn-sm btn-link" t-on-click="clearInteractiveFilters">Quitar todos</button>
+                </div>
+                <main class="o_bi_canvas_viewport o_bi_viewer_viewport" t-ref="reportViewport">
+                <div t-if="!viewerWidgets.length" class="o_bi_empty m-2 p-4">
+                    <h3>Esta hoja aún no tiene visuales</h3>
+                    <p>Selecciona otra hoja del informe para consultar sus datos.</p>
+                    <button t-if="state.data.can_edit" class="btn btn-primary" t-on-click="editDashboard">Diseñar esta hoja</button>
+                </div>
+                <div class="o_bi_canvas_stage" t-att-style="canvasStageStyle">
+                <div class="o_bi_free_canvas o_bi_viewer_canvas" t-att-style="canvasStyle">
+                    <article t-foreach="viewerWidgets" t-as="widget" t-key="widget.id"
+                             class="o_bi_card" t-att-class="{'o_bi_pa_card': widget.pa_tonnage, 'o_bi_finance_kpi_card': widget.type === 'kpi' and widget.finance_metric}"
+                             t-att-data-widget-id="widget.id" t-att-style="widgetStyle(widget)">
+                        <div t-if="widget.show_title || (!state.presenting and !isContentType(widget.type))" class="o_bi_card_header">
+                            <h4 t-if="widget.show_title" t-esc="widget.name"/>
+                            <span t-else="" class="flex-grow-1"/>
+                            <i t-if="widget.unlinked_filters?.length" class="fa fa-info-circle text-warning mx-1" role="img" aria-label="Filtro sin relación con esta fuente"
+                               t-att-title="'Sin relación compatible con esta fuente: ' + widget.unlinked_filters.join(', ')"/>
+                            <button t-if="widget.payroll_note and !state.presenting" type="button" class="btn btn-sm btn-link"
+                                    t-att-title="widget.payroll_note" aria-label="Ver origen del indicador" t-on-click="() => this.notification.add(widget.payroll_note, {title: widget.name})"><i class="fa fa-info-circle"/></button>
+                            <i t-if="widget.date_filter_unavailable" class="fa fa-calendar-times-o text-warning mx-1" role="img" aria-label="Fuente sin fecha configurada" title="El período no se aplica a esta visual: configura el campo de fecha en su fuente de datos."/>
+                            <button t-if="!state.presenting and !isStaticKpi(widget) and !widget.comparison and widget.type !== 'filter' and !isContentType(widget.type) and !isStatisticalChart(widget.type)" class="btn btn-sm btn-link" title="Abrir detalle" t-on-click="() => this.openDetail(widget)">
+                                <i class="fa fa-external-link"/>
+                            </button>
+                            <button t-if="!state.presenting and !widget.payroll_metric and !isContentType(widget.type)" t-att-class="'btn btn-sm btn-link o_bi_visual_filter_button ' + (widget.visual_filter?.conditions.length ? 'active' : '')"
+                                    t-att-title="widget.comparison ? 'Filtrar la serie principal' : 'Filtrar esta visual'"
+                                    t-att-aria-label="widget.comparison ? 'Filtrar la serie principal' : 'Filtrar esta visual'" t-on-click="() => this.openVisualFilter(widget)"><i class="fa fa-filter"/><span t-if="widget.visual_filter?.conditions.length" class="ms-1" t-esc="widget.visual_filter.conditions.length"/></button>
+                        </div>
+                        <div t-if="widget.date_filter_unavailable and !isContentType(widget.type)" class="o_bi_visual_date_warning">El período no se aplica: esta fuente no tiene fecha configurada.</div>
+                        <div t-if="widget.visual_filter?.conditions.length" class="o_bi_visual_filter_badge"><span><i class="fa fa-filter me-1"/><t t-esc="widget.visual_filter.conditions.length"/> condiciones en esta visual</span><button class="btn btn-sm btn-link" title="Quitar filtro de esta visual" t-on-click="() => this.clearVisualFilter(widget)"><i class="fa fa-times"/></button></div>
+                        <div t-if="widget.finance_period and widget.type !== 'financial_statement' and widget.finance_metric !== 'ar_cutoff' and !isAgingVisual(widget)" class="o_bi_finance_period" t-att-title="widget.finance_note" t-esc="widget.finance_period"/>
+                        <div t-if="widget.payroll_period" class="o_bi_finance_period o_bi_payroll_period" t-att-title="widget.payroll_note" t-esc="widget.payroll_period"/>
+                        <div t-if="widget.payroll_metric and !widget.payroll_has_data" class="o_bi_no_data">Sin datos para este período.</div>
+                        <FinancialStatement t-elif="['financial_statement', 'measure_matrix'].includes(widget.type)" widget="widget" formatValue="(value, currency, format) => this.formatValue(value, currency, this.visualNumberFormat(format))" onDetail="(row, column) => this.openFinancialDetail(widget, row, column)"/>
+                        <div t-elif="widget.type === 'kpi'" class="o_bi_kpi" t-att-class="{'o_bi_static_kpi': isStaticKpi(widget)}" t-on-click="() => this.openDetail(widget)" t-att-role="isStaticKpi(widget) ? undefined : 'button'">
+                            <strong t-att-style="kpiValueStyle(widget)" t-att-title="kpiValue(widget, true)" t-esc="kpiValue(widget)"/>
+                            <small t-if="!state.presenting and !isStaticKpi(widget)">Ver registros</small>
+                        </div>
+                        <WorldMap t-elif="widget.type === 'world_map'" widget="widget" interactive="true"
+                                  formatValue="(value, currency, format) => this.formatValue(value, currency, format)"
+                                  onSelect="(row) => this.toggleFilter(widget, row)" onDetail="(row) => this.openDetail(widget, row)"
+                                  onLevelChange="(level) => this.setMapLevel(widget, level)"
+                                  isSelected="(row) => this.isFilterActive(widget, row)"/>
+                        <BiAgingVisual t-elif="isAgingVisual(widget)" widget="widget"
+                                       onDetail="state.presenting ? undefined : (row, cutoff) => this.openDetail(widget, row, cutoff)">
+                            <canvas t-att-data-widget-id="widget.id" role="img" aria-label="Distribución de la cartera por edades"/>
+                        </BiAgingVisual>
+                        <t t-elif="isStatisticalChart(widget.type)">
+                            <div t-if="widget.statistical.count" class="o_bi_chart">
+                                <canvas t-att-data-widget-id="widget.id" role="img" t-att-aria-label="widget.name"/>
+                            </div>
+                            <t t-call="odone_bi_dashboard.StatisticalSummary"/>
+                        </t>
+                        <t t-elif="['bar', 'horizontal_bar', 'line', 'area', 'pie', 'doughnut', 'radar', 'polar_area'].includes(widget.type)">
+                            <div class="o_bi_chart"><canvas t-att-data-widget-id="widget.id"/></div>
+                            <t t-call="odone_bi_dashboard.SeriesLegend"/>
+                            <div t-if="widget.comparison and !state.presenting" class="o_bi_comparison_details" aria-label="Ver registros de cada serie">
+                                <button t-foreach="widget.datasets" t-as="dataset" t-key="dataset.side" type="button"
+                                        class="btn btn-sm btn-link text-truncate" t-att-title="'Ver registros de ' + dataset.label"
+                                        t-att-aria-label="'Ver registros de ' + dataset.label" t-on-click="() => this.openComparisonDetail(widget, dataset.side)">
+                                    <i class="fa fa-external-link me-1"/><t t-esc="dataset.label"/>
+                                </button>
+                            </div>
+                        </t>
+                        <div t-elif="widget.type === 'table'" class="table-responsive o_bi_table">
+                            <table t-att-class="'table table-hover align-middle mb-0 ' + tableClass(widget)" t-att-style="tableStyle(widget)">
+                                <colgroup><col t-foreach="widget.columns" t-as="column" t-key="column.key" t-att-style="tableColumnStyle(widget, column)"/></colgroup>
+                                <thead><tr>
+                                    <th t-foreach="widget.columns" t-as="column" t-key="column.key" scope="col"
+                                        t-att-class="column.numeric ? 'text-end' : ''"
+                                        t-att-aria-sort="tableSortDirection(widget, column_index, 'viewer')">
+                                        <div class="o_bi_column_heading">
+                                            <t t-call="odone_bi_dashboard.TableColumnHeading">
+                                                <t t-set="headingWidget" t-value="widget"/><t t-set="headingScope" t-value="'viewer'"/>
+                                            </t>
+                                            <button t-if="column.field_path and !state.presenting" class="btn btn-sm btn-link o_bi_column_filter" title="Filtrar columna" t-on-click.stop="() => this.openVisualFilter(widget, column.field_path)"><i class="fa fa-filter"/></button>
+                                        </div>
+                                    </th>
+                                </tr></thead>
+                                <tbody>
+                                    <tr t-foreach="tableRows(widget)" t-as="row" t-key="row_index"
+                                        t-att-role="widget.payroll_metric || row.is_total ? undefined : 'button'" t-att-tabindex="widget.payroll_metric || row.is_total ? undefined : '0'"
+                                        t-att-aria-pressed="!widget.payroll_metric and !row.is_total ? (isFilterActive(widget, rowFilter(widget, row)) ? 'true' : 'false') : undefined"
+                                        t-att-class="{'o_bi_row_selected': !row.is_total and isFilterActive(widget, rowFilter(widget, row)), 'o_bi_row_total': row.is_total}"
+                                        t-on-keydown="(ev) => !widget.payroll_metric and !row.is_total and this.tableRowKeydown(ev, widget, row)"
+                                        t-on-click="() => !widget.payroll_metric and !row.is_total and this.selectTableRow(widget, row)">
+                                        <td t-foreach="widget.columns" t-as="column" t-key="column.key"
+                                            t-att-class="column.numeric ? 'text-end' : ''" t-att-title="row.cells[column_index] ?? ''"
+                                            t-esc="formatTableCell(row.cells[column_index], column, widget)"/>
+                                    </tr>
+                                </tbody>
+                            </table>
+                            <t t-call="odone_bi_dashboard.TablePager"><t t-set="tableScope" t-value="'viewer'"/></t>
+                        </div>
+                        <FilterSlicer t-elif="widget.type === 'filter'" widget="widget" selected="filterChoices(widget)"
+                                      onChange="(choices) => this.setFilterChoices(widget, choices)"
+                                      getOptions="(search, offset) => this.fetchFilterOptions(widget, search, offset)"/>
+                        <div t-elif="widget.type === 'button'" class="o_bi_designer_content">
+                            <button class="btn btn-lg" t-att-style="buttonStyle(widget)" t-att-disabled="widget.navigation_unavailable" t-on-click="() => this.handleButton(widget)">
+                                <i t-if="widget.button_icon !== 'none'" aria-hidden="true" t-att-class="'fa me-1 ' + widget.button_icon"/>
+                                <t t-esc="widget.name"/>
+                            </button>
+                        </div>
+                        <div t-elif="widget.type === 'text'" class="o_bi_report_text" t-esc="widget.text_content || widget.name"/>
+                        <div t-elif="widget.type === 'divider'" class="o_bi_divider_content"><span t-att-style="dividerStyle(widget)"/></div>
+                        <div t-if="!widget.payroll_metric and !['kpi', 'world_map', 'financial_statement', 'measure_matrix'].includes(widget.type) and !isContentType(widget.type) and !isStatisticalChart(widget.type) and !widget.rows.length" class="o_bi_no_data">
+                            Sin información para los filtros seleccionados.
+                        </div>
+                    </article>
+                </div>
+                </div>
+                </main>
+            </t>
+        </div>
+    </t>
+    <t t-name="odone_bi_dashboard.StatisticalSummary">
+        <t t-set="stats" t-value="widget.statistical"/>
+        <div t-if="!stats.count" class="o_bi_no_data">Sin valores numéricos para los filtros seleccionados.</div>
+        <div t-if="stats.count or stats.truncated" class="o_bi_statistical_summary">
+            <span t-if="stats.count"><t t-esc="stats.count"/> observaciones</span>
+            <span t-if="stats.count and widget.type === 'gaussian'">
+                Media <t t-esc="statisticalValue(widget, stats.mean)"/> · Desviación estándar <t t-esc="statisticalValue(widget, stats.deviation)"/>
+            </span>
+            <span t-if="stats.count and widget.type === 'gaussian' and !stats.curve.length">
+                <t t-if="stats.deviation === 0">Sin variación para ajustar la curva normal.</t>
+                <t t-else="">Se necesitan al menos tres observaciones para ajustar la curva.</t>
+            </span>
+            <span t-if="stats.truncated">Cálculo limitado a los primeros <t t-esc="stats.scanned"/> registros.</span>
+        </div>
+    </t>
+
+    <t t-name="odone_bi_dashboard.AgingVisual">
+        <section class="o_bi_aging_visual" aria-label="Cartera por edades">
+            <div class="o_bi_aging_subtitle" t-att-title="props.widget.finance_note">
+                <strong><t t-if="!comparison">Corte al </t><t t-esc="props.widget.finance_period"/></strong>
+                <small t-if="unitLabel" t-esc="unitLabel"/>
+            </div>
+            <div class="o_bi_aging_plot">
+                <t t-slot="default"/>
+                <div t-if="!comparison and !props.widget.value" class="o_bi_aging_no_data">Sin saldo pendiente al corte</div>
+            </div>
+            <div t-if="comparison" class="o_bi_aging_compare_table">
+                <table aria-label="Comparación de saldos por tramo y fecha">
+                    <thead><tr>
+                        <th scope="col">Tramo</th>
+                        <th t-foreach="props.widget.datasets" t-as="series" t-key="series.cutoff_date" scope="col">
+                            <i aria-hidden="true" t-att-style="'background-color:' + comparisonColor(series_index)"/><t t-esc="series.label"/>
+                        </th>
+                    </tr></thead>
+                    <tbody><tr t-foreach="props.widget.rows" t-as="row" t-key="row_index">
+                        <th scope="row" t-esc="row.label"/>
+                        <td t-foreach="props.widget.datasets" t-as="series" t-key="series.cutoff_date">
+                            <button t-if="props.onDetail and series.values[row_index] > 0" type="button" class="o_bi_aging_row"
+                                    t-att-title="'Ver registros de ' + row.label + ' al ' + series.label"
+                                    t-on-click="() => props.onDetail({ domain: series.domains[row_index] }, series.cutoff_date)"
+                                    t-esc="amount(series.values[row_index])"/>
+                            <span t-else="" t-esc="amount(series.values[row_index])"/>
+                        </td>
+                    </tr></tbody>
+                    <tfoot><tr>
+                        <th scope="row">Total cartera</th>
+                        <td t-foreach="props.widget.datasets" t-as="series" t-key="series.cutoff_date" t-esc="amount(series.total)"/>
+                    </tr></tfoot>
+                </table>
+            </div>
+            <t t-else="">
+            <div class="o_bi_aging_total">
+                <strong>Total cartera</strong> <strong t-esc="amount(props.widget.value)"/>
+            </div>
+            <ul class="o_bi_aging_legend" aria-label="Saldos y porcentajes por tramo">
+                <li t-foreach="props.widget.rows" t-as="row" t-key="row_index">
+                    <t t-set="canOpen" t-value="props.onDetail and row.value > 0"/>
+                    <t t-tag="canOpen ? 'button' : 'div'" type="button" class="o_bi_aging_row"
+                       t-att-title="canOpen ? 'Ver registros del tramo ' + row.label : undefined"
+                       t-on-click="() => canOpen &amp;&amp; props.onDetail(row)">
+                        <span class="o_bi_aging_label"><i aria-hidden="true" t-att-style="'background-color:' + colors[row_index]"/><t t-esc="row.label"/></span>
+                        <span class="o_bi_aging_number"><t t-esc="amount(row.value)"/> · <t t-esc="share(row.value)"/></span>
+                    </t>
+                </li>
+            </ul>
+            </t>
+        </section>
+    </t>
+    <t t-name="odone_bi_dashboard.SeriesLegend">
+        <div t-if="widget.datasets?.length > 30 and widget.show_legend !== false" class="o_bi_series_legend" role="list" aria-label="Series de la gráfica">
+            <span t-foreach="widget.datasets" t-as="dataset" t-key="dataset_index" role="listitem" t-att-title="dataset.label">
+                <i t-att-style="'background:' + [widget.color, '#f26430', '#00a878', '#7b61ff', '#f4b942', '#2a9d8f', '#e76f51', '#4361ee'][dataset_index % 8]"/>
+                <t t-esc="dataset.label"/>
+            </span>
+        </div>
+    </t>
+    <t t-name="odone_bi_dashboard.TableColumnHeading">
+        <t t-set="direction" t-value="tableSortDirection(headingWidget, column_index, headingScope)"/>
+        <button type="button" class="o_bi_column_sort"
+                t-att-title="'Ordenar por ' + column.label"
+                t-on-click.stop="() => this.sortTable(headingWidget, column_index, headingScope)">
+            <span t-esc="column.label"/>
+            <i aria-hidden="true" t-att-class="'fa ' + (direction === 'ascending' ? 'fa-sort-asc' : direction === 'descending' ? 'fa-sort-desc' : 'fa-sort')"/>
+        </button>
+    </t>
+    <t t-name="odone_bi_dashboard.TablePager">
+        <div t-if="widget.rows?.length > 100" class="o_bi_table_pager">
+            <span><t t-esc="tablePage(widget, tableScope) * 100 + 1"/>–<t t-esc="Math.min((tablePage(widget, tableScope) + 1) * 100, widget.rows.length)"/> de <t t-esc="widget.rows.length"/> filas</span>
+            <button type="button" class="btn btn-sm btn-outline-primary" title="Página anterior" t-att-disabled="tablePage(widget, tableScope) === 0" t-on-click="() => this.changeTablePage(widget, -1, tableScope)"><i class="fa fa-chevron-left"/></button>
+            <button type="button" class="btn btn-sm btn-outline-primary" title="Página siguiente" t-att-disabled="(tablePage(widget, tableScope) + 1) * 100 >= widget.rows.length" t-on-click="() => this.changeTablePage(widget, 1, tableScope)"><i class="fa fa-chevron-right"/></button>
+        </div>
+    </t>
+</templates>

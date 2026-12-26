@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <data>
+        <record id="privilege_manager_odone" model="res.groups.privilege">
+            <field name="name">Administración tareas odone</field>
+            <field name="category_id" ref="base.module_category_services"/>
+        </record>
+
+        <record id="privilege_delete_tasks" model="res.groups.privilege">
+            <field name="name">Eliminar tareas</field>
+            <field name="category_id" ref="base.module_category_services"/>
+        </record>
+
+        <record id="group_manager_odone" model="res.groups">
+            <field name="name">Administración tareas odone</field>
+            <field name="privilege_id" ref="privilege_manager_odone"/>
+        </record>
+
+        <record id="group_delete_tasks" model="res.groups">
+            <field name="name">Eliminar tareas</field>
+            <field name="privilege_id" ref="privilege_delete_tasks"/>
+        </record>
+
+        <record id="project_capacity_week_rule_own" model="ir.rule">
+            <field name="name">Capacidad semanal: solo la propia</field>
+            <field name="model_id" ref="model_project_capacity_week"/>
+            <field name="domain_force">['|', ('user_id', '=', user.id), ('manager_user_id', '=', user.id)]</field>
+            <field name="groups" eval="[(4, ref('base.group_user'))]"/>
+        </record>
+
+        <record id="project_capacity_week_rule_manager" model="ir.rule">
+            <field name="name">Capacidad semanal: todas para gerentes</field>
+            <field name="model_id" ref="model_project_capacity_week"/>
+            <field name="domain_force">[(1, '=', 1)]</field>
+            <field name="groups" eval="[(4, ref('project.group_project_manager')), (4, ref('planning.group_planning_manager'))]"/>
+        </record>
+    </data>
+
+</odoo>

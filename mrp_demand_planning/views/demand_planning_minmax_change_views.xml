@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="demand_planning_minmax_change_view_list" model="ir.ui.view">
+        <field name="name">demand.planning.minmax.change.list</field>
+        <field name="model">demand.planning.minmax.change</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" decoration-info="state == 'suggested'" decoration-muted="state in ('rejected', 'superseded')">
+                <field name="create_date" string="Fecha"/>
+                <field name="product_id"/>
+                <field name="warehouse_id" optional="hide"/>
+                <field name="origin" optional="show"/>
+                <field name="old_min"/>
+                <field name="new_min"/>
+                <field name="old_max" optional="show"/>
+                <field name="new_max" optional="show"/>
+                <field name="change_percent"/>
+                <field name="new_demand_lt" optional="show"/>
+                <field name="safety_stock" optional="hide"/>
+                <field name="note" optional="show"/>
+                <field name="state" widget="badge" decoration-info="state == 'suggested'" decoration-success="state in ('applied', 'accepted')"
+                       decoration-danger="state == 'rejected'"/>
+                <button name="action_accept" type="object" icon="fa-check text-success" title="Aprobar y aplicar"
+                        invisible="state != 'suggested'" groups="mrp_demand_planning.group_demand_planner"/>
+                <button name="action_reject" type="object" icon="fa-times text-danger" title="Rechazar"
+                        invisible="state != 'suggested'" groups="mrp_demand_planning.group_demand_planner"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="demand_planning_minmax_change_view_form" model="ir.ui.view">
+        <field name="name">demand.planning.minmax.change.form</field>
+        <field name="model">demand.planning.minmax.change</field>
+        <field name="arch" type="xml">
+            <form create="0" edit="0">
+                <header>
+                    <button name="action_accept" type="object" string="Aprobar y aplicar" class="btn-primary"
+                            invisible="state != 'suggested'" groups="mrp_demand_planning.group_demand_planner"/>
+                    <button name="action_reject" type="object" string="Rechazar"
+                            invisible="state != 'suggested'" groups="mrp_demand_planning.group_demand_planner"/>
+                    <field name="state" widget="statusbar" statusbar_visible="suggested,applied,accepted"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="product_id"/>
+                            <field name="warehouse_id"/>
+                            <field name="orderpoint_id"/>
+                            <field name="run_id"/>
+                            <field name="origin"/>
+                            <field name="note"/>
+                        </group>
+                        <group>
+                            <field name="old_min"/>
+                            <field name="new_min"/>
+                            <field name="old_max"/>
+                            <field name="new_max"/>
+                            <field name="change_percent"/>
+                            <field name="old_demand_lt"/>
+                            <field name="new_demand_lt"/>
+                            <field name="safety_stock"/>
+                            <field name="decided_by" invisible="not decided_by"/>
+                            <field name="decided_on" invisible="not decided_by"/>
+                        </group>
+                    </group>
+                    <field name="calculation" class="font-monospace"/>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="demand_planning_minmax_change_view_search" model="ir.ui.view">
+        <field name="name">demand.planning.minmax.change.search</field>
+        <field name="model">demand.planning.minmax.change</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="product_id"/>
+                <field name="categ_id"/>
+                <filter name="suggested" string="Por aprobar" domain="[('state', '=', 'suggested')]"/>
+                <filter name="applied" string="Aplicados" domain="[('state', 'in', ('applied', 'accepted'))]"/>
+                <separator/>
+                <filter name="today" string="Hoy" domain="[('create_date', '>=', context_today().strftime('%Y-%m-%d'))]"/>
+                <filter name="group_product" string="Producto" context="{'group_by': 'product_id'}"/>
+                <filter name="group_state" string="Estado" context="{'group_by': 'state'}"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_demand_planning_minmax_change" model="ir.actions.act_window">
+        <field name="name">Cambios de mín/máx</field>
+        <field name="res_model">demand.planning.minmax.change</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Aún no hay cambios</p>
+            <p>Cada día el pronóstico recalcula el mínimo y el máximo de las reglas. Aquí queda cada cambio aplicado y
+                cada sugerencia por aprobar, con el antes, el después y el cálculo.</p>
+        </field>
+    </record>
+
+    <record id="action_demand_planning_minmax_change_accept" model="ir.actions.server">
+        <field name="name">Aprobar sugerencias</field>
+        <field name="model_id" ref="model_demand_planning_minmax_change"/>
+        <field name="binding_model_id" ref="model_demand_planning_minmax_change"/>
+        <field name="binding_view_types">list</field>
+        <field name="group_ids" eval="[(4, ref('group_demand_planner'))]"/>
+        <field name="state">code</field>
+        <field name="code">records.filtered(lambda c: c.state == 'suggested').action_accept()</field>
+    </record>
+
+    <record id="action_demand_planning_minmax_change_reject" model="ir.actions.server">
+        <field name="name">Rechazar sugerencias</field>
+        <field name="model_id" ref="model_demand_planning_minmax_change"/>
+        <field name="binding_model_id" ref="model_demand_planning_minmax_change"/>
+        <field name="binding_view_types">list</field>
+        <field name="group_ids" eval="[(4, ref('group_demand_planner'))]"/>
+        <field name="state">code</field>
+        <field name="code">records.action_reject()</field>
+    </record>
+
+</odoo>

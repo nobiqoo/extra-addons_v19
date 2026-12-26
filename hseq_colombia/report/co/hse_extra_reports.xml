@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="action_report_equipment_qr" model="ir.actions.report">
+        <field name="name">Etiquetas QR de equipos</field>
+        <field name="model">hse.emergency.equipment</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">hseq_colombia.report_equipment_qr</field>
+        <field name="binding_model_id" ref="model_hse_emergency_equipment"/>
+        <field name="binding_type">report</field>
+    </record>
+    <template id="report_equipment_qr">
+        <t t-call="web.html_container">
+            <t t-call="web.basic_layout">
+                <div class="page">
+                    <div class="row">
+                        <t t-foreach="docs" t-as="o">
+                            <div class="col-4 text-center mb-4" style="border: 1px dashed #999; padding: 8px;">
+                                <img t-att-src="'/report/barcode/QR/%s?width=160&amp;height=160' % o.code" style="width: 40mm; height: 40mm;"/>
+                                <div><strong t-esc="o.code"/></div>
+                                <div t-esc="o.name"/>
+                                <div class="small" t-esc="o.exact_location or o.location_id.display_name or ''"/>
+                            </div>
+                        </t>
+                    </div>
+                </div>
+            </t>
+        </t>
+    </template>
+
+    <record id="action_report_ghs_label" model="ir.actions.report">
+        <field name="name">Etiqueta SGA</field>
+        <field name="model">hse.chemical.product</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">hseq_colombia.report_ghs_label</field>
+        <field name="binding_model_id" ref="model_hse_chemical_product"/>
+        <field name="binding_type">report</field>
+    </record>
+    <template id="report_ghs_label">
+        <t t-call="web.html_container">
+            <t t-call="web.basic_layout">
+                <t t-foreach="docs" t-as="o">
+                    <div class="page" style="border: 3px solid #000; padding: 12px; page-break-after: always;">
+                        <h2 t-esc="o.name"/>
+                        <div t-if="o.component_ids" class="small">
+                            <t t-foreach="o.component_ids" t-as="c"><span t-esc="c.name"/> (CAS <span t-esc="c.cas or '—'"/>) <span t-esc="c.concentration or ''"/>; </t>
+                        </div>
+                        <div class="my-2">
+                            <t t-foreach="o.pictogram_ids" t-as="p">
+                                <img t-if="p.image" t-att-src="'data:image/svg+xml;base64,%s' % p.image.decode()" style="width: 28mm; height: 28mm;"/>
+                            </t>
+                        </div>
+                        <h3 t-if="o.signal_word and o.signal_word != 'none'" t-field="o.signal_word"/>
+                        <p><strong>Indicaciones de peligro:</strong> <span t-field="o.hazard_statements"/></p>
+                        <p><strong>Consejos de prudencia:</strong> <span t-field="o.precautionary_statements"/></p>
+                        <p class="small"><strong>Proveedor:</strong> <span t-esc="o.supplier_id.name or ''"/> <span t-esc="o.supplier_id.phone or ''"/></p>
+                        <p class="small">Etiqueta según el Sistema Globalmente Armonizado (Decreto 1496 de 2018, Res. 773 de 2021). Consulte la FDS.</p>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+</odoo>

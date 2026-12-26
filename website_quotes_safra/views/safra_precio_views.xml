@@ -1,0 +1,972 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sprint 2.1 (tarea 13101): listas de precio base y variables de precio. -->
+<odoo>
+
+    <!-- Lista de precio base -->
+    <record id="view_safra_precio_base_list" model="ir.ui.view">
+        <field name="name">safra.precio.base.list</field>
+        <field name="model">safra.precio.base</field>
+        <field name="arch" type="xml">
+            <list string="Lista de precio base" editable="bottom" multi_edit="1" open_form_view="1">
+                <field name="system_id"/>
+                <field name="telas_sistema_ids" column_invisible="True"/>
+                <field name="fabric_id" placeholder="Sin tela" options="{'no_create': True}"/>
+                <field name="color_id" placeholder="Todos" options="{'no_create': True}"/>
+                <field name="fabric2_id" placeholder="Una sola tela" optional="show" options="{'no_create': True}"/>
+                <field name="color2_id" placeholder="Todos" optional="show" options="{'no_create': True}"/>
+                <field name="ancho_rollo" optional="show"/>
+                <field name="precio"/>
+                <field name="unidad_cobro" optional="show"/>
+                <field name="fecha_desde"/>
+                <field name="fecha_hasta" placeholder="Abierta"/>
+                <field name="comentario" optional="show"/>
+                <field name="vigencia_nombre" optional="show" widget="badge"/>
+                <field name="active" column_invisible="True"/>
+            </list>
+        </field>
+    </record>
+
+    <!-- Tarea 13416, punto 1: historial de los cambios del precio y del descuento. -->
+    <record id="view_safra_precio_base_form" model="ir.ui.view">
+        <field name="name">safra.precio.base.form</field>
+        <field name="model">safra.precio.base</field>
+        <field name="arch" type="xml">
+            <form string="Precio de la tela">
+                <sheet>
+                    <widget name="web_ribbon" title="Archivado" bg_color="text-bg-danger" invisible="active"/>
+                    <group>
+                        <group>
+                            <field name="system_id" options="{'no_create': True}"/>
+                            <field name="telas_sistema_ids" invisible="1"/>
+                            <field name="fabric_id" placeholder="Sin tela" options="{'no_create': True}"/>
+                            <field name="color_id" placeholder="Todos" options="{'no_create': True}"/>
+                            <field name="fabric2_id" placeholder="Una sola tela" options="{'no_create': True}"/>
+                            <field name="color2_id" placeholder="Todos" invisible="not fabric2_id" options="{'no_create': True}"/>
+                            <field name="ancho_rollo"/>
+                        </group>
+                        <group>
+                            <field name="precio"/>
+                            <field name="unidad_cobro"/>
+                            <field name="fecha_desde"/>
+                            <field name="fecha_hasta" placeholder="Abierta"/>
+                            <field name="vigencia_nombre" widget="badge"/>
+                            <field name="active" invisible="1"/>
+                        </group>
+                    </group>
+                    <group>
+                        <field name="comentario" placeholder="Por qué cambió el precio (p. ej. alza de proveedor)"/>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_safra_precio_base_search" model="ir.ui.view">
+        <field name="name">safra.precio.base.search</field>
+        <field name="model">safra.precio.base</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="system_id"/>
+                <field name="fabric_id"/>
+                <field name="color_id"/>
+                <field name="vigencia_nombre" string="Vigencia"/>
+                                <filter name="sin_precio" string="Sin precio" domain="[('precio', '=', 0)]"/>
+                <filter name="sin_tela" string="Sin tela" domain="[('fabric_id', '=', False)]"/>
+                <filter name="combinadas" string="Combinaciones (2 en 1)" domain="[('fabric2_id', '!=', False)]"/>
+                <separator/>
+                <filter name="archivados" string="Archivados" domain="[('active', '=', False)]"/>
+                <group>
+                    <filter name="g_sistema" string="Sistema" context="{'group_by': 'system_id'}"/>
+                    <filter name="g_vigencia" string="Vigencia" context="{'group_by': 'vigencia_nombre'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_safra_precio_base" model="ir.actions.act_window">
+        <field name="name">Lista de precio base</field>
+        <field name="res_model">safra.precio.base</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_g_sistema': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Cargue los precios de las telas por sistema</p>
+            <p>Cada fila es el precio por m² (por ml en rieles) de una tela en un sistema, con su
+               vigencia: Desde y, si se quiere, Hasta (vacío: hasta que haya una más nueva). Use «Preparar vigencia» en el sistema para
+               traer sus telas y luego digite los precios aquí, o expórtelos a Excel (Acción › Exportar,
+               «Quiero actualizar datos») y vuelva a subirlos con Favoritos › Importar registros.</p>
+        </field>
+    </record>
+
+    <!-- Variables de precio: catálogo -->
+    <record id="view_safra_precio_variable_list" model="ir.ui.view">
+        <field name="name">safra.precio.variable.list</field>
+        <field name="model">safra.precio.variable</field>
+        <field name="arch" type="xml">
+            <list string="Catálogo de variables" editable="bottom" open_form_view="1">
+                <header>
+                    <button name="%(website_quotes_safra.action_safra_ayuda_formulas)d" type="action"
+                            string="Cómo escribir las fórmulas" icon="fa-question-circle" display="always"/>
+                </header>
+                <field name="sequence" widget="handle"/>
+                <field name="code"/>
+                <field name="name"/>
+                <field name="tipo"/>
+                <field name="forma_cobro"/>
+                <field name="field_ids" widget="many2many_tags"/>
+                <field name="agrupar" optional="show"/>
+                <field name="mostrar_descuento" optional="show"/>
+                <field name="valor_defecto"/>
+                <field name="formula_cantidad" optional="show"/>
+                <field name="regla" optional="show"/>
+                <field name="active" column_invisible="True"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_safra_precio_variable_form" model="ir.ui.view">
+        <field name="name">safra.precio.variable.form</field>
+        <field name="model">safra.precio.variable</field>
+        <field name="arch" type="xml">
+            <form string="Variable de precio">
+                <sheet>
+                    <widget name="web_ribbon" title="Archivada" bg_color="text-bg-danger" invisible="active"/>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h2><field name="name" placeholder="Variable (p. ej. Escuadras)"/></h2>
+                    </div>
+                    <group>
+                        <group string="Cómo se cobra">
+                            <field name="code"/>
+                            <field name="forma_cobro"/>
+                            <div colspan="2" class="small mb-2" invisible="not forma_cobro">
+                                <field name="forma_cobro_ayuda" nolabel="1" readonly="1"/>
+                                <details class="mt-1">
+                                    <summary class="text-primary">Qué significa cada forma de cobro</summary>
+                                    <field name="formas_cobro_tabla" nolabel="1" readonly="1"/>
+                                </details>
+                            </div>
+                            <field name="tipo"/>
+                            <!-- 20-nov (Safra): opciones de Referencias por ítem o por etiqueta. -->
+                            <field name="agrupar" widget="radio" options="{'horizontal': true}"/>
+                            <field name="mostrar_descuento"/>
+                            <field name="active" invisible="1"/>
+                        </group>
+                        <group string="De dónde sale la opción">
+                            <field name="field_ids" widget="many2many_tags" options="{'no_create': True}"/>
+                            <field name="valor_defecto"/>
+                            <field name="regla"/>
+                        </group>
+                    </group>
+                    <group string="Cantidad para todas las opciones">
+                        <field name="formula_cantidad" nolabel="1" colspan="2" widget="code" options="{'language': 'python'}"
+                               placeholder="Vacía: lo que dice «Se cobra». Ej: redondear_mas(ancho / 0.65)"/>
+                    </group>
+                    <notebook>
+                        <page string="Precio en cada sistema" name="lineas">
+                            <p class="text-muted mb-2">El valor, el % de descuento, la condición y la cantidad propia de cada opción en cada sistema. Es lo que cobra el portal; también se edita en Precios › Variables por sistema.</p>
+                            <p class="text-muted mb-2">Si esta lista está vacía, la variable no cobra en ningún sistema: aunque el cliente elija la opción en el portal, no suma nada al precio ni muestra aviso. Para que cobre, cree aquí la fila del sistema y la opción, o prepare la vigencia de los sistemas que tienen el campo (Sistemas › seleccionar los sistemas › Acción › Preparar vigencia de precios, o el botón «Preparar vigencia» en la pestaña Variables del sistema) y ponga el Valor. Un sistema sin fila de una opción tampoco la cobra.</p>
+                            <field name="linea_ids" context="{'default_variable_id': id}">
+                                <list editable="bottom" open_form_view="1" decoration-muted="not aplica">
+                                    <field name="system_id"/>
+                                    <field name="variable_id" column_invisible="1"/>
+                                    <field name="variable_field_ids" column_invisible="1"/>
+                                    <field name="opcion_system_ids" column_invisible="1"/>
+                                    <field name="field_id" optional="hide" domain="[('id', 'in', variable_field_ids)]"
+                                           options="{'no_create': True}"/>
+                                    <field name="opcion_fija" column_invisible="1"/>
+                                    <field name="opcion_id" invisible="not field_id" readonly="opcion_fija"
+                                           options="{'no_create': True, 'no_open': True}"/>
+                                    <field name="opcion"/>
+                                    <field name="opcion_valor" optional="hide" readonly="1" force_save="1"/>
+                                    <field name="forma_cobro" column_invisible="1"/>
+                                    <field name="valor" readonly="forma_cobro == 'm2_tela'" decoration-muted="forma_cobro == 'm2_tela'"/>
+                                    <field name="descuento" optional="show" readonly="forma_cobro == 'm2_tela'" decoration-muted="forma_cobro == 'm2_tela'"/>
+                                    <field name="sin_control_tipo" optional="hide"/>
+                                    <field name="descuento_sin_control" optional="hide"/>
+                                    <field name="exhibicion_max" optional="hide"/>
+                                    <field name="condicion" optional="show"/>
+                                    <field name="formula_cantidad" optional="show"/>
+                                    <field name="aplica" widget="boolean_toggle"/>
+                                    <field name="fecha_desde"/>
+                                    <field name="fecha_hasta" placeholder="Abierta"/>
+                                    <field name="vigencia_nombre" widget="badge" optional="show"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Cómo escribir las fórmulas" name="ayuda">
+                            <field name="ayuda_formulas_precio" nolabel="1" readonly="1"/>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_safra_precio_variable" model="ir.actions.act_window">
+        <field name="name">Catálogo de variables</field>
+        <field name="res_model">safra.precio.variable</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- Opciones con precio (desplegable de la opción y «Buscar más…») -->
+    <record id="view_safra_precio_opcion_list" model="ir.ui.view">
+        <field name="name">safra.precio.opcion.list</field>
+        <field name="model">safra.precio.opcion</field>
+        <field name="arch" type="xml">
+            <list string="Opciones con precio">
+                <field name="name"/>
+                <field name="valor"/>
+                <field name="variable_id"/>
+                <field name="field_ids" widget="many2many_tags" optional="show"/>
+                <field name="system_ids" widget="many2many_tags" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_safra_precio_opcion_search" model="ir.ui.view">
+        <field name="name">safra.precio.opcion.search</field>
+        <field name="model">safra.precio.opcion</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name" filter_domain="['|', ('name', 'ilike', self), ('valor', 'ilike', self)]"/>
+                <field name="valor"/>
+                <field name="variable_id"/>
+                <field name="system_ids"/>
+                <group>
+                    <filter name="por_variable" string="Accesorio" context="{'group_by': 'variable_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <!-- Variables de precio por sistema -->
+    <record id="view_safra_precio_variable_linea_list" model="ir.ui.view">
+        <field name="name">safra.precio.variable.linea.list</field>
+        <field name="model">safra.precio.variable.linea</field>
+        <field name="arch" type="xml">
+            <list string="Variables por sistema" editable="bottom" multi_edit="1" open_form_view="1"
+                  decoration-muted="not aplica">
+                <header>
+                    <button name="%(website_quotes_safra.action_safra_ayuda_formulas)d" type="action"
+                            string="Cómo escribir las fórmulas" icon="fa-question-circle" display="always"/>
+                </header>
+                <field name="system_id" placeholder="Todos los sistemas" options="{'no_create': True}"/>
+                <field name="variable_id"/>
+                <field name="variable_field_ids" column_invisible="1"/>
+                <field name="opcion_system_ids" column_invisible="1"/>
+                <field name="field_id" optional="hide" domain="[('id', 'in', variable_field_ids)]"
+                       options="{'no_create': True}"/>
+                <field name="opcion_fija" column_invisible="1"/>
+                <field name="opcion_id" invisible="not field_id" readonly="opcion_fija"
+                       options="{'no_create': True, 'no_open': True}"/>
+                <field name="opcion"/>
+                <field name="opcion_valor" optional="hide" readonly="1" force_save="1"/>
+                <field name="forma_cobro"/>
+                <field name="valor" readonly="forma_cobro == 'm2_tela'" decoration-muted="forma_cobro == 'm2_tela'"/>
+                <field name="descuento" optional="show" readonly="forma_cobro == 'm2_tela'" decoration-muted="forma_cobro == 'm2_tela'"/>
+                <field name="sin_control_tipo" optional="hide"/>
+                <field name="descuento_sin_control" optional="hide"/>
+                <field name="exhibicion_max" optional="hide"/>
+                <field name="condicion" optional="show"/>
+                <field name="formula_cantidad" optional="show"/>
+                <field name="nota" optional="hide"/>
+                <field name="aplica" widget="boolean_toggle"/>
+                <field name="fecha_desde"/>
+                <field name="fecha_hasta" placeholder="Abierta"/>
+                <field name="vigencia_nombre" optional="show" widget="badge"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_safra_precio_variable_linea_form" model="ir.ui.view">
+        <field name="name">safra.precio.variable.linea.form</field>
+        <field name="model">safra.precio.variable.linea</field>
+        <field name="arch" type="xml">
+            <form string="Variable del sistema">
+                <sheet>
+                    <div class="oe_title">
+                        <label for="opcion"/>
+                        <h2><field name="opcion" placeholder="Opción (p. ej. Motor Wifi 6-28)"/></h2>
+                    </div>
+                    <group>
+                        <group string="Opción">
+                            <field name="system_id" options="{'no_create': True}" placeholder="Todos los sistemas"/>
+                            <field name="opcion_system_ids" invisible="1"/>
+                            <field name="variable_id" options="{'no_create': True}"/>
+                            <field name="forma_cobro"/>
+                            <field name="forma_cobro_ayuda" nolabel="1" colspan="2" readonly="1" class="small"
+                                   invisible="not forma_cobro"/>
+                            <field name="variable_field_ids" invisible="1"/>
+                            <field name="field_id" options="{'no_create': True}" domain="[('id', 'in', variable_field_ids)]"/>
+                            <field name="opcion_fija" invisible="1"/>
+                            <field name="opcion_id" invisible="not field_id" readonly="opcion_fija"
+                                   options="{'no_create': True, 'no_open': True}"/>
+                            <field name="opcion_valor" invisible="not field_id" readonly="1" force_save="1"/>
+                            <field name="aplica" widget="boolean_toggle"/>
+                        </group>
+                        <group string="Precio">
+                            <field name="valor" readonly="forma_cobro == 'm2_tela'"/>
+                            <field name="descuento" readonly="forma_cobro == 'm2_tela'"/>
+                            <div colspan="2" class="small text-muted mb-2" invisible="forma_cobro != 'm2_tela'">
+                                Valor y % descuento no se usan: el bolsillo se cobra a los m² de la Cantidad por el
+                                precio de la tela escogida, ya con el descuento de la tela.
+                            </div>
+                            <field name="sin_control_tipo" invisible="variable_code != 'motor'"/>
+                            <field name="descuento_sin_control" invisible="variable_code != 'motor'"/>
+                            <field name="exhibicion_max" invisible="variable_code != 'motor'"/>
+                            <field name="variable_code" invisible="1"/>
+                            <field name="fecha_desde"/>
+                            <field name="fecha_hasta" placeholder="Abierta"/>
+                            <field name="vigencia_nombre" widget="badge"/>
+                            <field name="nota"/>
+                        </group>
+                    </group>
+                    <group string="Condición: cuándo se cobra">
+                        <field name="condicion" nolabel="1" colspan="2" widget="code" options="{'language': 'python'}"
+                               placeholder="Vacía: se cobra siempre que se elija la opción. Ej: not con_motor and ancho &gt; 3"/>
+                    </group>
+                    <group string="Cantidad: cuánto se cobra">
+                        <field name="formula_cantidad" nolabel="1" colspan="2" widget="code" options="{'language': 'python'}"
+                               placeholder="Vacía: la cantidad de la variable o lo que dice «Se cobra». Ej: redondear(ancho / 0.65)"/>
+                        <field name="formula_cantidad_variable" invisible="formula_cantidad or not formula_cantidad_variable"
+                               readonly="1"/>
+                    </group>
+                    <details class="mt-2">
+                        <summary class="fw-bold text-primary">Cómo escribir las fórmulas (Condición y Cantidad)</summary>
+                        <field name="ayuda_formulas_precio" nolabel="1" readonly="1"/>
+                    </details>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_safra_precio_variable_linea_search" model="ir.ui.view">
+        <field name="name">safra.precio.variable.linea.search</field>
+        <field name="model">safra.precio.variable.linea</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="system_id"/>
+                <field name="variable_id"/>
+                <field name="opcion"/>
+                <field name="vigencia_nombre" string="Vigencia"/>
+                                <filter name="todos_sistemas" string="Todos los sistemas (sin sistema)"
+                        domain="[('system_id', '=', False)]"/>
+                <filter name="aplica" string="Aplica" domain="[('aplica', '=', True)]"/>
+                <filter name="sin_valor" string="Sin valor" domain="[('valor', '=', 0)]"/>
+                <group>
+                    <filter name="g_sistema" string="Sistema" context="{'group_by': 'system_id'}"/>
+                    <filter name="g_variable" string="Variable" context="{'group_by': 'variable_id'}"/>
+                    <filter name="g_vigencia" string="Vigencia" context="{'group_by': 'vigencia_nombre'}"/>
+                    <!-- Hallazgo R-051: agrupar por la opción del portal y por el campo. -->
+                    <filter name="g_opcion" string="Opción del portal" context="{'group_by': 'opcion'}"/>
+                    <filter name="g_campo" string="Campo" context="{'group_by': 'field_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_safra_precio_variable_linea" model="ir.actions.act_window">
+        <field name="name">Variables por sistema</field>
+        <field name="res_model">safra.precio.variable.linea</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_g_sistema': 1}</field>
+    </record>
+
+    <!-- Asistente: preparar la vigencia -->
+    <record id="view_safra_precio_preparar_form" model="ir.ui.view">
+        <field name="name">safra.precio.preparar.form</field>
+        <field name="model">safra.precio.preparar</field>
+        <field name="arch" type="xml">
+            <form string="Preparar vigencia de precios">
+                <group>
+                    <field name="system_ids" widget="many2many_tags"/>
+                    <field name="fecha_desde"/>
+                    <field name="fecha_hasta" placeholder="Abierta: hasta que haya una más nueva"/>
+                    <field name="copiar_anterior"/>
+                    <field name="traer_telas"/>
+                    <field name="traer_variables"/>
+                    <field name="variables_sin_sistema" invisible="not traer_variables"/>
+                    <field name="completar"/>
+                </group>
+                <p class="text-muted">
+                    Si un sistema ya tiene esta vigencia, no se prepara de nuevo: sus precios se
+                    cambian en las pestañas Lista de precio base y Variables del sistema. Con
+                    «Completar una vigencia que ya existe» solo se agrega lo que le falta.
+                </p>
+                <p class="text-muted" invisible="not traer_variables or not variables_sin_sistema">
+                    Las variables quedan sin sistema (aplican a todos), en 0, en Precios › Variables por
+                    sistema con el filtro «Todos los sistemas (sin sistema)». Para que un sistema cobre distinto una
+                    opción, agréguele su fila en la misma vigencia: manda sobre la de todos.
+                </p>
+                <footer>
+                    <button name="action_preparar" type="object" string="Preparar" class="btn-primary"/>
+                    <button string="Cancelar" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_safra_precio_preparar" model="ir.actions.act_window">
+        <field name="name">Preparar vigencia de precios</field>
+        <field name="res_model">safra.precio.preparar</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+        <field name="binding_model_id" ref="model_safra_system"/>
+        <field name="binding_view_types">list</field>
+        <field name="context">{'default_system_ids': active_ids}</field>
+    </record>
+
+    <!-- Sistema: cobro, lista de precio base y variables -->
+    <record id="view_safra_system_form_precios" model="ir.ui.view">
+        <field name="name">safra.system.form.precios</field>
+        <field name="model">safra.system</field>
+        <field name="inherit_id" ref="view_safra_system_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet/group" position="inside">
+                <group string="Cobro (lista de precios)" name="cobro">
+                    <field name="unidad_cobro"/>
+                    <field name="cobro_minimo_tipo"/>
+                    <field name="cobro_minimo" invisible="not cobro_minimo_tipo"/>
+                    <field name="cobro_ancho_min" invisible="unidad_cobro != 'm2'"/>
+                    <field name="cobro_alto_min" invisible="unidad_cobro != 'm2'"/>
+                    <field name="cobro_subsistemas" invisible="unidad_cobro != 'm2'"/>
+                    <field name="cobro_sin_tela"/>
+                    <field name="cobro_telas" invisible="cobro_sin_tela"/>
+                    <field name="sistema_tela1_id" invisible="cobro_telas != 'suma'" options="{'no_create': True}"/>
+                    <field name="sistema_tela2_id" invisible="cobro_telas != 'suma'" options="{'no_create': True}"/>
+                    <field name="cobro_nota"/>
+                </group>
+            </xpath>
+            <xpath expr="//notebook" position="inside">
+                <page string="Lista de precio base" name="precio_base">
+                    <button name="action_preparar_precios" type="object" string="Preparar vigencia"
+                            icon="fa-calendar-plus-o" class="btn-secondary mb-2"/>
+                    <field name="precio_base_ids" context="{'default_system_id': id}">
+                        <list editable="bottom">
+                            <field name="telas_sistema_ids" column_invisible="True"/>
+                            <field name="fabric_id" placeholder="Sin tela" options="{'no_create': True}"/>
+                            <field name="color_id" placeholder="Todos" options="{'no_create': True}"/>
+                            <field name="fabric2_id" placeholder="Una sola tela" optional="show" options="{'no_create': True}"/>
+                            <field name="color2_id" placeholder="Todos" optional="show" options="{'no_create': True}"/>
+                            <field name="ancho_rollo"/>
+                            <field name="precio"/>
+                            <field name="fecha_desde"/>
+                            <field name="fecha_hasta" placeholder="Abierta"/>
+                            <field name="vigencia_nombre" widget="badge"/>
+                            <field name="comentario" optional="hide"/>
+                        </list>
+                    </field>
+                </page>
+                <page string="Variables" name="precio_variables">
+                    <button name="action_preparar_precios" type="object" string="Preparar vigencia"
+                            icon="fa-calendar-plus-o" class="btn-secondary mb-2"/>
+                    <field name="precio_variable_ids" context="{'default_system_id': id}">
+                        <list editable="bottom" open_form_view="1" decoration-muted="not aplica">
+                            <field name="system_id" column_invisible="1"/>
+                            <field name="variable_id"/>
+                            <field name="variable_field_ids" column_invisible="1"/>
+                            <field name="opcion_system_ids" column_invisible="1"/>
+                            <field name="field_id" optional="hide" domain="[('id', 'in', variable_field_ids)]"
+                                   options="{'no_create': True}"/>
+                            <field name="opcion_fija" column_invisible="1"/>
+                            <field name="opcion_id" invisible="not field_id" readonly="opcion_fija"
+                                   options="{'no_create': True, 'no_open': True}"/>
+                            <field name="opcion"/>
+                            <field name="opcion_valor" optional="hide" readonly="1" force_save="1"/>
+                            <field name="forma_cobro"/>
+                            <field name="valor" readonly="forma_cobro == 'm2_tela'" decoration-muted="forma_cobro == 'm2_tela'"/>
+                            <field name="descuento" optional="show" readonly="forma_cobro == 'm2_tela'" decoration-muted="forma_cobro == 'm2_tela'"/>
+                            <field name="sin_control_tipo" optional="hide"/>
+                            <field name="descuento_sin_control" optional="hide"/>
+                            <field name="exhibicion_max" optional="hide"/>
+                            <field name="condicion" optional="show"/>
+                            <field name="formula_cantidad" optional="show"/>
+                            <field name="nota" optional="hide"/>
+                            <field name="aplica" widget="boolean_toggle"/>
+                            <field name="fecha_desde"/>
+                            <field name="fecha_hasta" placeholder="Abierta"/>
+                            <field name="vigencia_nombre" widget="badge"/>
+                        </list>
+                    </field>
+                    <h5 class="mt-4 mb-1">Variables de todos los sistemas</h5>
+                    <p class="text-muted small mb-2">
+                        Las filas sin sistema de Cotizador Safra › Precios › Variables por sistema (allí se editan)
+                        también cobran en este sistema, salvo las opciones que el sistema tiene en la lista de arriba:
+                        la del sistema tiene prioridad, aunque esté con «Aplica» apagado. «En este sistema» dice lo
+                        que pasa hoy con cada una.
+                    </p>
+                    <button name="action_variables_generales" type="object" string="Editar las de todos los sistemas"
+                            icon="fa-pencil" class="btn-link px-0 mb-1"/>
+                    <field name="precio_variables_generales_html" nolabel="1" readonly="1"/>
+                    <details class="mt-3">
+                        <summary class="fw-bold text-primary">Cómo se calcula el precio</summary>
+                        <div class="mt-2">
+                            <p class="mb-1">El precio de cada persiana sigue este orden (el desglose sale en el portal y en la línea de la cotización):</p>
+                            <ol class="mb-2">
+                                <li><b>Precio de lista:</b> cantidad cobrada (m², ml o unidad, con el cobro mínimo) × precio de la tela en la Lista de precio base (la más cara o, en los 2 en 1, cada tela con su precio: «Con varias telas se cobra»), más las variables «Sumado al precio de lista» (perfil inferior) y «% sobre el precio base» (profundidad de onda, vertical irregular).</li>
+                                <li><b>Descuento:</b> uno solo por tela, sin sumar: el mayor entre la lista del cliente, la promoción del mes y el fin de colección (Cotizador Safra › Precios › Descuentos). En exhibición se le suma el que digita el asesor.</li>
+                                <li><b>Tela con descuento:</b> las variables «Por m² al precio de la tela con descuento» (bolsillo).</li>
+                                <li><b>Recargos %:</b> «% sobre la persiana» (recargo por tubo, entretela, dobladillo) va sobre la persiana con descuento más el bolsillo; «% sobre el motor» (motor ensamblado), sobre el motor.</li>
+                                <li><b>Adicionales:</b> cantidad × Valor − un solo descuento: el mayor entre el % de la opción y los descuentos del mes, del cliente o de fin de colección del accesorio. El motor suma los de exhibición, persiana alineada y sin control.</li>
+                                <li><b>Safra Express:</b> % de Ajustes sobre el total de la persiana.</li>
+                            </ol>
+                            <p class="mb-1">Una opción se cobra cuando el cliente la elige en el formulario (su <b>Código de la opción</b> es el valor del campo) y cumple su <b>Condición</b>. Las variables sin campo (recargo por tubo) se cobran cuando cumplen su condición.</p>
+                        </div>
+                    </details>
+                    <details class="mt-2">
+                        <summary class="fw-bold text-primary">Cómo escribir las fórmulas (Condición y Cantidad)</summary>
+                        <field name="ayuda_formulas_precio" nolabel="1" readonly="1"/>
+                    </details>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_safra_system_tree_precios" model="ir.ui.view">
+        <field name="name">safra.system.tree.precios</field>
+        <field name="model">safra.system</field>
+        <field name="inherit_id" ref="view_safra_system_tree"/>
+        <field name="arch" type="xml">
+            <xpath expr="//list" position="inside">
+                <field name="unidad_cobro" optional="show"/>
+                <field name="cobro_minimo_tipo" optional="show"/>
+                <field name="cobro_minimo" optional="show"/>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Sprint 2 de precios: descuentos (lista del cliente y promoción del mes) -->
+    <record id="view_safra_precio_descuento_list" model="ir.ui.view">
+        <field name="name">safra.precio.descuento.list</field>
+        <field name="model">safra.precio.descuento</field>
+        <field name="arch" type="xml">
+            <list string="Descuentos" decoration-muted="not active">
+                <field name="tipo"/>
+                <field name="aplica_a" optional="show"/>
+                <field name="name"/>
+                <field name="codigo_lista" optional="hide"/>
+                <field name="porcentaje"/>
+                <field name="fecha_inicio"/>
+                <field name="fecha_fin"/>
+                <field name="partner_ids" widget="many2many_tags"/>
+                <field name="system_ids" widget="many2many_tags" optional="show"/>
+                <field name="fabric_ids" widget="many2many_tags" optional="show"/>
+                <field name="color_ids" widget="many2many_tags" optional="show"/>
+                <field name="fabric2_ids" widget="many2many_tags" optional="show"/>
+                <field name="variable_id" optional="hide"/>
+                <field name="opcion_ids" widget="many2many_tags" optional="hide"/>
+                <field name="autorizado_id" optional="show" widget="many2one_avatar_user"/>
+                <field name="activity_ids" widget="list_activity" optional="hide"/>
+                <field name="active" column_invisible="True"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_safra_precio_descuento_form" model="ir.ui.view">
+        <field name="name">safra.precio.descuento.form</field>
+        <field name="model">safra.precio.descuento</field>
+        <field name="arch" type="xml">
+            <form string="Descuento">
+                <sheet>
+                    <widget name="web_ribbon" title="Archivado" bg_color="text-bg-danger" invisible="active"/>
+                    <group>
+                        <group>
+                            <field name="name" placeholder="Promoción noviembre 2026"/>
+                            <field name="codigo_lista" placeholder="112026"/>
+                            <field name="tipo" widget="radio"/>
+                            <field name="aplica_a" widget="radio"/>
+                            <field name="porcentaje"/>
+                            <field name="fecha_inicio" required="tipo in ('mes', 'coleccion')"/>
+                            <field name="fecha_fin" required="tipo == 'mes'"
+                                   placeholder="Hasta agotar existencias"/>
+                            <field name="autorizado_id" widget="many2one_avatar_user"/>
+                            <field name="active" invisible="1"/>
+                        </group>
+                        <group>
+                            <field name="partner_ids" widget="many2many_tags" invisible="tipo != 'cliente'"
+                                   placeholder="Todos los clientes del portal"/>
+                            <field name="system_ids" widget="many2many_tags" placeholder="Todos los sistemas"/>
+                            <field name="fabric_ids" widget="many2many_tags" placeholder="Todas las telas"
+                                   invisible="aplica_a != 'persiana'"/>
+                            <field name="color_ids" widget="many2many_tags" placeholder="Todos los colores"
+                                   invisible="aplica_a != 'persiana' or not fabric_ids" options="{'no_create': True}"/>
+                            <field name="fabric2_ids" widget="many2many_tags" placeholder="Sin combinación"
+                                   invisible="aplica_a != 'persiana'" options="{'no_create': True}"/>
+                            <field name="variable_id" invisible="aplica_a != 'accesorio' or accesorios_count"
+                                   placeholder="Todos los accesorios" options="{'no_create': True}"/>
+                            <field name="opcion_ids" widget="many2many_tags"
+                                   invisible="aplica_a != 'accesorio' or accesorios_count"
+                                   placeholder="Todas las opciones" options="{'no_create': True}"/>
+                            <field name="nota"/>
+                        </group>
+                    </group>
+                    <div invisible="aplica_a != 'persiana'" class="mb-3">
+                        <h5 class="mb-1">Telas de la lista</h5>
+                        <p class="text-muted small mb-2">
+                            Para una lista con un % distinto por tela (la promoción del mes, la de un cliente o el fin de
+                            colección): «Traer telas» agrega una línea por cada fila de la Lista de precio base (sistema,
+                            tela, color y la combinación 2 en 1; de los sistemas, telas y colores del descuento, si los
+                            tiene) con el % de arriba; con «Traer por color», una línea por cada color de la tela (y de
+                            las dos telas en la combinación), aunque la lista base tenga un solo precio para todos los
+                            colores. Cambie el % de las que van distinto aquí o exporte la lista desde
+                            «Descuentos por tela», llénela en Excel e impórtela. Con telas en la lista, el descuento aplica
+                            solo a ellas. La línea con «Combinada con» es de la persiana que lleva las dos telas, va sobre
+                            las dos y manda sobre la de cada tela sola; la de un color manda sobre la de toda la tela y la
+                            de un sistema sobre la de todos.
+                        </p>
+                        <button name="action_traer_telas" type="object" string="Traer telas" icon="fa-download"
+                                class="btn-secondary mb-2 me-2"/>
+                        <span class="d-inline-flex align-items-center me-3 mb-2">
+                            <field name="traer_colores" nolabel="1" class="me-1"/>
+                            <label for="traer_colores"/>
+                        </span>
+                        <button name="action_ver_telas" type="object" string="Ver / exportar las telas" icon="fa-list"
+                                class="btn-link mb-2" invisible="not lineas_count"/>
+                        <field name="lineas_count" invisible="1"/>
+                        <field name="linea_ids" nolabel="1" context="{'default_descuento_id': id}">
+                            <list editable="bottom" limit="40">
+                                <field name="system_id" placeholder="Todos" options="{'no_create': True}"/>
+                                <field name="fabric_id" options="{'no_create': True}"/>
+                                <field name="color_id" placeholder="Todos" options="{'no_create': True}"/>
+                                <field name="fabric2_id" placeholder="Sola" optional="show" options="{'no_create': True}"/>
+                                <field name="color2_id" placeholder="Todos" optional="show" readonly="not fabric2_id"
+                                       options="{'no_create': True}"/>
+                                <field name="porcentaje"/>
+                            </list>
+                        </field>
+                    </div>
+                    <div invisible="aplica_a != 'accesorio'" class="mb-3">
+                        <h5 class="mb-1">Accesorios de la lista</h5>
+                        <p class="text-muted small mb-2">
+                            Para una lista con un % distinto por accesorio, como el Excel de descuentos del mes:
+                            «Traer accesorios» agrega las opciones de Variables por sistema (de los sistemas
+                            del descuento y de su Accesorio, si los tiene) con el % de arriba; cambie el de las que van
+                            distinto aquí o exporte la lista desde «Descuentos por accesorio», llénela en Excel e
+                            impórtela. Con accesorios en la lista, el descuento aplica solo a ellos. La línea de una
+                            opción manda sobre la de todo el accesorio y la de un sistema sobre la de todos.
+                        </p>
+                        <button name="action_traer_accesorios" type="object" string="Traer accesorios"
+                                icon="fa-download" class="btn-secondary mb-2 me-2"/>
+                        <button name="action_ver_accesorios" type="object" string="Ver / exportar los accesorios"
+                                icon="fa-list" class="btn-link mb-2" invisible="not accesorios_count"/>
+                        <field name="accesorios_count" invisible="1"/>
+                        <field name="accesorio_ids" nolabel="1" context="{'default_descuento_id': id}">
+                            <list editable="bottom" limit="40">
+                                <field name="variable_id" options="{'no_create': True}"/>
+                                <field name="opcion_id" placeholder="Todas" options="{'no_create': True}"/>
+                                <field name="system_id" placeholder="Todos" options="{'no_create': True}"/>
+                                <field name="porcentaje"/>
+                            </list>
+                        </field>
+                    </div>
+                    <p class="text-muted">
+                        Los descuentos no se suman: la tela de la persiana lleva uno solo y cada accesorio uno solo,
+                        el mayor entre la lista del cliente, la promoción del mes y el fin de colección (y, en los
+                        accesorios, el % de la opción en Variables por sistema) (Ajustes › Cotizador Safra › «Cuál
+                        descuento se aplica»). Dentro de un mismo tipo manda el más específico: la combinación de
+                        telas (2 en 1), luego el de unos colores, el de unas telas y el general (en los accesorios,
+                        el de la opción sobre el de toda la variable); a igual nivel, el mayor.
+                    </p>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <!-- Reunión 20-nov (ajuste 16): las telas de las listas de descuentos, para exportar e importar. -->
+    <record id="view_safra_precio_descuento_linea_list" model="ir.ui.view">
+        <field name="name">safra.precio.descuento.linea.list</field>
+        <field name="model">safra.precio.descuento.linea</field>
+        <field name="arch" type="xml">
+            <list string="Descuentos por tela" editable="bottom" multi_edit="1">
+                <field name="descuento_id" options="{'no_create': True}"/>
+                <field name="codigo_lista" optional="show"/>
+                <field name="system_id" placeholder="Todos" options="{'no_create': True}"/>
+                <field name="fabric_id" options="{'no_create': True}"/>
+                <field name="color_id" placeholder="Todos" options="{'no_create': True}"/>
+                <field name="fabric2_id" placeholder="Sola" optional="show" options="{'no_create': True}"/>
+                <field name="color2_id" placeholder="Todos" optional="show" readonly="not fabric2_id"
+                       options="{'no_create': True}"/>
+                <field name="porcentaje"/>
+                <field name="fecha_inicio" optional="show"/>
+                <field name="fecha_fin" optional="show"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_safra_precio_descuento_linea_search" model="ir.ui.view">
+        <field name="name">safra.precio.descuento.linea.search</field>
+        <field name="model">safra.precio.descuento.linea</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="descuento_id"/>
+                <field name="codigo_lista"/>
+                <field name="system_id"/>
+                <field name="fabric_id"/>
+                <field name="color_id"/>
+                <field name="fabric2_id"/>
+                <field name="color2_id"/>
+                <filter name="en_cero" string="En 0 %" domain="[('porcentaje', '=', 0)]"/>
+                <filter name="combinadas" string="Combinaciones 2 en 1" domain="[('fabric2_id', '!=', False)]"/>
+                <group>
+                    <filter name="g_descuento" string="Descuento" context="{'group_by': 'descuento_id'}"/>
+                    <filter name="g_sistema" string="Sistema" context="{'group_by': 'system_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_safra_precio_descuento_linea" model="ir.actions.act_window">
+        <field name="name">Descuentos por tela</field>
+        <field name="res_model">safra.precio.descuento.linea</field>
+        <field name="view_mode">list</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Sin telas en las listas de descuentos</p>
+            <p>En Precios › Descuentos, abra el descuento (la promoción del mes, la de un cliente o el fin de
+               colección) y pulse «Traer telas»; luego exporte esta lista con la plantilla «Descuentos por tela
+               (para importar)», llene el % de cada tela en Excel (y el sistema, si el % es solo de un sistema; «Combinada con» y «Color combinado», si es de una combinación 2 en 1)
+               e impórtela.</p>
+        </field>
+    </record>
+
+    <!-- 24-nov: los accesorios de las listas de descuentos, para exportar e importar como el Excel de Safra. -->
+    <record id="view_safra_precio_descuento_accesorio_list" model="ir.ui.view">
+        <field name="name">safra.precio.descuento.accesorio.list</field>
+        <field name="model">safra.precio.descuento.accesorio</field>
+        <field name="arch" type="xml">
+            <list string="Descuentos por accesorio" editable="bottom" multi_edit="1">
+                <field name="descuento_id" options="{'no_create': True}"/>
+                <field name="codigo_lista" optional="show"/>
+                <field name="variable_id" options="{'no_create': True}"/>
+                <field name="opcion_id" placeholder="Todas" options="{'no_create': True}"/>
+                <field name="opcion_valor" optional="show"/>
+                <field name="system_id" placeholder="Todos" options="{'no_create': True}"/>
+                <field name="porcentaje"/>
+                <field name="fecha_inicio" optional="show"/>
+                <field name="fecha_fin" optional="show"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_safra_precio_descuento_accesorio_search" model="ir.ui.view">
+        <field name="name">safra.precio.descuento.accesorio.search</field>
+        <field name="model">safra.precio.descuento.accesorio</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="descuento_id"/>
+                <field name="codigo_lista"/>
+                <field name="variable_id"/>
+                <field name="opcion_id"/>
+                <field name="system_id"/>
+                <filter name="en_cero" string="En 0 %" domain="[('porcentaje', '=', 0)]"/>
+                <group>
+                    <filter name="g_descuento" string="Descuento" context="{'group_by': 'descuento_id'}"/>
+                    <filter name="g_accesorio" string="Accesorio" context="{'group_by': 'variable_id'}"/>
+                    <filter name="g_sistema" string="Sistema" context="{'group_by': 'system_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_safra_precio_descuento_accesorio" model="ir.actions.act_window">
+        <field name="name">Descuentos por accesorio</field>
+        <field name="res_model">safra.precio.descuento.accesorio</field>
+        <field name="view_mode">list</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Sin accesorios en las listas de descuentos</p>
+            <p>En Precios › Descuentos, cree el descuento (por ejemplo la promoción del mes) con «Aplica a: Un
+               accesorio» y pulse «Traer accesorios»; luego exporte esta lista con la plantilla «Descuentos por
+               accesorio (para importar)», llene el % de cada accesorio y opción en Excel (y el sistema, si el %
+               es solo de un sistema) e impórtela.</p>
+        </field>
+    </record>
+
+    <record id="view_safra_precio_descuento_search" model="ir.ui.view">
+        <field name="name">safra.precio.descuento.search</field>
+        <field name="model">safra.precio.descuento</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="codigo_lista"/>
+                <field name="partner_ids"/>
+                <field name="system_ids"/>
+                <field name="fabric_ids"/>
+                <field name="variable_id"/>
+                <field name="autorizado_id"/>
+                <filter name="cliente" string="Lista del cliente" domain="[('tipo', '=', 'cliente')]"/>
+                <filter name="mes" string="Promoción del mes" domain="[('tipo', '=', 'mes')]"/>
+                <filter name="coleccion" string="Fin de colección" domain="[('tipo', '=', 'coleccion')]"/>
+                <separator/>
+                <filter name="persiana" string="De la persiana" domain="[('aplica_a', '=', 'persiana')]"/>
+                <filter name="accesorio" string="De accesorios" domain="[('aplica_a', '=', 'accesorio')]"/>
+                <separator/>
+                <filter name="vence" string="Vence en 30 días"
+                        domain="[('fecha_fin', '&gt;=', context_today().strftime('%Y-%m-%d')), ('fecha_fin', '&lt;=', (context_today() + relativedelta(days=30)).strftime('%Y-%m-%d'))]"/>
+                <separator/>
+                <filter name="archivados" string="Archivados" domain="[('active', '=', False)]"/>
+                <group>
+                    <filter name="g_tipo" string="Tipo" context="{'group_by': 'tipo'}"/>
+                    <filter name="g_lista" string="Lista" context="{'group_by': 'codigo_lista'}"/>
+                    <filter name="g_aplica" string="Aplica a" context="{'group_by': 'aplica_a'}"/>
+                    <filter name="g_autorizado" string="Autorizado por" context="{'group_by': 'autorizado_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_safra_precio_descuento" model="ir.actions.act_window">
+        <field name="name">Descuentos</field>
+        <field name="res_model">safra.precio.descuento</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- Matriz, fila 3: rechazo del descuento de exhibición -->
+    <record id="view_safra_quote_rechazo_comercial_form" model="ir.ui.view">
+        <field name="name">safra.quote.rechazo.comercial.form</field>
+        <field name="model">safra.quote.rechazo.comercial</field>
+        <field name="arch" type="xml">
+            <form string="Rechazar descuento de exhibición">
+                <group>
+                    <field name="quote_id" readonly="1"/>
+                    <field name="motivo" placeholder="Qué debe ajustar el asesor…"/>
+                </group>
+                <footer>
+                    <button name="action_rechazar" type="object" string="Rechazar" class="btn-primary"/>
+                    <button string="Cancelar" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <!-- Matriz, fila 49: orden de los descuentos (modo «Por prioridad») -->
+    <record id="view_safra_precio_descuento_orden_list" model="ir.ui.view">
+        <field name="name">safra.precio.descuento.orden.list</field>
+        <field name="model">safra.precio.descuento.orden</field>
+        <field name="arch" type="xml">
+            <list string="Orden de los descuentos" editable="bottom" create="0" delete="0" js_class="safra_lista_aviso">
+                <field name="sequence" widget="handle"/>
+                <field name="code"/>
+                <field name="descripcion"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="action_safra_precio_descuento_orden" model="ir.actions.act_window">
+        <field name="name">Orden de los descuentos</field>
+        <field name="res_model">safra.precio.descuento.orden</field>
+        <field name="view_mode">list</field>
+        <field name="context">{'safra_aviso': 'Este orden solo se usa si en Ajustes › Cotizador Safra › «Cuál descuento se aplica» está elegido «Por prioridad, en el orden de Precios › Orden de los descuentos». Con «El mayor de todos» no se tiene en cuenta: se aplica el descuento más alto.'}</field>
+        <field name="help" type="html">
+            <p>Los descuentos no se acumulan. Con «Por prioridad» en Ajustes › Cotizador Safra, la persiana
+               lleva el primero de esta lista que exista para ella. Arrastre las filas para cambiar el orden.</p>
+        </field>
+    </record>
+
+    <!-- Reunión 13-nov (tarea 13416, punto 3): descuentos por pedido -->
+    <record id="view_safra_precio_concepto_list" model="ir.ui.view">
+        <field name="name">safra.precio.concepto.list</field>
+        <field name="model">safra.precio.concepto</field>
+        <field name="arch" type="xml">
+            <list string="Descuentos por pedido" create="0" edit="0" delete="0">
+                <field name="quote_id"/>
+                <field name="fecha"/>
+                <field name="partner_id"/>
+                <field name="asesor_id" optional="show" widget="many2one_avatar_user"/>
+                <field name="system_id"/>
+                <field name="line_id" optional="hide"/>
+                <field name="grupo" optional="show"/>
+                <field name="concepto"/>
+                <field name="cantidad" optional="hide"/>
+                <field name="bruto" sum="Total"/>
+                <field name="descuento_pct"/>
+                <field name="descuento" sum="Total"/>
+                <field name="neto" sum="Total"/>
+                <field name="origen"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_safra_precio_concepto_pivot" model="ir.ui.view">
+        <field name="name">safra.precio.concepto.pivot</field>
+        <field name="model">safra.precio.concepto</field>
+        <field name="arch" type="xml">
+            <pivot string="Descuentos por pedido">
+                <field name="quote_id" type="row"/>
+                <field name="grupo" type="col"/>
+                <field name="bruto" type="measure"/>
+                <field name="descuento" type="measure"/>
+                <field name="neto" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="view_safra_precio_concepto_graph" model="ir.ui.view">
+        <field name="name">safra.precio.concepto.graph</field>
+        <field name="model">safra.precio.concepto</field>
+        <field name="arch" type="xml">
+            <graph string="Descuentos por pedido" type="bar">
+                <field name="concepto"/>
+                <field name="descuento" type="measure"/>
+            </graph>
+        </field>
+    </record>
+
+    <record id="view_safra_precio_concepto_search" model="ir.ui.view">
+        <field name="name">safra.precio.concepto.search</field>
+        <field name="model">safra.precio.concepto</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="quote_id"/>
+                <field name="partner_id"/>
+                <field name="asesor_id"/>
+                <field name="system_id"/>
+                <field name="concepto"/>
+                <field name="origen"/>
+                <filter name="con_descuento" string="Con descuento" domain="[('descuento', '!=', 0)]"/>
+                <separator/>
+                <filter name="fecha" string="Fecha" date="fecha"/>
+                <group>
+                    <filter name="g_pedido" string="Pedido" context="{'group_by': 'quote_id'}"/>
+                    <filter name="g_cliente" string="Cliente" context="{'group_by': 'partner_id'}"/>
+                    <filter name="g_asesor" string="Asesor" context="{'group_by': 'asesor_id'}"/>
+                    <filter name="g_sistema" string="Sistema" context="{'group_by': 'system_id'}"/>
+                    <filter name="g_concepto" string="Concepto" context="{'group_by': 'concepto'}"/>
+                    <filter name="g_origen" string="Descuento aplicado" context="{'group_by': 'origen'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_safra_precio_concepto" model="ir.actions.act_window">
+        <field name="name">Descuentos por pedido</field>
+        <field name="res_model">safra.precio.concepto</field>
+        <field name="view_mode">list,pivot,graph</field>
+        <field name="context">{'search_default_g_pedido': 1}</field>
+        <field name="help" type="html">
+            <p>Por cada cotización, qué se cobró de cada concepto (tela, perfil, motor, control…), qué
+               descuento llevó y de dónde salió (lista base, mes, cliente, fin de colección, exhibición…). Se
+               actualiza cada vez que se guarda la persiana.</p>
+        </field>
+    </record>
+
+    <!-- Menú Precios -->
+    <menuitem id="menu_safra_precios" name="Precios" parent="menu_safra_root" sequence="35"/>
+    <menuitem id="menu_safra_precio_base" name="Lista de precio base" parent="menu_safra_precios"
+              action="action_safra_precio_base" sequence="10"/>
+    <menuitem id="menu_safra_precio_variable_linea" name="Variables por sistema" parent="menu_safra_precios"
+              action="action_safra_precio_variable_linea" sequence="20"/>
+    <menuitem id="menu_safra_precio_variable" name="Catálogo de variables" parent="menu_safra_precios"
+              action="action_safra_precio_variable" sequence="30"/>
+    <menuitem id="menu_safra_precio_descuento" name="Descuentos" parent="menu_safra_precios"
+              action="action_safra_precio_descuento" sequence="35"/>
+    <menuitem id="menu_safra_precio_descuento_linea" name="Descuentos por tela" parent="menu_safra_precios"
+              action="action_safra_precio_descuento_linea" sequence="36"/>
+    <menuitem id="menu_safra_precio_descuento_accesorio" name="Descuentos por accesorio" parent="menu_safra_precios"
+              action="action_safra_precio_descuento_accesorio" sequence="36"/>
+    <menuitem id="menu_safra_precio_descuento_orden" name="Orden de los descuentos" parent="menu_safra_precios"
+              action="action_safra_precio_descuento_orden" sequence="36"/>
+    <menuitem id="menu_safra_precio_concepto" name="Descuentos por pedido" parent="menu_safra_precios"
+              action="action_safra_precio_concepto" sequence="40"/>
+</odoo>

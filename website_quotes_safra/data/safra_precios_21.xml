@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sprint 2.1 (tarea 13101): listas de precio base. -->
+<odoo>
+    <!-- Las listas Decorador, Público y Paquete que creaba el 2.1 no las usa el cotizador:
+         se borran una vez en las bases que las tienen, si nadie las usa. -->
+    <function model="safra.system" name="_una_vez" eval="['safra.system', '_quitar_listas_insumos']"/>
+    <!-- Cobro de los sistemas y catálogo de variables (una sola vez por base; después se
+         editan en Precios). No trae precios: los pone Safra. -->
+    <function model="safra.system" name="_una_vez" eval="['safra.system', '_ajuste_precios_21']"/>
+    <!-- Sprint 2 de precios: cantidades y condiciones de las variables, descuentos de
+         exhibición en el portal y sus validaciones (una sola vez por base). -->
+    <function model="safra.system" name="_una_vez" eval="['safra.system', '_ajuste_precios_2']"/>
+    <!-- Reunión 13-nov y tarea 13416: 2 en 1 con cada tela a su precio, se aplica el mayor
+         descuento, unificación de mando por salto de tubo y tope de exhibición sobre la suma
+         (una sola vez por base). -->
+    <function model="safra.system" name="_una_vez" eval="['safra.system', '_ajuste_precios_13416']"/>
+    <!-- Unificación de mando: una sola opción «Por salto de tubo» por sistema y vigencia
+         (el portal guarda el nombre del tubo, no el código de la opción). Una sola vez por base. -->
+    <function model="safra.system" name="_una_vez" eval="['safra.system', '_unificacion_por_salto']"/>
+    <!-- Opciones de Referencias (controles, rieles, códigos repetidos) con el valor que guarda
+         el portal. Una sola vez por base. -->
+    <function model="safra.system" name="_una_vez" eval="['safra.system', '_valores_opcion_portal']"/>
+    <!-- La vertical irregular llega de SAP con su precio (+30 %): su recargo queda sin aplicar. -->
+    <function model="safra.system" name="_una_vez" eval="['safra.system', '_ajuste_vertical_irregular']"/>
+    <!-- 17-nov: catálogo de opciones con precio; los descuentos de accesorios las eligen. -->
+    <function model="safra.system" name="_una_vez" eval="['safra.system', '_opciones_de_precio']"/>
+    <!-- 19-nov: Campo, Condición y Cantidad en la plantilla de Variables por sistema, y sin la
+         columna id repetida en las tres plantillas de exportar/importar. -->
+    <function model="safra.system" name="_una_vez" eval="['safra.system', '_plantillas_importar']"/>
+    <!-- Reunión 20-nov (ajuste 12): dos abrazaderas con apertura Extremos. -->
+    <function model="safra.system" name="_una_vez" eval="['safra.system', '_ajuste_abrazadera_extremos']"/>
+    <!-- Reunión 20-nov (ajuste 4): el % sin control del motor en la plantilla de variables. -->
+    <function model="safra.system" name="_una_vez" eval="['safra.system', '_plantilla_sin_control']"/>
+    <!-- Reunión 20-nov: una sola Cantidad para las escuadras (mínimo 2 hasta 1,5 m). -->
+    <function model="safra.system" name="_una_vez" eval="['safra.system', '_ajuste_escuadras_minimo']"/>
+    <!-- Hallazgo R-073: los m² de impresión se comparan con el área redondeada a 2 decimales. -->
+    <function model="safra.system" name="_una_vez" eval="['safra.validation.rule', '_ajuste_estampado_m2']"/>
+    <!-- Hallazgo R-077: «No Requiero Control» es la opción que da el descuento del motor sin control. -->
+    <function model="safra.system" name="_una_vez" eval="['safra.fabric.color', '_marcar_descuento_sin_control']"/>
+    <!-- «Solo lectura» pasa al Catálogo de campos: los dos campos que el portal tenía fijos quedan marcados. -->
+    <function model="safra.system" name="_una_vez" eval="['safra.field', '_solo_lectura_inicial']"/>
+    <!-- R-079: el par en Extremos como el SQL de Safra; Vintage y Vintage Sencilla siguen con el archivo de pantógrafos. -->
+    <function model="safra.system" name="_una_vez" eval="['safra.lamas.rule', '_par_desde_archivo']"/>
+    <!-- Tarea 13104: la ayuda en gris de los campos pasa del código a «Ayuda» del Catálogo de campos. -->
+    <function model="safra.system" name="_una_vez" eval="['safra.field', '_ayuda_inicial']"/>
+    <!-- Tarea 13104 (punto 4): Bastón, Doble Bastón y Doble Mando solo sin motor (segunda condición). -->
+    <function model="safra.system" name="_una_vez" eval="['safra.field', '_mando_solo_manual']"/>
+    <!-- Reunión 02-dic: alineadas limitadas por el largo del rollo, no por un 4 fijo. -->
+    <function model="safra.system" name="_una_vez" eval="['safra.validation.rule', '_ajuste_alineado_rollo']"/>
+    <!-- Reunión 02-dic: diseño con imagen de 123RF, la regla que pide su código. -->
+    <function model="safra.system" name="_una_vez" eval="['safra.validation.rule', '_crear_regla_123rf']"/>
+    <!-- 03-dic: «Llevar al campo» de las validaciones que hacen de obligatorio (solo las vacías). -->
+    <function model="safra.system" name="_una_vez" eval="['safra.validation.rule', '_llevar_al_campo_obligatorios']"/>
+    <!-- 19-nov: las opciones del catálogo con los sistemas y campos donde las ofrece el portal
+         (desplegable de la opción en Variables por sistema). En cada actualización. -->
+    <function model="safra.precio.opcion" name="_sincronizar"/>
+    <!-- Reunión 13-nov: aviso al asesor antes de que venza la lista del cliente. -->
+    <data noupdate="1">
+        <record id="cron_aviso_vencimiento_descuentos" model="ir.cron">
+            <field name="name">Cotizador Safra: avisar vencimiento de las listas del cliente</field>
+            <field name="model_id" ref="model_safra_precio_descuento"/>
+            <field name="state">code</field>
+            <field name="code">model._avisar_vencimientos()</field>
+            <field name="interval_number">1</field>
+            <field name="interval_type">days</field>
+            <field name="active" eval="True"/>
+        </record>
+        <!-- Lo dispara cualquier cambio en referencias u opciones de los campos; a diario por si acaso. -->
+        <record id="cron_sincronizar_opciones_precio" model="ir.cron">
+            <field name="name">Cotizador Safra: opciones con precio del portal</field>
+            <field name="model_id" ref="model_safra_precio_opcion"/>
+            <field name="state">code</field>
+            <field name="code">model._sincronizar()</field>
+            <field name="interval_number">1</field>
+            <field name="interval_type">days</field>
+            <field name="active" eval="True"/>
+        </record>
+    </data>
+    <!-- Hallazgo R-085: $30.000 por cada soporte central dependiente de la secuencia (variable y
+         fila sin sistema, una sola vez por base; después la edita Safra en Precios). -->
+    <function model="safra.system" name="_una_vez" eval="['safra.system', '_ajuste_soporte_dependiente']"/>
+</odoo>

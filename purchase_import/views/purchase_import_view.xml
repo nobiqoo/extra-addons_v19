@@ -29,7 +29,7 @@
                     optional="hide" />
                 <field name="state" readonly="1" widget="badge" decoration-info="state == 'draft'"
                     decoration-warning="state == 'confirm'" decoration-success="state == 'done'"
-                    decoration-danger="state == 'cancel'" />
+                    decoration-danger="state == 'cancel'" decoration-primary="state == 'partial'" />
             </list>
         </field>
     </record>
@@ -50,14 +50,21 @@
                     <button name="action_lines" type="object" string="Costs" class="oe_highlight"
                         invisible="moves_ids == []" />
                     <button name="action_validate" type="object" string="Done"
-                        invisible="state != 'confirm'"
+                        invisible="state not in ('confirm', 'partial')"
                         class="oe_highlight" groups="purchase_import.purchase_import_validators"
                         confirm="Are you sure to finish the import?" />
                     <button name="action_cancel" type="object" string="Cancel"
-                        invisible="state not in ('draft', 'confirm')" class="btn-secondary" />
+                        invisible="state not in ('draft', 'confirm', 'partial')" class="btn-secondary" />
                     <button name="action_restore" type="object" string="Restore"
                         invisible="state != 'cancel'" class="btn-secondary" />
-                    <field name="state" widget="statusbar" readonly="1" />
+                    <field name="purchase_import_advanced" invisible="1" />
+                    <!-- «Recepción parcial» solo existe con las funciones avanzadas de importación. -->
+                    <field name="state" widget="statusbar" readonly="1"
+                        statusbar_visible="draft,confirm,done,cancel"
+                        invisible="purchase_import_advanced" />
+                    <field name="state" widget="statusbar" readonly="1"
+                        statusbar_visible="draft,confirm,partial,done"
+                        invisible="not purchase_import_advanced" />
                 </header>
                 <sheet>
                     <div class="oe_button_box" name="button_box">
@@ -115,6 +122,15 @@
                                 readonly="state in ('done','cancel')" /> -->
                             <field name="date_destination"
                                 readonly="state in ('done','cancel')" />
+                            <field name="receipt_qty_expected"
+                                invisible="not purchase_import_advanced or state in ('draft', 'cancel')" />
+                            <field name="receipt_qty_received"
+                                invisible="not purchase_import_advanced or state in ('draft', 'cancel')" />
+                            <field name="receipt_qty_pending"
+                                invisible="not purchase_import_advanced or state in ('draft', 'cancel')"
+                                decoration-warning="receipt_qty_pending > 0" />
+                            <field name="receipt_progress" widget="progressbar"
+                                invisible="not purchase_import_advanced or state in ('draft', 'cancel')" />
                         </group>
                         <group name="group_cost" string="Cost">
                             <field name="cost_type"
@@ -136,8 +152,15 @@
                                 widget="monetary" options="{'currency_field': 'currency_id'}" />
                             <field name="price_tariff" string="Arancel"
                                 widget="monetary" options="{'currency_field': 'currency_id'}" />
+                            <field name="tariff_theoretical" invisible="not tariff_theoretical" />
+                            <field name="tariff_difference" invisible="not tariff_difference" />
                             <field name="price_taxes" string="Impuestos"
                                 widget="monetary" options="{'currency_field': 'currency_id'}" />
+                            <field name="vat_deductible" invisible="1" />
+                            <field name="vat_theoretical" invisible="not vat_theoretical and not vat_invoiced" />
+                            <field name="vat_invoiced" invisible="not vat_invoiced" />
+                            <field name="vat_difference" invisible="not vat_invoiced"
+                                decoration-danger="vat_difference != 0" />
                             <field name="price_expense" string="Gasto" readonly="1"
                                 invisible="state != 'done'" />
                             <field name="price_expenses" string="Gasto"
@@ -211,7 +234,6 @@
                                     <field name="product_qty" readonly="1" column_invisible="True" />
                                     <field name="quantity" string="Quantity"
                                         readonly="not is_quantity_done_editable"
-                                        column_invisible="parent.state=='draft'"
                                         decoration-danger="product_uom_qty and quantity &gt; product_uom_qty and parent.state not in ['done', 'cancel']" />
                                     <field name="product_uom"
                                         readonly="state != 'draft' and not additional"
@@ -310,9 +332,16 @@
                                     <field name="price_cif_currency" sum="CIF" optional="hide" />
                                     <!-- <field name="tariffes_ids" widget="many2many_tags"
                                         optional="hide" /> -->
+                                    <field name="price_tariff_theoretical" string="Arancel teórico" sum="Arancel teórico" optional="hide"
+                                        column_invisible="not parent.purchase_import_advanced" />
+                                    <field name="price_tariff_theoretical_currency" string="Arancel teórico en moneda" sum="Arancel teórico en moneda" optional="show"
+                                        column_invisible="not parent.purchase_import_advanced" />
                                     <field name="price_tariff" string="Tariff" sum="Tariff" optional="show" />
                                     <field name="price_tariff_currency" string="Arancel en moneda" sum="Tariff" optional="hide" />
-                                    <field name="price_import_tax" string="Impuestos" sum="Impuestos" optional="show" />
+                                    <field name="price_import_tax" string="Impuestos" sum="Impuestos" optional="show"
+                                        column_invisible="parent.purchase_import_advanced" />
+                                    <field name="price_import_tax" string="Impuestos (IVA, informativo)" sum="Impuestos" optional="show"
+                                        column_invisible="not parent.purchase_import_advanced" />
                                     <field name="price_import_tax_currency" string="Impuestos en moneda" sum="Impuestos" optional="hide" />
                                     <!-- <field name="taxes_ids" widget="many2many_tags" optional="hide" /> -->
                                     <!-- <field name="price_tax" sum="Tax" optional="hide" /> -->

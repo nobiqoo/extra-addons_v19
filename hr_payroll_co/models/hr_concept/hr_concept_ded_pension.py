@@ -40,13 +40,10 @@ class HrConcept(models.Model):
         return total, rate
 
     def _apply_pension_reform(self, data_payslip):
-        """
-        Aun no se debe aplicar los cambios de la reforma pensional entonces se comenta el codigo 
-
+        if not self.env['ir.config_parameter'].sudo().get_param('hr_payroll_co.apply_pension_reform'):
+            return False
         pension_reform_start_date = date(2025, 7, 1)
         return data_payslip['period'].start >= pension_reform_start_date
-        """
-        return False
 
     def _DED_PENS(self, data_payslip):
         apply_pension_reform = self._apply_pension_reform(data_payslip)
@@ -122,13 +119,11 @@ class HrConcept(models.Model):
 
         deduction_amount = ibd if ibd < accai_threshold_amount else accai_threshold_amount
 
-        total, _ = self._get_total_and_rate_for_ded_pens(
+        total, rate = self._get_total_and_rate_for_ded_pens(
             data_payslip, deduction_amount)
 
         total -= data_payslip.get(TPCP, {}).get('DED_PENS_PUBLIC', 0)
         data_payslip['DED_PENS_PUBLIC'] = total
-
-        rate = total / ibd * 100
 
         return self._build_payslip_line_for_ded_pens(data_payslip, deduction_amount, total, rate)
 
@@ -162,12 +157,10 @@ class HrConcept(models.Model):
         if accai_deduction <= 0:
             return
 
-        total, _ = self._get_total_and_rate_for_ded_pens(
+        total, rate = self._get_total_and_rate_for_ded_pens(
             data_payslip, accai_deduction)
 
         total -= data_payslip.get(TPCP, {}).get('DED_PENS_ACCAI', 0)
         data_payslip['DED_PENS_ACCAI'] = total
-
-        rate = total / ibd * 100
 
         return self._build_payslip_line_for_ded_pens(data_payslip, accai_deduction, total, rate)

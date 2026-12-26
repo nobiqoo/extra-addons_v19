@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <!-- Jornadas -->
+    <record id="view_ff_workday_list" model="ir.ui.view">
+        <field name="name">ff.workday.list</field>
+        <field name="model">ff.workday</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0">
+                <field name="date"/>
+                <field name="field_user_id"/>
+                <field name="start_time"/>
+                <field name="end_time"/>
+                <field name="duration_h" widget="float_time" sum="Total"/>
+                <field name="auto_closed"/>
+                <field name="start_lat" optional="hide"/>
+                <field name="start_lng" optional="hide"/>
+                <field name="end_lat" optional="hide"/>
+                <field name="end_lng" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_ff_workday_search" model="ir.ui.view">
+        <field name="name">ff.workday.search</field>
+        <field name="model">ff.workday</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="field_user_id"/>
+                <filter name="open" string="Abiertas" domain="[('end_time', '=', False)]"/>
+                <filter name="auto_closed" string="Cierre automático" domain="[('auto_closed', '=', True)]"/>
+                <filter name="date" string="Fecha" date="date"/>
+                <group>
+                    <filter name="group_user" string="Usuario de campo" context="{'group_by': 'field_user_id'}"/>
+                    <filter name="group_date" string="Fecha" context="{'group_by': 'date:day'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_ff_workday" model="ir.actions.act_window">
+        <field name="name">Jornadas</field>
+        <field name="res_model">ff.workday</field>
+        <field name="view_mode">list</field>
+    </record>
+
+    <!-- Autorizaciones -->
+    <record id="view_ff_consent_list" model="ir.ui.view">
+        <field name="name">ff.consent.list</field>
+        <field name="model">ff.consent</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0">
+                <field name="field_user_id"/>
+                <field name="policy_version"/>
+                <field name="accepted_at"/>
+                <field name="received_at"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="action_ff_consent" model="ir.actions.act_window">
+        <field name="name">Autorizaciones de datos</field>
+        <field name="res_model">ff.consent</field>
+        <field name="view_mode">list</field>
+    </record>
+
+    <!-- Registro de sincronización -->
+    <record id="view_ff_sync_record_list" model="ir.ui.view">
+        <field name="name">ff.sync.record.list</field>
+        <field name="model">ff.sync.record</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" decoration-danger="state == 'rejected'">
+                <field name="received_at"/>
+                <field name="field_user_id"/>
+                <field name="record_type"/>
+                <field name="visit_id"/>
+                <field name="device_time"/>
+                <field name="state" widget="badge" decoration-success="state == 'accepted'"
+                       decoration-danger="state == 'rejected'"/>
+                <field name="error"/>
+                <field name="uuid" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_ff_sync_record_form" model="ir.ui.view">
+        <field name="name">ff.sync.record.form</field>
+        <field name="model">ff.sync.record</field>
+        <field name="arch" type="xml">
+            <form create="0" edit="0">
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="field_user_id"/>
+                            <field name="record_type"/>
+                            <field name="visit_id"/>
+                            <field name="uuid"/>
+                        </group>
+                        <group>
+                            <field name="device_time"/>
+                            <field name="received_at"/>
+                            <field name="state"/>
+                            <field name="error"/>
+                        </group>
+                    </group>
+                    <group string="Datos recibidos">
+                        <field name="payload" nolabel="1" colspan="2"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_ff_sync_record_search" model="ir.ui.view">
+        <field name="name">ff.sync.record.search</field>
+        <field name="model">ff.sync.record</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="field_user_id"/>
+                <field name="uuid"/>
+                <filter name="rejected" string="Rechazados" domain="[('state', '=', 'rejected')]"/>
+                <filter name="received" string="Fecha de recepción" date="received_at"/>
+                <group>
+                    <filter name="group_user" string="Usuario de campo" context="{'group_by': 'field_user_id'}"/>
+                    <filter name="group_type" string="Tipo" context="{'group_by': 'record_type'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_ff_sync_record" model="ir.actions.act_window">
+        <field name="name">Registro de sincronización</field>
+        <field name="res_model">ff.sync.record</field>
+        <field name="view_mode">list,form</field>
+    </record>
+</odoo>

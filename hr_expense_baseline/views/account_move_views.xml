@@ -10,7 +10,11 @@
 
             <xpath expr="//field[@name='line_ids']/list/field[@name='name']"
                 position="before">
-                <field name="partner_id" options="{'no_create': True, 'no_edit': True}" />
+                <!-- account_baseline ya muestra la columna estándar de asociado en asientos y
+                     facturas de venta/compra; esta solo se muestra en los demás tipos
+                     (notas crédito, recibos) para no repetir la columna. -->
+                <field name="partner_id" options="{'no_create': True, 'no_edit': True}"
+                    column_invisible="parent.move_type in ('entry', 'out_invoice', 'in_invoice')" />
             </xpath>
 
         </field>

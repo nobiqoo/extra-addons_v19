@@ -66,6 +66,21 @@ class AccountMove(models.Model):
         if tax_id:
             self.invoice_line_ids.tax_ids = tax_id
 
+    def _recalculate_ica_taxes(self):
+        """Mismo recálculo que se dispara en la interfaz, pero invocable desde código."""
+        for move in self:
+            if move.state != 'draft' or not move.is_invoice():
+                continue
+            if move.company_id.calculate_ica_by_line:
+                lines = move.invoice_line_ids.filtered(
+                    lambda l: l.display_type == 'product' and l.product_id)
+                for line in lines:
+                    if not line.city_id and move.city_id:
+                        line.city_id = move.city_id
+                    line._onchange_city_or_subtotal()
+            else:
+                move._calculate_base()
+
     @api.onchange('invoice_line_ids', 'city_id')
     def _onchange_quick_edit_line_ids(self):
         self._calculate_base()

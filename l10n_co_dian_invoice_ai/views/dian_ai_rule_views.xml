@@ -33,8 +33,8 @@
                         <group string="Regla">
                             <field name="active" widget="boolean_toggle"/>
                             <field name="field_name"/>
-                            <field name="operation" invisible="field_name != 'tax'"/>
-                            <field name="tax_id" invisible="field_name != 'tax'" options="{'no_create': True}"/>
+                            <field name="operation" invisible="field_name != 'tax' or scope == 'general'"/>
+                            <field name="tax_id" invisible="field_name != 'tax' or scope == 'general'" options="{'no_create': True}"/>
                             <field name="original_value"/>
                             <field name="corrected_value"/>
                         </group>
@@ -46,7 +46,8 @@
                                 invisible="scope not in ('partner_product', 'product')" options="{'no_create': True}"/>
                             <field name="categ_id" required="scope == 'category'"
                                 invisible="scope != 'category'" options="{'no_create': True}"/>
-                            <field name="company_id" groups="base.group_multi_company" options="{'no_create': True}"/>
+                            <field name="company_id" groups="base.group_multi_company" options="{'no_create': True}"
+                                invisible="scope == 'general'" required="scope != 'general'"/>
                         </group>
                         <group string="Origen">
                             <field name="origin"/>
@@ -74,6 +75,8 @@
                 <filter name="learned" string="Aprendidas" domain="[('state', '=', 'learned')]"/>
                 <filter name="proposed" string="Propuestas" domain="[('state', '=', 'proposed')]"/>
                 <filter name="inactive" string="Desactivadas" domain="[('active', '=', False)]"/>
+                <separator/>
+                <filter name="general" string="Todas las empresas" domain="[('scope', '=', 'general')]"/>
             </search>
         </field>
     </record>

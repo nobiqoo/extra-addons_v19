@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <!-- ============================================ -->
+    <!-- VISTA LISTA: Detalle por Almacenamiento -->
+    <!-- ============================================ -->
+    <record id="view_storage_analysis_storage_tree" model="ir.ui.view">
+        <field name="name">storage.analysis.storage.tree</field>
+        <field name="model">storage.analysis.storage</field>
+        <field name="arch" type="xml">
+            <list string="Adjuntos por Almacenamiento" create="0" edit="0">
+                <field name="analysis_id" optional="show"/>
+                <field name="analysis_date" optional="show"/>
+                <field name="storage_kind" widget="badge"
+                       decoration-info="storage_kind == 'filestore'"
+                       decoration-warning="storage_kind == 'db'"
+                       decoration-success="storage_kind == 'external'"/>
+                <field name="storage_name"/>
+                <field name="storage_code" optional="hide"/>
+                <field name="protocol" optional="show"/>
+                <field name="attachment_count" sum="Total"/>
+                <field name="file_count" sum="Total" optional="show"/>
+                <field name="total_size" sum="Total"/>
+                <field name="logical_size" sum="Total" optional="hide"/>
+                <field name="size_percentage" widget="percentage"/>
+                <button name="action_open_attachments" type="object" icon="fa-paperclip" title="Ver adjuntos actuales de este almacenamiento"/>
+            </list>
+        </field>
+    </record>
+
+    <!-- ============================================ -->
+    <!-- VISTA BÚSQUEDA: Detalle por Almacenamiento -->
+    <!-- ============================================ -->
+    <record id="view_storage_analysis_storage_search" model="ir.ui.view">
+        <field name="name">storage.analysis.storage.search</field>
+        <field name="model">storage.analysis.storage</field>
+        <field name="arch" type="xml">
+            <search string="Buscar Almacenamiento">
+                <field name="storage_name"/>
+                <field name="storage_code"/>
+                <filter name="latest" string="Último análisis" domain="[('analysis_id.is_latest', '=', True)]"/>
+                <separator/>
+                <filter name="kind_db" string="Base de Datos" domain="[('storage_kind', '=', 'db')]"/>
+                <filter name="kind_filestore" string="Filestore" domain="[('storage_kind', '=', 'filestore')]"/>
+                <filter name="kind_external" string="Almacenamiento Externo" domain="[('storage_kind', '=', 'external')]"/>
+                <separator/>
+                <filter name="last_30_days" string="Últimos 30 días" domain="[('analysis_date', '>=', (context_today() - datetime.timedelta(days=30)).strftime('%Y-%m-%d'))]"/>
+                <filter name="last_365_days" string="Último año" domain="[('analysis_date', '>=', (context_today() - datetime.timedelta(days=365)).strftime('%Y-%m-%d'))]"/>
+                <group>
+                    <filter name="group_by_kind" string="Tipo de Almacenamiento" context="{'group_by': 'storage_kind'}"/>
+                    <filter name="group_by_storage" string="Almacenamiento" context="{'group_by': 'storage_name'}"/>
+                    <filter name="group_by_analysis" string="Análisis" context="{'group_by': 'analysis_id'}"/>
+                    <filter name="group_by_day" string="Día" context="{'group_by': 'analysis_date:day'}"/>
+                    <filter name="group_by_month" string="Mes" context="{'group_by': 'analysis_date:month'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <!-- ============================================ -->
+    <!-- VISTAS GRÁFICO / PIVOT: histórico por almacenamiento -->
+    <!-- ============================================ -->
+    <record id="view_storage_analysis_storage_graph" model="ir.ui.view">
+        <field name="name">storage.analysis.storage.graph</field>
+        <field name="model">storage.analysis.storage</field>
+        <field name="arch" type="xml">
+            <graph string="Histórico por Almacenamiento" type="line">
+                <field name="analysis_date" interval="day"/>
+                <field name="storage_kind"/>
+                <field name="total_size" type="measure"/>
+            </graph>
+        </field>
+    </record>
+
+    <record id="view_storage_analysis_storage_pivot" model="ir.ui.view">
+        <field name="name">storage.analysis.storage.pivot</field>
+        <field name="model">storage.analysis.storage</field>
+        <field name="arch" type="xml">
+            <pivot string="Histórico por Almacenamiento">
+                <field name="storage_kind" type="row"/>
+                <field name="storage_name" type="row"/>
+                <field name="analysis_date" interval="month" type="col"/>
+                <field name="total_size" type="measure"/>
+                <field name="attachment_count" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+
+    <!-- ACCIÓN: Último análisis por almacenamiento -->
+    <record id="action_storage_analysis_storage" model="ir.actions.act_window">
+        <field name="name">Adjuntos por Almacenamiento</field>
+        <field name="res_model">storage.analysis.storage</field>
+        <field name="view_mode">list,pivot,graph</field>
+        <field name="search_view_id" ref="view_storage_analysis_storage_search"/>
+        <field name="context">{'search_default_latest': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Sin desglose por almacenamiento</p>
+            <p>Se genera con cada análisis desde la versión 19.0.1.2.0 del módulo.</p>
+        </field>
+    </record>
+
+    <!-- ACCIÓN: Histórico por almacenamiento (comparar en el tiempo) -->
+    <record id="action_storage_analysis_storage_history" model="ir.actions.act_window">
+        <field name="name">Histórico por Almacenamiento</field>
+        <field name="res_model">storage.analysis.storage</field>
+        <field name="view_mode">graph,pivot,list</field>
+        <field name="search_view_id" ref="view_storage_analysis_storage_search"/>
+        <field name="context">{'search_default_last_365_days': 1}</field>
+    </record>
+</odoo>

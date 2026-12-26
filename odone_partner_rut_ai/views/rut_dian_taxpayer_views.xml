@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="rut_dian_taxpayer_view_list" model="ir.ui.view">
+        <field name="name">rut.dian.taxpayer.list</field>
+        <field name="model">rut.dian.taxpayer</field>
+        <field name="arch" type="xml">
+            <list string="Resolución DIAN: grandes contribuyentes y autorretenedores" editable="bottom">
+                <field name="nit"/>
+                <field name="name"/>
+                <field name="kind"/>
+                <field name="resolution"/>
+                <field name="date_from"/>
+                <field name="date_to"/>
+                <field name="active" column_invisible="True"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="rut_dian_taxpayer_view_search" model="ir.ui.view">
+        <field name="name">rut.dian.taxpayer.search</field>
+        <field name="model">rut.dian.taxpayer</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="nit"/>
+                <field name="name"/>
+                <field name="resolution"/>
+                <filter name="big" string="Grandes contribuyentes" domain="[('kind', '=', 'big')]"/>
+                <filter name="self_withholding" string="Autorretenedores" domain="[('kind', '=', 'self_withholding')]"/>
+                <separator/>
+                <filter name="archived" string="Archivados" domain="[('active', '=', False)]"/>
+                <group>
+                    <filter name="group_resolution" string="Resolución" context="{'group_by': 'resolution'}"/>
+                    <filter name="group_kind" string="Calificación" context="{'group_by': 'kind'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_rut_dian_taxpayer" model="ir.actions.act_window">
+        <field name="name">Resolución DIAN: grandes contribuyentes y autorretenedores</field>
+        <field name="res_model">rut.dian.taxpayer</field>
+        <field name="view_mode">list</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Cargue la lista de la resolución DIAN vigente</p>
+            <p>Importe el anexo de la resolución de grandes contribuyentes o de autorretenedores (Excel o CSV)
+                con las columnas NIT, Razón social, Calificación y Resolución. El asistente de RUT marca como
+                gran contribuyente o autorretenedor a los NIT de la lista, aunque su RUT todavía no lo diga.</p>
+        </field>
+    </record>
+
+    <menuitem id="menu_rut_dian_taxpayer"
+              name="Resolución DIAN (grandes contribuyentes)"
+              parent="contacts.res_partner_menu_config"
+              action="action_rut_dian_taxpayer"
+              groups="account.group_account_manager,base.group_system"
+              sequence="50"/>
+
+</odoo>

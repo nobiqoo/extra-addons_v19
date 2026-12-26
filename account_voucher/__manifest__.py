@@ -17,7 +17,8 @@
     'version': '19.0.0.0.1',
     'depends': [
         'sale',
-        'contacts'
+        'contacts',
+        'base_address_extended',  # res.city: ciudad en las líneas de ajuste (ReteICA por municipio)
     ],
     'data': [
         'data/ir_sequence_data.xml',
@@ -42,6 +43,7 @@
         'views/voucher_mail_error_views.xml',
         'views/account_loan_views.xml',
         'data/mail_template_voucher_data.xml',
+        'data/res_partner_account_advance_data.xml',
     ],
     'installable': True,
 }

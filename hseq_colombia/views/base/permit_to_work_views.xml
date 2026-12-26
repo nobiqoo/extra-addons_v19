@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_permit_to_work_list" model="ir.ui.view">
+        <field name="name">permit.to.work.list</field>
+        <field name="model">permit.to.work</field>
+        <field name="arch" type="xml">
+            <list decoration-muted="state in ('closed', 'cancelled', 'expired', 'rejected')"
+                  decoration-success="state == 'in_progress'">
+                <field name="name"/>
+                <field name="work_type"/>
+                <field name="exact_location"/>
+                <field name="date_start"/>
+                <field name="date_end"/>
+                <field name="requestor_id"/>
+                <field name="approver_id" optional="show"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_permit_to_work_form" model="ir.ui.view">
+        <field name="name">permit.to.work.form</field>
+        <field name="model">permit.to.work</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_submit" string="Solicitar aprobación" type="object" class="btn-primary"
+                            invisible="state != 'draft'"/>
+                    <button name="action_approve" string="Aprobar" type="object" class="btn-primary"
+                            invisible="state != 'pending'" groups="hseq_colombia.group_safety_manager"/>
+                    <button name="action_reject" string="Rechazar" type="object"
+                            invisible="state != 'pending'" groups="hseq_colombia.group_safety_manager"/>
+                    <button name="action_start" string="Iniciar trabajo" type="object" class="btn-primary"
+                            invisible="state != 'approved'"/>
+                    <button name="action_close" string="Cerrar permiso" type="object"
+                            invisible="state not in ('approved', 'in_progress')"/>
+                    <button name="action_cancel" string="Cancelar" type="object"
+                            invisible="state not in ('draft', 'pending', 'approved')"/>
+                    <button name="action_reset" string="Volver a borrador" type="object"
+                            invisible="state not in ('rejected', 'cancelled')"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,pending,approved,in_progress,closed"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="work_type" readonly="state != 'draft'"/>
+                            <field name="exact_location"/>
+                            <field name="location_id"/>
+                            <field name="department_id"/>
+                            <field name="contractor_id"/>
+                        </group>
+                        <group>
+                            <field name="date_start"/>
+                            <field name="date_end"/>
+                            <field name="requestor_id"/>
+                            <field name="approver_id"/>
+                            <field name="approved_on"/>
+                            <field name="risk_assessment_id"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <group>
+                        <field name="worker_ids" widget="many2many_tags_avatar"/>
+                    </group>
+                    <notebook>
+                        <page string="Lista de chequeo" name="checklist">
+                            <field name="checklist_ids" readonly="state not in ('draft', 'pending')">
+                                <list editable="bottom" create="1" decoration-success="checked"
+                                      decoration-danger="required and not checked">
+                                    <field name="sequence" widget="handle"/>
+                                    <field name="name"/>
+                                    <field name="required"/>
+                                    <field name="checked" widget="boolean_toggle"/>
+                                    <field name="checked_by" optional="show"/>
+                                    <field name="checked_date" optional="hide"/>
+                                    <field name="notes"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Trabajo y medidas" name="work">
+                            <group>
+                                <field name="description"/>
+                                <field name="safety_measures"/>
+                            </group>
+                        </page>
+                        <page string="Equipos" name="equipment">
+                            <field name="equipment_ids">
+                                <list editable="bottom">
+                                    <field name="name"/>
+                                    <field name="quantity"/>
+                                    <field name="status"/>
+                                    <field name="notes"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Cierre" name="closing">
+                            <field name="closing_notes"/>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_permit_to_work_search" model="ir.ui.view">
+        <field name="name">permit.to.work.search</field>
+        <field name="model">permit.to.work</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="exact_location"/>
+                <field name="worker_ids"/>
+                <filter name="active_permits" string="Activos" domain="[('state', 'in', ('approved', 'in_progress'))]"/>
+                <filter name="to_approve" string="Por aprobar" domain="[('state', '=', 'pending')]"/>
+                <group><filter name="group_type" string="Tipo" context="{'group_by': 'work_type'}"/></group>
+            </search>
+        </field>
+    </record>
+
+    <record id="view_permit_checklist_template_list" model="ir.ui.view">
+        <field name="name">permit.checklist.template.list</field>
+        <field name="model">permit.checklist.template</field>
+        <field name="arch" type="xml">
+            <list editable="bottom">
+                <field name="work_type"/>
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="required"/>
+                <field name="active" widget="boolean_toggle"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="action_permit_to_work" model="ir.actions.act_window">
+        <field name="name">Permisos de trabajo</field>
+        <field name="res_model">permit.to.work</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <record id="action_permit_checklist_template" model="ir.actions.act_window">
+        <field name="name">Listas de chequeo de permisos</field>
+        <field name="res_model">permit.checklist.template</field>
+        <field name="view_mode">list</field>
+        <field name="context">{'group_by': 'work_type'}</field>
+    </record>
+</odoo>

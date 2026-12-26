@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Sistema: matriz de campos de la LdM, casos de prueba y LdM estándar. -->
+    <record id="view_safra_system_form_formula" model="ir.ui.view">
+        <field name="name">safra.system.form.formula</field>
+        <field name="model">safra.system</field>
+        <field name="inherit_id" ref="website_quotes_safra.view_safra_system_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//notebook" position="inside">
+                <page string="Lista de materiales" name="formula_ldm">
+                    <div class="alert alert-info" role="alert" invisible="formula_field_ids or formula_case_ids">
+                        Este sistema aún no tiene campos de la LdM ni casos de prueba. Se cargan con la plantilla de Excel
+                        en <b>Manufactura › Configuración › Fórmulas de LdM Safra › Importar / exportar desde Excel</b>
+                        (hojas Campos, Sistemas y Valores de prueba), junto con las fórmulas.
+                    </div>
+                    <div class="alert alert-warning" role="alert" invisible="not formula_bom_aviso">
+                        <field name="formula_bom_aviso" nolabel="1"/>
+                    </div>
+                    <div class="mb-2">
+                        <button name="action_generar_ldm" type="object" string="Generar LdM estándar" class="btn-primary"
+                                groups="safra_mrp_formula.group_safra_formula_ingenieria"/>
+                        <button name="action_probar_formulas" type="object" string="Probar fórmulas" class="btn-secondary ms-2"/>
+                        <button name="action_ver_formulas" type="object" string="Ver fórmulas que aplican" class="btn-link"/>
+                        <button name="action_ver_ldm" type="object" string="Abrir LdM" class="btn-link"
+                                invisible="not formula_bom_id"/>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="formula_bom_id" readonly="1"/>
+                            <field name="formula_source"/>
+                        </group>
+                        <group>
+                            <field name="formula_location_id" options="{'no_create': True}"
+                                   placeholder="La de la orden de fabricación"/>
+                            <field name="formula_location_motor_id" options="{'no_create': True}"
+                                   placeholder="La de accesorios"/>
+                        </group>
+                    </group>
+                    <div class="text-muted small mb-2">
+                        Bodega de la que sale cada insumo en la orden de fabricación: la de la fórmula si la tiene; si no, la
+                        «Ubicación de origen» de su campo general (telas, perfilería, empaque…); si el campo no tiene, la de
+                        accesorios de este sistema (la motorizada cuando la persiana lleva motor) y, si tampoco, la de la orden.
+                    </div>
+                    <separator string="Campos de la LdM"/>
+                    <field name="formula_field_ids" widget="many2many_checkboxes" nolabel="1"/>
+                    <separator string="Casos de prueba"/>
+                    <div class="text-muted small mb-2">
+                        <p class="mb-1">Cada caso es una persiana de ejemplo de este sistema (medidas, tela y opciones del portal) con lo que
+                            debe dar según la ficha de Excel. <b>Probar fórmulas</b> la calcula con las fórmulas y marca lo que sobra,
+                            lo que falta y lo que da distinto. El <b>primer caso</b> de la lista es el que usan <b>Probar con los casos</b>
+                            y la <b>Vista previa</b> de cada fórmula; arrástrelo para cambiar el orden.</p>
+                        <p class="mb-0">Se cargan con la hoja <b>Valores de prueba</b> de la plantilla, o aquí con <b>Agregar una línea</b>:
+                            nombre, ancho y alto en metros, cantidad, tela (y <b>Tela 2</b> en el 2 en 1) y las <b>Opciones del portal</b>
+                            como <code>código=valor</code> separadas por «;», por ejemplo
+                            <code>coordinado=blanco; perfil=I100001852; has_motor=No</code>. En los campos de producto el valor es su
+                            código (perfil=I100001852); en los de sí/no, Sí o No. Los códigos de los campos están en
+                            <b>Cotizador Safra › Configuración › Catálogo de Campos</b>, y los casos que ya existen sirven de
+                            modelo. Dentro del caso, en
+                            <b>Resultado esperado</b>, van los productos que debe dar con su cantidad por persiana y sus cortes.</p>
+                    </div>
+                    <field name="formula_case_ids" context="{'default_system_id': id}" nolabel="1">
+                        <list>
+                            <field name="sequence" widget="handle"/>
+                            <field name="name"/>
+                            <field name="ancho"/>
+                            <field name="alto"/>
+                            <field name="cantidad"/>
+                            <field name="tela_id"/>
+                            <field name="attributes"/>
+                        </list>
+                        <form string="Caso de prueba">
+                            <group>
+                                <group>
+                                    <field name="name"/>
+                                    <field name="ancho"/>
+                                    <field name="alto"/>
+                                    <field name="cantidad"/>
+                                </group>
+                                <group>
+                                    <field name="tela_id"/>
+                                    <field name="tela2_id"/>
+                                    <field name="attributes" placeholder="coordinado=blanco; perfil=I100001852; has_motor=No"/>
+                                </group>
+                            </group>
+                            <separator string="Resultado esperado"/>
+                            <div class="text-muted small mb-2">
+                                Los productos que debe dar esta persiana según la ficha de Excel, con la cantidad por persiana
+                                en la unidad del producto y el ancho y alto de corte en metros. Una casilla vacía o en 0 no se
+                                compara. <b>Probar fórmulas</b> marca lo que sobra, lo que falta y lo que da distinto.
+                            </div>
+                            <field name="line_ids">
+                                <list editable="bottom">
+                                    <field name="sequence" widget="handle"/>
+                                    <field name="product_id"/>
+                                    <field name="qty"/>
+                                    <field name="cut_width"/>
+                                    <field name="cut_height"/>
+                                </list>
+                            </field>
+                        </form>
+                    </field>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="action_safra_system_formula" model="ir.actions.act_window">
+        <field name="name">Sistemas (LdM)</field>
+        <field name="res_model">safra.system</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'form_view_initial_mode': 'edit'}</field>
+    </record>
+</odoo>

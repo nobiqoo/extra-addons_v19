@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_safra_formula_variable_list" model="ir.ui.view">
+        <field name="name">safra.formula.variable.list</field>
+        <field name="model">safra.formula.variable</field>
+        <field name="arch" type="xml">
+            <list string="Variables" editable="bottom" open_form_view="True">
+                <field name="sequence" widget="handle"/>
+                <field name="code"/>
+                <field name="name"/>
+                <field name="scope"/>
+                <field name="system_ids" widget="many2many_tags" readonly="scope == 'global'"/>
+                <field name="formula"/>
+                <field name="active" column_invisible="True"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_safra_formula_variable_form" model="ir.ui.view">
+        <field name="name">safra.formula.variable.form</field>
+        <field name="model">safra.formula.variable</field>
+        <field name="arch" type="xml">
+            <form string="Variable">
+                <sheet>
+                    <widget name="web_ribbon" title="Archivada" bg_color="text-bg-danger" invisible="active"/>
+                    <group>
+                        <group>
+                            <field name="code" placeholder="desc_tubo"/>
+                            <field name="name"/>
+                            <field name="sequence"/>
+                            <field name="active" invisible="1"/>
+                        </group>
+                        <group>
+                            <field name="scope"/>
+                            <field name="system_ids" widget="many2many_tags" invisible="scope == 'global'"
+                                   required="scope != 'global'"/>
+                        </group>
+                    </group>
+                    <label for="formula"/>
+                    <field name="formula" widget="code" options="{'mode': 'python'}"
+                           placeholder="{'R8': 0.025, 'R16': 0.025, 'R24': 0.03}[tubo]"/>
+                    <field name="description" placeholder="Notas"/>
+                    <notebook>
+                        <page string="Cómo escribir las fórmulas" name="ayuda">
+                            <field name="ayuda_formulas_ldm" nolabel="1" readonly="1"/>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_safra_formula_variable_search" model="ir.ui.view">
+        <field name="name">safra.formula.variable.search</field>
+        <field name="model">safra.formula.variable</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="code"/>
+                <field name="system_ids" string="Sistema"/>
+                <filter name="inactive" string="Archivadas" domain="[('active', '=', False)]"/>
+                <group>
+                    <filter name="group_scope" string="Alcance" context="{'group_by': 'scope'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_safra_formula_variable" model="ir.actions.act_window">
+        <field name="name">Variables</field>
+        <field name="res_model">safra.formula.variable</field>
+        <field name="view_mode">list,form</field>
+    </record>
+</odoo>

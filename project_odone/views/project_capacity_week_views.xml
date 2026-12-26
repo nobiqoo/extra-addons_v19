@@ -1,0 +1,231 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<odoo>
+    <record id="project_capacity_week_view_tree" model="ir.ui.view">
+        <field name="name">project.capacity.week.view.tree</field>
+        <field name="model">project.capacity.week</field>
+        <field name="arch" type="xml">
+            <list string="Capacidad semanal" create="false" edit="false" delete="false"
+                decoration-danger="load_status == 'overloaded'"
+                decoration-warning="load_status == 'busy'"
+                decoration-muted="load_status == 'available'"
+            >
+                <field name="week_start"/>
+                <field name="employee_id"/>
+                <field name="process_id" optional="show"/>
+                <field name="seniority" optional="hide"/>
+                <field name="capacity" widget="float_time" optional="hide" sum="Total"/>
+                <field name="absence_hours" widget="float_time" optional="show" sum="Total"/>
+                <field name="support_reserve_hours" widget="float_time" optional="hide" sum="Total"/>
+                <field name="net_capacity" widget="float_time" sum="Total"/>
+                <field name="planned_hours" widget="float_time" sum="Total"/>
+                <field name="registered_hours" widget="float_time" sum="Total"/>
+                <field name="free_hours" widget="float_time" sum="Total"/>
+                <field name="allocation_rate" avg="Promedio"/>
+                <field name="utilization_rate" avg="Promedio" optional="show"/>
+                <field name="billable_hours" widget="float_time" sum="Total" optional="hide"/>
+                <field name="billability_rate" avg="Promedio" optional="show"/>
+                <field name="unplanned_rate" avg="Promedio" optional="hide"/>
+                <field name="project_count" optional="show"/>
+                <field
+                    name="load_status"
+                    widget="badge"
+                    decoration-danger="load_status == 'overloaded'"
+                    decoration-warning="load_status == 'busy'"
+                    decoration-success="load_status == 'balanced'"
+                    decoration-info="load_status == 'available'"
+                />
+                <field name="registration_ok" optional="show"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="project_capacity_week_view_form" model="ir.ui.view">
+        <field name="name">project.capacity.week.view.form</field>
+        <field name="model">project.capacity.week</field>
+        <field name="arch" type="xml">
+            <form string="Capacidad semanal" create="false" edit="false" delete="false">
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_open_slots" type="object" class="oe_stat_button" icon="fa-calendar">
+                            <field name="planned_hours" widget="statinfo" string="Planificadas"/>
+                        </button>
+                        <button name="action_open_timesheets" type="object" class="oe_stat_button" icon="fa-clock-o">
+                            <field name="registered_hours" widget="statinfo" string="Registradas"/>
+                        </button>
+                    </div>
+                    <div class="oe_title">
+                        <h1><field name="employee_id" readonly="1"/></h1>
+                        <field
+                            name="load_status"
+                            widget="badge"
+                            decoration-danger="load_status == 'overloaded'"
+                            decoration-warning="load_status == 'busy'"
+                            decoration-success="load_status == 'balanced'"
+                            decoration-info="load_status == 'available'"
+                        />
+                    </div>
+                    <group>
+                        <group string="Semana">
+                            <field name="week_start"/>
+                            <field name="week_end"/>
+                            <field name="process_id"/>
+                            <field name="seniority"/>
+                            <field name="manager_user_id"/>
+                        </group>
+                        <group string="Capacidad">
+                            <field name="capacity" widget="float_time"/>
+                            <field name="absence_hours" widget="float_time"/>
+                            <field name="support_reserve_hours" widget="float_time"/>
+                            <field name="net_capacity" widget="float_time"/>
+                        </group>
+                        <group string="Ocupación">
+                            <field name="free_hours" widget="float_time"/>
+                            <field name="allocation_rate"/>
+                            <field name="utilization_rate"/>
+                            <field name="billable_hours" widget="float_time"/>
+                            <field name="support_hours" widget="float_time"/>
+                            <field name="unplanned_hours" widget="float_time"/>
+                            <field name="billability_rate"/>
+                            <field name="unplanned_rate"/>
+                            <field name="project_count"/>
+                            <field name="registration_ok"/>
+                        </group>
+                    </group>
+                </sheet>
+                <div class="oe_chatter">
+                    <field name="activity_ids"/>
+                    <field name="message_ids"/>
+                </div>
+            </form>
+        </field>
+    </record>
+
+    <record id="project_capacity_week_view_pivot" model="ir.ui.view">
+        <field name="name">project.capacity.week.view.pivot</field>
+        <field name="model">project.capacity.week</field>
+        <field name="arch" type="xml">
+            <pivot string="Capacidad semanal" sample="1">
+                <field name="employee_id" type="row"/>
+                <field name="week_start" interval="week" type="col"/>
+                <field name="allocation_rate" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="project_capacity_week_view_graph" model="ir.ui.view">
+        <field name="name">project.capacity.week.view.graph</field>
+        <field name="model">project.capacity.week</field>
+        <field name="arch" type="xml">
+            <graph string="Capacidad semanal" type="bar" stacked="0" sample="1">
+                <field name="week_start" interval="week"/>
+                <field name="net_capacity" type="measure"/>
+                <field name="planned_hours" type="measure"/>
+                <field name="registered_hours" type="measure"/>
+            </graph>
+        </field>
+    </record>
+
+    <record id="project_capacity_week_view_search" model="ir.ui.view">
+        <field name="name">project.capacity.week.view.search</field>
+        <field name="model">project.capacity.week</field>
+        <field name="arch" type="xml">
+            <search string="Capacidad semanal">
+                <field name="employee_id"/>
+                <field name="process_id"/>
+                <field name="department_id"/>
+                <filter string="Mis semanas" name="mine" domain="[('user_id', '=', uid)]"/>
+                <separator/>
+                <filter string="Semana actual" name="current_week"
+                    domain="[('week_start', '&lt;=', 'today'), ('week_end', '&gt;=', 'today')]"/>
+                <filter string="Próximas 12 semanas" name="next_weeks"
+                    domain="[('week_end', '&gt;=', 'today'), ('week_start', '&lt;=', 'today +12w')]"/>
+                <filter string="Fecha" name="filter_week_start" date="week_start"/>
+                <separator/>
+                <filter string="Sobrecargados" name="overloaded" domain="[('load_status', '=', 'overloaded')]"/>
+                <filter string="En banca (menos de 40 %)" name="bench" domain="[('load_status', '=', 'available')]"/>
+                <filter string="Registro de horas pendiente" name="registration_pending"
+                    domain="[('registration_ok', '=', False), ('net_capacity', '&gt;', 0), ('week_end', '&lt;', 'today')]"/>
+                <group>
+                    <filter string="Consultor" name="group_employee" context="{'group_by': 'employee_id'}"/>
+                    <filter string="Especialidad" name="group_process" context="{'group_by': 'process_id'}"/>
+                    <filter string="Seniority" name="group_seniority" context="{'group_by': 'seniority'}"/>
+                    <filter string="Semáforo" name="group_status" context="{'group_by': 'load_status'}"/>
+                    <filter string="Semana" name="group_week" context="{'group_by': 'week_start:week'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_project_capacity_week" model="ir.actions.act_window">
+        <field name="name">Capacidad semanal</field>
+        <field name="res_model">project.capacity.week</field>
+        <field name="view_mode">pivot,list,graph,form</field>
+        <field name="search_view_id" ref="project_capacity_week_view_search"/>
+        <field name="context">{'search_default_next_weeks': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                La capacidad semanal se calcula cada noche para los consultores con especialidad
+            </p>
+        </field>
+    </record>
+
+    <record id="action_project_capacity_heatmap" model="ir.actions.client">
+        <field name="name">Mapa de calor de asignación</field>
+        <field name="tag">project_odone.capacity_heatmap</field>
+    </record>
+
+    <record id="action_project_pmo_dashboard" model="ir.actions.client">
+        <field name="name">Tablero PMO</field>
+        <field name="tag">project_odone.pmo_dashboard</field>
+    </record>
+
+    <record id="action_project_sellable_capacity" model="ir.actions.client">
+        <field name="name">Capacidad vendible</field>
+        <field name="tag">project_odone.pmo_dashboard</field>
+        <field name="params" eval="{'section': 'sellable'}"/>
+    </record>
+
+    <menuitem
+        name="Tablero PMO"
+        id="menu_planning_pmo_dashboard"
+        parent="planning.planning_menu_reporting"
+        action="action_project_pmo_dashboard"
+        groups="planning.group_planning_manager,project.group_project_manager"
+        sequence="29"/>
+
+    <menuitem
+        name="Tablero PMO"
+        id="menu_project_pmo_dashboard"
+        parent="project_odone.menu_task_management"
+        action="action_project_pmo_dashboard"
+        sequence="1"/>
+
+    <menuitem
+        name="Capacidad vendible"
+        id="menu_crm_sellable_capacity"
+        parent="crm.crm_menu_report"
+        action="action_project_sellable_capacity"
+        sequence="50"/>
+
+    <menuitem
+        name="Mapa de calor"
+        id="menu_planning_capacity_heatmap"
+        parent="planning.planning_menu_reporting"
+        action="action_project_capacity_heatmap"
+        groups="planning.group_planning_manager,project.group_project_manager"
+        sequence="30"/>
+
+    <menuitem
+        name="Capacidad semanal"
+        id="menu_planning_capacity_week"
+        parent="planning.planning_menu_reporting"
+        action="action_project_capacity_week"
+        sequence="31"/>
+
+    <menuitem
+        name="Mapa de calor"
+        id="menu_project_capacity_heatmap"
+        parent="project_odone.menu_task_management"
+        action="action_project_capacity_heatmap"
+        sequence="11"/>
+</odoo>

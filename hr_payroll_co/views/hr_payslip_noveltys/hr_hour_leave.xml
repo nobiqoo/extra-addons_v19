@@ -1,0 +1,96 @@
+<?xml version='1.0' encoding='utf-8'?>
+<odoo>
+    <data>
+
+        <record id="hr_hour_leave_form" model="ir.ui.view">
+            <field name="name">hr.hour.leave.form</field>
+            <field name="model">hr.hour.leave</field>
+            <field name="inherit_id" ref="model_basic_payslip_novelty_form" />
+            <field name="mode">primary</field>
+            <field name="arch" type="xml">
+                <xpath expr="//field[@name='approve_date']" position="replace" />
+                <xpath expr="//span[@name='label_dates']" position="replace" />
+                <xpath expr="//div[@name='div_dates']" position="replace">
+                    <field name="date_start" readonly="state != 'draft'" />
+                    <field name="time_start" widget="float_time" readonly="state != 'draft'" />
+                    <field name="time_end" widget="float_time" readonly="state != 'draft'" />
+                    <field name="qty" />
+                    <field name="payslip_id" />
+                </xpath>
+                <xpath expr="//field[@name='amount']" position="before">
+                    <field name="hour_value" widget="monetary" />
+                </xpath>
+                <xpath expr="//field[@name='amount']" position="attributes">
+                    <attribute name="readonly">1</attribute>
+                </xpath>
+                <xpath expr="//field[@name='company_id']" position="after">
+                    <field name="hour_leave_type_id" readonly="state != 'draft'"
+                        domain="[('company_id', 'in', (company_id, False))]" />
+                    <field name="period_id" />
+                </xpath>
+            </field>
+        </record>
+
+        <record id="hr_hour_leave_tree" model="ir.ui.view">
+            <field name="name">hr.hour.leave.tree</field>
+            <field name="model">hr.hour.leave</field>
+            <field name="type">list</field>
+            <field name="mode">primary</field>
+            <field name="arch" type="xml">
+                <list>
+                    <field name="name" />
+                    <field name="contract_id" />
+                    <field name="employee_id" />
+                    <field name="hour_leave_type_id" />
+                    <field name="date_start" />
+                    <field name="time_start" widget="float_time" optional="show" />
+                    <field name="time_end" widget="float_time" optional="show" />
+                    <field name="qty" sum="Total horas" />
+                    <field name="amount" sum="Total" />
+                    <field name="period_id" optional="show" />
+                    <field name="state" />
+                </list>
+            </field>
+        </record>
+
+        <record id="hr_hour_leave_search" model="ir.ui.view">
+            <field name="name">hr.hour.leave.search</field>
+            <field name="model">hr.hour.leave</field>
+            <field name="inherit_id" ref="model_basic_payslip_novelty_search" />
+            <field name="mode">primary</field>
+            <field name="arch" type="xml">
+                <xpath expr="//search" position="inside">
+                    <field name="hour_leave_type_id" />
+                    <field name="period_id" />
+
+                    <separator />
+                    <filter name="hour_leave_type_group" string="Categoría de ausencia por horas"
+                        context="{'group_by': 'hour_leave_type_id'}" />
+                    <filter name="period_group" string="Periodo de nómina"
+                        context="{'group_by': 'period_id'}" />
+                </xpath>
+            </field>
+        </record>
+
+        <record id="hr_hour_leave_action" model="ir.actions.act_window">
+            <field name="name">Ausencias por Horas</field>
+            <field name="type">ir.actions.act_window</field>
+            <field name="res_model">hr.hour.leave</field>
+            <field name="view_mode">list,form</field>
+        </record>
+
+        <menuitem id="hr_hour_leave_menu_act" name="Ausencias por Horas" parent="novelty_menu_categ"
+            action="hr_hour_leave_action" sequence="1" />
+
+    </data>
+
+    <data noupdate="1">
+        <record id="seq_hr_hour_leave" model="ir.sequence">
+            <field name="name">Número Ausencia por Horas</field>
+            <field name="code">seq.hr.hour.leave</field>
+            <field name="prefix">AUH-</field>
+            <field name="padding">10</field>
+            <field name="company_id" eval="False" />
+        </record>
+    </data>
+</odoo>

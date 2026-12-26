@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_employee_form_hse" model="ir.ui.view">
+        <field name="name">hr.employee.form.hse</field>
+        <field name="model">hr.employee</field>
+        <field name="inherit_id" ref="hr.view_employee_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//page[@name='hr_settings']" position="before">
+                <page name="hse" string="SST" groups="hr.group_hr_user">
+                    <group>
+                        <group>
+                            <field name="hse_work_center_id"/>
+                            <field name="hse_risk_class"/>
+                            <field name="hse_arl_id"/>
+                            <field name="hse_high_risk_pension"/>
+                        </group>
+                    </group>
+                    <separator string="Certificaciones"/>
+                    <field name="hse_certification_ids">
+                        <list editable="bottom" decoration-danger="status == 'expired'"
+                              decoration-warning="status == 'expiring'">
+                            <field name="type_id"/>
+                            <field name="number"/>
+                            <field name="provider_id"/>
+                            <field name="issue_date"/>
+                            <field name="expiry_date"/>
+                            <field name="attachment" filename="attachment_name"/>
+                            <field name="attachment_name" column_invisible="1"/>
+                            <field name="status"/>
+                        </list>
+                    </field>
+                    <separator string="Evaluaciones médicas" groups="hseq_colombia.group_hse_medical"/>
+                    <field name="hse_medical_exam_ids" groups="hseq_colombia.group_hse_medical" readonly="1">
+                        <list>
+                            <field name="name"/>
+                            <field name="exam_type"/>
+                            <field name="date"/>
+                            <field name="concept"/>
+                            <field name="next_exam_date"/>
+                            <field name="state"/>
+                        </list>
+                    </field>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_leave_type_form_hse" model="ir.ui.view">
+        <field name="name">hr.leave.type.form.hse</field>
+        <field name="model">hr.leave.type</field>
+        <field name="inherit_id" ref="hr_payroll_co.hr_leave_type_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='category_type']" position="after">
+                <field name="hse_absence_class"/>
+                <field name="hse_post_exam_min_days"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_leave_form_hse" model="ir.ui.view">
+        <field name="name">hr.leave.form.hse</field>
+        <field name="model">hr.leave</field>
+        <field name="inherit_id" ref="hr_payroll_co.hr_leave_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='leave_type_id']" position="after">
+                <field name="hse_incident_id" invisible="category_type not in ('SICKNESS', 'AT_EP')"
+                       options="{'no_create': True}" groups="hseq_colombia.group_safety_user"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

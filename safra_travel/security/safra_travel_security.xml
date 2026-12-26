@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="res_groups_privilege_travel" model="res.groups.privilege">
+        <field name="name">Viajes</field>
+        <field name="sequence">13</field>
+        <field name="category_id" ref="base.module_category_human_resources"/>
+    </record>
+
+    <record id="res_groups_privilege_travel_operation" model="res.groups.privilege">
+        <field name="name">Viajes · Gestión</field>
+        <field name="sequence">14</field>
+        <field name="category_id" ref="base.module_category_human_resources"/>
+    </record>
+
+    <record id="group_travel_user" model="res.groups">
+        <field name="name">Viajero</field>
+        <field name="sequence">10</field>
+        <field name="privilege_id" ref="res_groups_privilege_travel"/>
+        <field name="comment">Solicita viajes, tiquetes y anticipos; registra gastos y legaliza. Ve solo sus registros.</field>
+        <field name="implied_ids" eval="[(4, ref('base.group_user'))]"/>
+    </record>
+
+    <record id="group_travel_manager" model="res.groups">
+        <field name="name">Jefe directo</field>
+        <field name="sequence">20</field>
+        <field name="privilege_id" ref="res_groups_privilege_travel"/>
+        <field name="comment">Aprueba viajes, tiquetes, anticipos y reintegros de su equipo de ventas o de sus subordinados.</field>
+        <field name="implied_ids" eval="[(4, ref('group_travel_user'))]"/>
+    </record>
+
+    <record id="group_travel_purchase" model="res.groups">
+        <field name="name">Compras y pagos</field>
+        <field name="sequence">10</field>
+        <field name="privilege_id" ref="res_groups_privilege_travel_operation"/>
+        <field name="comment">Compra tiquetes y hoteles, ejecuta transferencias y recargas. Ve todos los viajes.</field>
+        <field name="implied_ids" eval="[(4, ref('group_travel_user'))]"/>
+    </record>
+
+    <record id="group_travel_accounting" model="res.groups">
+        <field name="name">Contabilidad</field>
+        <field name="sequence">20</field>
+        <field name="privilege_id" ref="res_groups_privilege_travel_operation"/>
+        <field name="comment">Aprueba anticipos y legalizaciones, valida CUFE y soportes, concilia extractos. Ve todos los viajes.</field>
+        <field name="implied_ids" eval="[(4, ref('group_travel_user'))]"/>
+    </record>
+
+    <record id="group_travel_finance" model="res.groups">
+        <field name="name">Financiera</field>
+        <field name="sequence">30</field>
+        <field name="privilege_id" ref="res_groups_privilege_travel"/>
+        <field name="comment">Aprueba excepciones de política y configura topes y parámetros. Ve todo.</field>
+        <field name="implied_ids" eval="[(4, ref('group_travel_manager')), (4, ref('group_travel_purchase')), (4, ref('group_travel_accounting'))]"/>
+        <field name="user_ids" eval="[(4, ref('base.user_root')), (4, ref('base.user_admin'))]"/>
+    </record>
+</odoo>

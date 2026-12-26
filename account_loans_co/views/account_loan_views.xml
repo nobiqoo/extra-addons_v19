@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="account_loan_form_view_co" model="ir.ui.view">
+        <field name="name">account.loan.form.co</field>
+        <field name="model">account.loan</field>
+        <field name="inherit_id" ref="account_loans.account_loan_form_view"/>
+        <field name="arch" type="xml">
+            <!-- Encabezado -->
+            <xpath expr="//header/button[@name='action_confirm']" position="after">
+                <button name="action_co_compute_schedule" string="Calcular plan" type="object"
+                        class="btn btn-secondary" groups="account.group_account_manager"
+                        invisible="state != 'draft'"/>
+                <button name="action_open_disbursement_wizard" string="Causar desembolso" type="object"
+                        class="btn btn-primary" groups="account.group_account_manager"
+                        invisible="state != 'running' or is_disbursed or is_migrated"/>
+                <button name="action_open_adjust_wizard" string="Ajustar amortización" type="object"
+                        class="btn btn-secondary" groups="account.group_account_manager"
+                        invisible="state != 'running'"/>
+            </xpath>
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <button class="oe_stat_button" icon="fa-money" type="object" name="action_open_disbursement_move"
+                        invisible="not is_disbursed">
+                    <div class="o_stat_info">
+                        <span class="o_stat_text">Desembolso</span>
+                        <span class="o_stat_value"><field name="disbursement_move_id" readonly="1" options="{'no_open': True}"/></span>
+                    </div>
+                </button>
+            </xpath>
+            <xpath expr="//field[@name='amount_borrowed']" position="before">
+                <field name="partner_id" required="state != 'draft'" readonly="state not in ('draft', 'running')"
+                       options="{'no_create': True}"/>
+                <field name="is_disbursed" invisible="1"/>
+            </xpath>
+            <xpath expr="//field[@name='interest']" position="before">
+                <field name="annual_rate" readonly="state != 'draft'"/>
+            </xpath>
+            <xpath expr="//field[@name='date']" position="after">
+                <field name="disbursement_date" readonly="is_disbursed or state not in ('draft', 'running')"/>
+                <field name="payment_day" readonly="state != 'draft'"/>
+                <field name="disbursement_journal_id" readonly="is_disbursed or state not in ('draft', 'running')"
+                       invisible="is_migrated" options="{'no_create': True}"/>
+            </xpath>
+            <xpath expr="//field[@name='asset_group_id']" position="after">
+                <field name="is_migrated" readonly="state != 'draft'"/>
+                <field name="migration_balance" invisible="not is_migrated" readonly="state != 'draft'"/>
+                <field name="migration_first_installment" invisible="not is_migrated" readonly="state != 'draft'"/>
+            </xpath>
+            <!-- Plan de amortización editable con columnas por concepto -->
+            <xpath expr="//page[@name='amortization_schedule']/field[@name='line_ids']" position="attributes">
+                <attribute name="widget">loan_amortization_table</attribute>
+                <attribute name="readonly">1</attribute>
+            </xpath>
+            <!-- Ajustes -->
+            <xpath expr="//field[@name='long_term_account_id']" position="before">
+                <field name="no_reclassification" readonly="state != 'draft'"/>
+            </xpath>
+            <xpath expr="//field[@name='long_term_account_id']" position="attributes">
+                <attribute name="invisible">no_reclassification</attribute>
+            </xpath>
+            <xpath expr="//field[@name='interest']" position="attributes">
+                <attribute name="help">En Borrador puede modificar el total: al guardar se ajusta la tasa y se recalcula el plan.</attribute>
+            </xpath>
+            <xpath expr="//field[@name='journal_id']" position="after">
+                <field name="bank_payable_account_id" options="{'no_create': True}"
+                       readonly="state not in ('draft', 'running')"/>
+            </xpath>
+            <xpath expr="//page[@name='main_page']/group" position="after">
+                <separator string="Conceptos de este crédito"/>
+                <field name="charge_ids" readonly="state not in ('draft', 'running')"
+                       context="{'default_loan_id': id}">
+                    <list editable="bottom">
+                        <field name="sequence" widget="handle"/>
+                        <field name="company_id" column_invisible="1"/>
+                        <field name="currency_id" column_invisible="1"/>
+                        <field name="charge_type_id" options="{'no_create': True}"
+                               domain="[('apply_on', 'in', ('installment', 'both')), ('company_id', '=', parent.company_id)]"/>
+                        <field name="name"/>
+                        <field name="account_id" options="{'no_create': True}"
+                               domain="[('company_ids', 'parent_of', parent.company_id)]"/>
+                        <field name="amount_type"/>
+                        <field name="fixed_amount"/>
+                        <field name="has_vat"/>
+                        <field name="vat_percent" optional="hide"/>
+                    </list>
+                </field>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="account_loan_list_view_co" model="ir.ui.view">
+        <field name="name">account.loan.list.co</field>
+        <field name="model">account.loan</field>
+        <field name="inherit_id" ref="account_loans.account_loan_list_view"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='name']" position="after">
+                <field name="partner_id"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="account_loan_search_view_co" model="ir.ui.view">
+        <field name="name">account.loan.search.co</field>
+        <field name="model">account.loan</field>
+        <field name="inherit_id" ref="account_loans.account_loan_search_view"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='asset_group_id']" position="before">
+                <field name="partner_id"/>
+            </xpath>
+            <xpath expr="//filter[@name='group_by_asset_group']" position="before">
+                <filter string="Entidad financiera" name="group_by_partner" context="{'group_by': 'partner_id'}"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

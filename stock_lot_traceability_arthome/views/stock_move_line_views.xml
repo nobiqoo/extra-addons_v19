@@ -8,6 +8,9 @@
         <field name="arch" type="xml">
             <field name="lot_id" position="after">
                 <field name="lot_purchase_import_names" optional="show" readonly="1" groups="stock.group_production_lot"/>
+                <field name="lot_origin_move_reference" optional="show" readonly="1" groups="stock.group_production_lot"/>
+                <field name="product_last_lot_id" optional="show" readonly="1" groups="stock.group_production_lot"/>
+                <field name="product_last_lot_origin" optional="show" readonly="1" groups="stock.group_production_lot"/>
                 <field name="lot_note_plain" optional="hide" readonly="1"/>
             </field>
         </field>
@@ -20,6 +23,9 @@
         <field name="arch" type="xml">
             <field name="lot_id" position="after">
                 <field name="lot_purchase_import_names" optional="hide" readonly="1" groups="stock.group_production_lot"/>
+                <field name="lot_origin_move_reference" optional="show" readonly="1" groups="stock.group_production_lot"/>
+                <field name="product_last_lot_id" optional="show" readonly="1" groups="stock.group_production_lot"/>
+                <field name="product_last_lot_origin" optional="show" readonly="1" groups="stock.group_production_lot"/>
                 <field name="lot_note_plain" optional="hide" readonly="1"/>
             </field>
         </field>
@@ -32,6 +38,12 @@
         <field name="arch" type="xml">
             <field name="lot_name" position="after">
                 <field name="lot_purchase_import_names" optional="hide" readonly="1"
+                       groups="stock.group_production_lot" column_invisible="parent.has_tracking == 'none'"/>
+                <field name="lot_origin_move_reference" optional="hide" readonly="1"
+                       groups="stock.group_production_lot" column_invisible="parent.has_tracking == 'none'"/>
+                <field name="product_last_lot_id" optional="show" readonly="1"
+                       groups="stock.group_production_lot" column_invisible="parent.has_tracking == 'none'"/>
+                <field name="product_last_lot_origin" optional="hide" readonly="1"
                        groups="stock.group_production_lot" column_invisible="parent.has_tracking == 'none'"/>
                 <field name="lot_note" widget="text" readonly="not lot_id"
                        column_invisible="parent.show_quant or parent.has_tracking == 'none' or not parent.show_lots_m2o"/>
@@ -53,6 +65,15 @@
                 <field name="lot_purchase_import_names" readonly="1"
                        groups="stock.group_production_lot"
                        invisible="tracking == 'none' or not lot_purchase_import_names"/>
+                <field name="lot_origin_move_reference" readonly="1"
+                       groups="stock.group_production_lot"
+                       invisible="tracking == 'none' or not lot_origin_move_reference"/>
+                <field name="product_last_lot_id" readonly="1"
+                       groups="stock.group_production_lot"
+                       invisible="tracking == 'none' or not product_last_lot_id"/>
+                <field name="product_last_lot_origin" readonly="1"
+                       groups="stock.group_production_lot"
+                       invisible="tracking == 'none' or not product_last_lot_origin"/>
             </field>
         </field>
     </record>
@@ -64,7 +85,15 @@
         <field name="arch" type="xml">
             <field name="lot_id" position="after">
                 <field name="lot_purchase_import_names" groups="stock.group_production_lot"/>
+                <field name="lot_origin_move_reference" groups="stock.group_production_lot"/>
+                <field name="product_last_lot_id" groups="stock.group_production_lot"/>
             </field>
+            <filter name="groupby_product_id" position="after">
+                <filter name="group_by_lot_origin_move" string="Origin Move" context="{'group_by': 'lot_origin_move_reference'}"
+                        groups="stock.group_production_lot"/>
+                <filter name="group_by_product_last_lot" string="Last Lot of Product" context="{'group_by': 'product_last_lot_id'}"
+                        groups="stock.group_production_lot"/>
+            </filter>
         </field>
     </record>
 
@@ -76,6 +105,24 @@
             <field name="lot_name" position="after">
                 <field name="lot_purchase_import_names" optional="hide" readonly="1"
                        groups="stock.group_production_lot"/>
+                <field name="lot_origin_move_reference" optional="hide" readonly="1"
+                       groups="stock.group_production_lot"/>
+                <field name="product_last_lot_id" optional="show" readonly="1"
+                       groups="stock.group_production_lot"/>
+                <field name="product_last_lot_origin" optional="hide" readonly="1"
+                       groups="stock.group_production_lot"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="view_move_tree_last_lot" model="ir.ui.view">
+        <field name="name">stock.move.list.last.lot.arthome</field>
+        <field name="model">stock.move</field>
+        <field name="inherit_id" ref="stock.view_move_tree"/>
+        <field name="arch" type="xml">
+            <field name="product_id" position="after">
+                <field name="product_last_lot_id" optional="show" readonly="1" groups="stock.group_production_lot"/>
+                <field name="product_last_lot_origin" optional="show" readonly="1" groups="stock.group_production_lot"/>
             </field>
         </field>
     </record>

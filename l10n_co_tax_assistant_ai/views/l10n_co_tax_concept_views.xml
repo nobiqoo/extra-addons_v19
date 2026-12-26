@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="view_l10n_co_tax_concept_list" model="ir.ui.view">
+        <field name="name">l10n_co.tax.concept.list</field>
+        <field name="model">l10n_co.tax.concept</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="sequence" widget="handle"/>
+                <field name="code"/>
+                <field name="name"/>
+                <field name="parent_id" optional="show"/>
+                <field name="tax_kind"/>
+                <field name="norm" optional="show"/>
+                <field name="tax_count"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_l10n_co_tax_concept_form" model="ir.ui.view">
+        <field name="name">l10n_co.tax.concept.form</field>
+        <field name="model">l10n_co.tax.concept</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <widget name="web_ribbon" title="Archivado" bg_color="text-bg-danger" invisible="active"/>
+                    <div class="oe_title">
+                        <h1><field name="name" placeholder="Servicios en general"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="code"/>
+                            <field name="tax_kind"/>
+                            <field name="parent_id" options="{'no_create': True}"/>
+                            <field name="norm"/>
+                            <field name="active" invisible="1"/>
+                        </group>
+                        <group>
+                            <field name="ciiu_ids" widget="many2many_tags" options="{'no_create': True}"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Tarifas y bases" name="rates">
+                            <field name="rate_ids">
+                                <list editable="bottom">
+                                    <field name="date_from"/>
+                                    <field name="date_to"/>
+                                    <field name="partner_type"/>
+                                    <field name="classification_id" optional="hide" options="{'no_create': True}"/>
+                                    <field name="rate"/>
+                                    <field name="rate_non_declarant" optional="show"/>
+                                    <field name="base_min_uvt"/>
+                                    <field name="base_min_amount" optional="hide"/>
+                                    <field name="norm"/>
+                                    <field name="note" optional="hide"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Conceptos específicos" name="children" invisible="not child_ids">
+                            <field name="child_ids" readonly="1">
+                                <list>
+                                    <field name="code"/>
+                                    <field name="name"/>
+                                    <field name="norm"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Para el agente" name="agent">
+                            <group>
+                                <field name="description"/>
+                                <field name="keywords"/>
+                                <field name="examples"/>
+                            </group>
+                        </page>
+                        <page string="Impuestos de Odoo" name="taxes">
+                            <field name="tax_ids" readonly="1">
+                                <list>
+                                    <field name="name"/>
+                                    <field name="type_tax_use"/>
+                                    <field name="amount"/>
+                                    <field name="company_id" groups="base.group_multi_company"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_l10n_co_tax_concept_search" model="ir.ui.view">
+        <field name="name">l10n_co.tax.concept.search</field>
+        <field name="model">l10n_co.tax.concept</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name" filter_domain="['|', ('name', 'ilike', self), ('code', 'ilike', self)]"/>
+                <field name="keywords"/>
+                <field name="parent_id"/>
+                <filter name="form_concepts" string="Conceptos del formulario" domain="[('parent_id', '=', False)]"/>
+                <filter name="inactive" string="Archivados" domain="[('active', '=', False)]"/>
+                <separator/>
+                <filter name="group_tax_kind" string="Impuesto" context="{'group_by': 'tax_kind'}"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_l10n_co_tax_concept" model="ir.actions.act_window">
+        <field name="name">Conceptos tributarios</field>
+        <field name="res_model">l10n_co.tax.concept</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_group_tax_kind': 1}</field>
+    </record>
+
+</odoo>

@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="gf_investment_view_list" model="ir.ui.view">
+        <field name="name">gf.investment.list</field>
+        <field name="model">gf.investment</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="date"/>
+                <field name="name"/>
+                <field name="amount" sum="Total"/>
+                <field name="npv_value"/>
+                <field name="irr_value"/>
+                <field name="payback_simple"/>
+                <field name="recommendation" widget="badge" decoration-success="recommendation == 'viable'" decoration-warning="recommendation == 'review'" decoration-danger="recommendation == 'not_viable'"/>
+                <field name="state" widget="badge" decoration-success="state == 'approved'" decoration-danger="state == 'rejected'"/>
+                <field name="currency_id" column_invisible="True"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="gf_investment_view_form" model="ir.ui.view">
+        <field name="name">gf.investment.form</field>
+        <field name="model">gf.investment</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_compute" type="object" string="Calcular" class="btn-primary" icon="fa-calculator"/>
+                    <button name="action_ask" type="object" string="Preguntar al Agente Financiero" icon="fa-comments" invisible="not recommendation"/>
+                    <button name="action_approve" type="object" string="Aprobar" invisible="state != 'draft' or not recommendation"/>
+                    <button name="action_reject" type="object" string="Rechazar" invisible="state != 'draft' or not recommendation"/>
+                    <button name="action_draft" type="object" string="Volver a evaluación" invisible="state == 'draft'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1><field name="name" placeholder="Nueva máquina de corte"/></h1>
+                    </div>
+                    <group>
+                        <group string="Inversión">
+                            <field name="date"/>
+                            <field name="amount"/>
+                            <field name="useful_life"/>
+                            <field name="residual_value"/>
+                            <field name="currency_id" invisible="1"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                        <group string="Beneficios esperados por año">
+                            <field name="annual_revenue"/>
+                            <field name="use_historical_margin" invisible="not annual_revenue"/>
+                            <field name="annual_cost" invisible="use_historical_margin and annual_revenue"/>
+                            <field name="annual_savings"/>
+                            <field name="annual_opex"/>
+                            <field name="growth_rate"/>
+                        </group>
+                        <group string="Tasas">
+                            <field name="discount_rate"/>
+                            <field name="tax_rate"/>
+                        </group>
+                        <group string="Financiación">
+                            <field name="financed_pct"/>
+                            <field name="loan_rate" invisible="not financed_pct"/>
+                            <field name="loan_years" invisible="not financed_pct"/>
+                        </group>
+                    </group>
+                    <group string="Resultado" invisible="not recommendation">
+                        <group>
+                            <field name="npv_value"/>
+                            <field name="irr_value"/>
+                            <field name="recommendation" widget="badge" decoration-success="recommendation == 'viable'" decoration-warning="recommendation == 'review'" decoration-danger="recommendation == 'not_viable'"/>
+                        </group>
+                        <group>
+                            <field name="payback_simple"/>
+                            <field name="payback_discounted"/>
+                            <field name="historical_margin" invisible="not use_historical_margin"/>
+                            <field name="used_loan_rate" invisible="not financed_pct"/>
+                        </group>
+                    </group>
+                    <notebook invisible="not recommendation">
+                        <page string="Análisis" name="analysis">
+                            <field name="result_html" nolabel="1"/>
+                        </page>
+                        <page string="Flujo por año" name="years">
+                            <field name="chart_data" widget="gf_chart" nolabel="1"/>
+                            <field name="year_ids">
+                                <list>
+                                    <field name="year"/>
+                                    <field name="revenue"/>
+                                    <field name="cost"/>
+                                    <field name="savings"/>
+                                    <field name="opex"/>
+                                    <field name="ebitda"/>
+                                    <field name="depreciation"/>
+                                    <field name="taxes"/>
+                                    <field name="fcf"/>
+                                    <field name="currency_id" column_invisible="True"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Supuestos" name="notes">
+                            <field name="note" placeholder="Supuestos, cotizaciones, comentarios de la junta..."/>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="gf_investment_action" model="ir.actions.act_window">
+        <field name="name">Evaluación de inversiones</field>
+        <field name="res_model">gf.investment</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Evalúe una inversión</p>
+            <p>Registre el valor, la vida útil y los beneficios esperados (o pídaselo al agente en el chat). El motor calcula VPN, TIR, payback, sensibilidad y el impacto en la caja y en los indicadores.</p>
+        </field>
+    </record>
+
+</odoo>

@@ -1,0 +1,181 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="helpdesk_api_config_view_tree" model="ir.ui.view">
+        <field name="name">helpdesk.api.config.tree</field>
+        <field name="model">helpdesk.api.config</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="user_id"/>
+                <field name="active" widget="boolean_toggle"/>
+                <field name="log_count"/>
+                <!-- Copia la llave al portapapeles sin mostrarla. -->
+                <field name="api_key_copia" widget="CopyClipboardButton" string="Llave"/>
+                <button name="action_ver_peticiones" type="object" string="Ver peticiones"
+                        icon="fa-list"/>
+                <button name="action_enviar_correo" type="object" string="Enviar por correo"
+                        icon="fa-envelope" invisible="not user_id"
+                        confirm="Se enviará la llave al correo de trabajo del empleado de este usuario. ¿Continuar?"/>
+                <field name="ultimo_envio" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="helpdesk_api_config_view_form" model="ir.ui.view">
+        <field name="name">helpdesk.api.config.form</field>
+        <field name="model">helpdesk.api.config</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_generar_llave" type="object" string="Generar nueva llave"
+                            class="btn-primary" icon="fa-refresh" invisible="not id"
+                            confirm="La llave actual dejará de funcionar de inmediato. ¿Generar una nueva?"/>
+                    <button name="action_ver_llave" type="object" string="Ver llave"
+                            icon="fa-eye" invisible="not id"/>
+                    <button name="action_enviar_correo" type="object" string="Enviar por correo"
+                            icon="fa-envelope" invisible="not id or not user_id"
+                            confirm="Se enviará la llave al correo de trabajo del empleado de este usuario. ¿Continuar?"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_ver_peticiones" type="object" class="oe_stat_button"
+                                icon="fa-list" invisible="not id">
+                            <field name="log_count" widget="statinfo" string="Peticiones"/>
+                        </button>
+                    </div>
+                    <widget name="web_ribbon" title="Inactiva" bg_color="text-bg-danger" invisible="active"/>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1><field name="name" placeholder="Ej: Llave de Jorge"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="user_id"/>
+                            <field name="active"/>
+                            <field name="ultimo_envio" invisible="not ultimo_envio"/>
+                            <field name="ultimo_envio_a" invisible="not ultimo_envio"/>
+                        </group>
+                        <group>
+                            <label for="api_key"/>
+                            <div class="o_row">
+                                <field name="api_key" password="True" readonly="1"/>
+                                <field name="api_key_copia" widget="CopyClipboardButton" nolabel="1"/>
+                            </div>
+                        </group>
+                    </group>
+                    <div class="text-muted small">
+                        La llave se genera sola al guardar. «Copiar» la deja en el portapapeles y «Enviar
+                        por correo» la manda al correo de trabajo del empleado del Usuario. «Generar nueva
+                        llave» la reemplaza y la anterior deja de funcionar. Sin Usuario la llave solo lee
+                        el ticket y sus adjuntos; con Usuario además lee el chatter con sus permisos y
+                        publica comentarios a su nombre.
+                    </div>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <!-- Ventana de «Ver llave» / «Generar nueva llave»: la llave completa
+         con su botón para copiarla. -->
+    <record id="helpdesk_api_config_view_form_llave" model="ir.ui.view">
+        <field name="name">helpdesk.api.config.form.llave</field>
+        <field name="model">helpdesk.api.config</field>
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <form>
+                <group>
+                    <field name="name" readonly="1"/>
+                    <field name="user_id" readonly="1"/>
+                    <field name="api_key_copia" widget="CopyClipboardChar" string="API Key" readonly="1"/>
+                </group>
+                <div class="text-muted small">
+                    Envíela por un canal privado. Si se filtra, use «Generar nueva llave»: la anterior deja de funcionar de inmediato.
+                </div>
+                <footer>
+                    <button string="Cerrar" special="cancel" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="helpdesk_api_config_action" model="ir.actions.act_window">
+        <field name="name">API Keys de Helpdesk</field>
+        <field name="res_model">helpdesk.api.config</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'active_test': False}</field>
+    </record>
+
+    <!-- Registro de peticiones: quién llamó a la API, a qué y con qué
+         resultado. -->
+    <record id="helpdesk_api_log_view_tree" model="ir.ui.view">
+        <field name="name">helpdesk.api.log.tree</field>
+        <field name="model">helpdesk.api.log</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0"
+                  decoration-danger="resultado == 'error'"
+                  decoration-warning="resultado == 'rechazada'">
+                <field name="fecha"/>
+                <field name="config_id"/>
+                <field name="user_id" optional="show"/>
+                <field name="llave_sufijo" optional="hide"/>
+                <field name="metodo"/>
+                <field name="ruta"/>
+                <field name="ticket_id" optional="show"/>
+                <field name="codigo"/>
+                <field name="resultado"/>
+                <field name="detalle" optional="show"/>
+                <field name="ip" optional="show"/>
+                <field name="duracion_ms" optional="hide"/>
+                <field name="agente" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="helpdesk_api_log_view_search" model="ir.ui.view">
+        <field name="name">helpdesk.api.log.search</field>
+        <field name="model">helpdesk.api.log</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="config_id"/>
+                <field name="user_id"/>
+                <field name="ticket_id"/>
+                <field name="ruta"/>
+                <field name="ip"/>
+                <filter name="f_rechazadas" string="Rechazadas" domain="[('resultado', '=', 'rechazada')]"/>
+                <filter name="f_errores" string="Errores" domain="[('resultado', '=', 'error')]"/>
+                <filter name="f_llave_desconocida" string="Llave desconocida o inactiva" domain="[('llave_valida', '=', False)]"/>
+                <separator/>
+                <filter name="f_fecha" string="Fecha" date="fecha"/>
+                <group>
+                    <filter name="g_llave" string="API Key" context="{'group_by': 'config_id'}"/>
+                    <filter name="g_resultado" string="Resultado" context="{'group_by': 'resultado'}"/>
+                    <filter name="g_dia" string="Día" context="{'group_by': 'fecha:day'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="helpdesk_api_log_action" model="ir.actions.act_window">
+        <field name="name">Registro de peticiones</field>
+        <field name="res_model">helpdesk.api.log</field>
+        <field name="view_mode">list</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Todavía no hay peticiones registradas</p>
+            <p>Cada llamada a /api/v1/helpdesk queda aquí con la llave que la hizo y su resultado.</p>
+        </field>
+    </record>
+
+    <!-- Solo para el grupo «API de Helpdesk / Administrador». -->
+    <menuitem id="helpdesk_api_config_menu"
+              name="API Keys"
+              parent="helpdesk.helpdesk_menu_config"
+              action="helpdesk_api_config_action"
+              groups="group_helpdesk_api_admin"
+              sequence="90"/>
+    <menuitem id="helpdesk_api_log_menu"
+              name="Registro de peticiones API"
+              parent="helpdesk.helpdesk_menu_config"
+              action="helpdesk_api_log_action"
+              groups="group_helpdesk_api_admin"
+              sequence="91"/>
+</odoo>

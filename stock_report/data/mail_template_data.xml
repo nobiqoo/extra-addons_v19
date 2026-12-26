@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <record id="mail_template_reservation_reminder" model="mail.template">
+        <field name="name">Ventas: aviso de productos reservados</field>
+        <field name="model_id" ref="sale.model_sale_order"/>
+        <field name="subject">{{ object.company_id.name }}: productos reservados del pedido {{ object.name }}</field>
+        <field name="email_from">{{ (object.user_id.email_formatted or object.company_id.email_formatted or user.email_formatted) }}</field>
+        <field name="partner_to">{{ object.partner_id.id }}{{ object.user_id.partner_id and (',%s' % object.user_id.partner_id.id) or '' }}</field>
+        <field name="description">Se envía al cliente y al asesor con los productos reservados del pedido</field>
+        <field name="lang">{{ object.partner_id.lang }}</field>
+        <field name="auto_delete" eval="False"/>
+        <field name="body_html" type="html">
+<div style="margin: 0px; padding: 0px;">
+    <p style="margin: 0px; padding: 0px; font-size: 13px;">
+        Hola <t t-out="object.partner_id.name or ''">Cliente</t>,
+        <br/><br/>
+        Le informamos que para su pedido <strong t-out="object.name or ''">S00001</strong>
+        <t t-if="object.client_order_ref">(su referencia <t t-out="object.client_order_ref or ''">OC-001</t>)</t>
+        tenemos reservados los siguientes productos:
+    </p>
+    <table style="width: 100%; border-collapse: collapse; margin: 16px 0px; font-size: 13px;">
+        <thead>
+            <tr style="background-color: #f2f2f2;">
+                <th style="text-align: left; padding: 6px; border: 1px solid #dddddd;">Referencia</th>
+                <th style="text-align: left; padding: 6px; border: 1px solid #dddddd;">Producto</th>
+                <th style="text-align: right; padding: 6px; border: 1px solid #dddddd;">Cantidad reservada</th>
+                <th style="text-align: left; padding: 6px; border: 1px solid #dddddd;">Unidad</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr t-foreach="object.reserved_line_ids" t-as="line">
+                <td style="padding: 6px; border: 1px solid #dddddd;" t-out="line.product_id.default_code or ''">REF-01</td>
+                <td style="padding: 6px; border: 1px solid #dddddd;" t-out="line.product_id.name or ''">Producto</td>
+                <td style="text-align: right; padding: 6px; border: 1px solid #dddddd;" t-out="line.qty_reserved" t-options="{'widget': 'float', 'decimal_precision': 'Product Unit'}">10</td>
+                <td style="padding: 6px; border: 1px solid #dddddd;" t-out="line.product_uom_id.name or ''">Unidades</td>
+            </tr>
+        </tbody>
+    </table>
+    <p style="margin: 0px; padding: 0px; font-size: 13px;">
+        Dirección de entrega: <t t-out="', '.join([part.strip() for part in object.partner_shipping_id._display_address(without_company=True).split('\n') if part.strip()])">Calle 1 # 2-3, Bogotá</t>
+        <br/><br/>
+        Para programar el despacho, por favor responda a este correo confirmando la fecha, la dirección y la
+        persona que recibe, o comuníquese con su asesor
+        <t t-out="object.user_id.name or ''">Asesor</t>.
+        <br/><br/>
+        Gracias por su confianza.
+    </p>
+</div>
+        </field>
+    </record>
+</odoo>

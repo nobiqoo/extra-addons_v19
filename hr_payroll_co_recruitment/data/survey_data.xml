@@ -1,0 +1,197 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <!-- Encuesta plantilla del formato RH-F-008: el cliente puede agregar, quitar u ordenar preguntas -->
+        <record id="survey_personnel_requisition" model="survey.survey">
+            <field name="title">Requisición de personal RH-F-008</field>
+            <field name="access_mode">public</field>
+            <field name="users_login_required" eval="False"/>
+            <field name="questions_layout">one_page</field>
+            <field name="description" type="html">
+                <p>Diligencie este formulario para solicitar la vinculación de personal. Recursos Humanos
+                    revisará la solicitud y le informará el avance por correo.</p>
+            </field>
+        </record>
+
+        <record id="survey_requisition_q_name" model="survey.question">
+            <field name="survey_id" ref="survey_personnel_requisition"/>
+            <field name="sequence">1</field>
+            <field name="title">Nombre completo de quien solicita</field>
+            <field name="question_type">char_box</field>
+            <field name="constr_mandatory" eval="True"/>
+            <field name="requisition_field_id" ref="field_hr_personnel_requisition__requester_name"/>
+        </record>
+        <record id="survey_requisition_q_email" model="survey.question">
+            <field name="survey_id" ref="survey_personnel_requisition"/>
+            <field name="sequence">2</field>
+            <field name="title">Correo electrónico</field>
+            <field name="question_type">char_box</field>
+            <field name="validation_email" eval="True"/>
+            <field name="constr_mandatory" eval="True"/>
+            <field name="requisition_field_id" ref="field_hr_personnel_requisition__requester_email"/>
+        </record>
+        <record id="survey_requisition_q_document" model="survey.question">
+            <field name="survey_id" ref="survey_personnel_requisition"/>
+            <field name="sequence">3</field>
+            <field name="title">Número de documento</field>
+            <field name="question_type">char_box</field>
+            <field name="constr_mandatory" eval="True"/>
+            <field name="requisition_field_id" ref="field_hr_personnel_requisition__requester_document"/>
+        </record>
+        <record id="survey_requisition_q_department" model="survey.question">
+            <field name="survey_id" ref="survey_personnel_requisition"/>
+            <field name="sequence">4</field>
+            <field name="title">Área</field>
+            <field name="question_type">simple_choice</field>
+            <field name="constr_mandatory" eval="True"/>
+            <field name="requisition_field_id" ref="field_hr_personnel_requisition__department_id"/>
+        </record>
+
+        <record id="survey_requisition_q_reason" model="survey.question">
+            <field name="survey_id" ref="survey_personnel_requisition"/>
+            <field name="sequence">5</field>
+            <field name="title">Motivo de la requisición</field>
+            <field name="question_type">simple_choice</field>
+            <field name="constr_mandatory" eval="True"/>
+            <field name="requisition_field_id" ref="field_hr_personnel_requisition__reason_id"/>
+        </record>
+        <record id="survey_requisition_a_replacement" model="survey.question.answer">
+            <field name="question_id" ref="survey_requisition_q_reason"/>
+            <field name="sequence">1</field>
+            <field name="value">Reemplazo</field>
+            <field name="requisition_res_id" eval="ref('requisition_reason_replacement')"/>
+        </record>
+        <record id="survey_requisition_a_new_position" model="survey.question.answer">
+            <field name="question_id" ref="survey_requisition_q_reason"/>
+            <field name="sequence">2</field>
+            <field name="value">Cargo nuevo</field>
+            <field name="requisition_res_id" eval="ref('requisition_reason_new_position')"/>
+        </record>
+        <record id="survey_requisition_a_headcount" model="survey.question.answer">
+            <field name="question_id" ref="survey_requisition_q_reason"/>
+            <field name="sequence">3</field>
+            <field name="value">Incremento de planta</field>
+            <field name="requisition_res_id" eval="ref('requisition_reason_headcount_increase')"/>
+        </record>
+
+        <record id="survey_requisition_q_job" model="survey.question">
+            <field name="survey_id" ref="survey_personnel_requisition"/>
+            <field name="sequence">6</field>
+            <field name="title">Cargo a desempeñar</field>
+            <field name="question_type">simple_choice</field>
+            <field name="constr_mandatory" eval="True"/>
+            <field name="requisition_field_id" ref="field_hr_personnel_requisition__job_id"/>
+            <field name="triggering_answer_ids" eval="[(6, 0, [ref('survey_requisition_a_replacement'), ref('survey_requisition_a_headcount')])]"/>
+        </record>
+        <record id="survey_requisition_q_new_job" model="survey.question">
+            <field name="survey_id" ref="survey_personnel_requisition"/>
+            <field name="sequence">7</field>
+            <field name="title">Nombre del cargo nuevo</field>
+            <field name="question_type">char_box</field>
+            <field name="constr_mandatory" eval="True"/>
+            <field name="requisition_field_id" ref="field_hr_personnel_requisition__new_job_name"/>
+            <field name="triggering_answer_ids" eval="[(6, 0, [ref('survey_requisition_a_new_position')])]"/>
+        </record>
+        <record id="survey_requisition_q_reason_detail" model="survey.question">
+            <field name="survey_id" ref="survey_personnel_requisition"/>
+            <field name="sequence">8</field>
+            <field name="title">Justificación</field>
+            <field name="question_type">text_box</field>
+            <field name="requisition_field_id" ref="field_hr_personnel_requisition__reason_detail"/>
+            <field name="triggering_answer_ids" eval="[(6, 0, [ref('survey_requisition_a_new_position'), ref('survey_requisition_a_headcount')])]"/>
+        </record>
+        <record id="survey_requisition_q_qty" model="survey.question">
+            <field name="survey_id" ref="survey_personnel_requisition"/>
+            <field name="sequence">9</field>
+            <field name="title">Cantidad de personas</field>
+            <field name="question_type">numerical_box</field>
+            <field name="validation_required" eval="True"/>
+            <field name="validation_min_float_value">1</field>
+            <field name="validation_max_float_value">100</field>
+            <field name="requisition_field_id" ref="field_hr_personnel_requisition__vacancy_qty"/>
+        </record>
+        <record id="survey_requisition_q_start_date" model="survey.question">
+            <field name="survey_id" ref="survey_personnel_requisition"/>
+            <field name="sequence">10</field>
+            <field name="title">Fecha de ingreso solicitada</field>
+            <field name="question_type">date</field>
+            <field name="requisition_field_id" ref="field_hr_personnel_requisition__requested_start_date"/>
+        </record>
+
+        <record id="survey_requisition_q_hiring_type" model="survey.question">
+            <field name="survey_id" ref="survey_personnel_requisition"/>
+            <field name="sequence">11</field>
+            <field name="title">Tipo de contratación</field>
+            <field name="question_type">simple_choice</field>
+            <field name="requisition_field_id" ref="field_hr_personnel_requisition__hiring_type"/>
+        </record>
+        <record id="survey_requisition_a_payroll" model="survey.question.answer">
+            <field name="question_id" ref="survey_requisition_q_hiring_type"/>
+            <field name="sequence">1</field>
+            <field name="value">Nómina</field>
+            <field name="requisition_selection_value">payroll</field>
+        </record>
+        <record id="survey_requisition_a_fees" model="survey.question.answer">
+            <field name="question_id" ref="survey_requisition_q_hiring_type"/>
+            <field name="sequence">2</field>
+            <field name="value">Honorarios</field>
+            <field name="requisition_selection_value">fees</field>
+        </record>
+        <record id="survey_requisition_q_contract_type" model="survey.question">
+            <field name="survey_id" ref="survey_personnel_requisition"/>
+            <field name="sequence">12</field>
+            <field name="title">Tipo de contrato</field>
+            <field name="question_type">simple_choice</field>
+            <field name="requisition_field_id" ref="field_hr_personnel_requisition__contract_type_id"/>
+            <field name="triggering_answer_ids" eval="[(6, 0, [ref('survey_requisition_a_payroll')])]"/>
+        </record>
+        <record id="survey_requisition_q_duration" model="survey.question">
+            <field name="survey_id" ref="survey_personnel_requisition"/>
+            <field name="sequence">13</field>
+            <field name="title">Tiempo de servicio (meses), si es un contrato a término fijo, por obra u honorarios</field>
+            <field name="question_type">numerical_box</field>
+            <field name="requisition_field_id" ref="field_hr_personnel_requisition__service_duration"/>
+        </record>
+        <record id="survey_requisition_q_work_description" model="survey.question">
+            <field name="survey_id" ref="survey_personnel_requisition"/>
+            <field name="sequence">14</field>
+            <field name="title">Descripción de la obra o labor a contratar</field>
+            <field name="question_type">text_box</field>
+            <field name="requisition_field_id" ref="field_hr_personnel_requisition__work_description"/>
+        </record>
+        <record id="survey_requisition_q_wage" model="survey.question">
+            <field name="survey_id" ref="survey_personnel_requisition"/>
+            <field name="sequence">15</field>
+            <field name="title">Salario</field>
+            <field name="question_type">numerical_box</field>
+            <field name="requisition_field_id" ref="field_hr_personnel_requisition__wage"/>
+        </record>
+        <record id="survey_requisition_q_location" model="survey.question">
+            <field name="survey_id" ref="survey_personnel_requisition"/>
+            <field name="sequence">16</field>
+            <field name="title">Lugar de trabajo</field>
+            <field name="question_type">simple_choice</field>
+            <field name="requisition_field_id" ref="field_hr_personnel_requisition__work_location_id"/>
+        </record>
+        <record id="survey_requisition_q_location_detail" model="survey.question">
+            <field name="survey_id" ref="survey_personnel_requisition"/>
+            <field name="sequence">17</field>
+            <field name="title">Si es otro lugar, indique dónde</field>
+            <field name="question_type">char_box</field>
+            <field name="requisition_field_id" ref="field_hr_personnel_requisition__work_location_detail"/>
+        </record>
+        <record id="survey_requisition_q_notes" model="survey.question">
+            <field name="survey_id" ref="survey_personnel_requisition"/>
+            <field name="sequence">18</field>
+            <field name="title">Observaciones</field>
+            <field name="question_type">text_box</field>
+        </record>
+    </data>
+
+    <!-- Fuera de noupdate (idempotentes): marcan la plantilla como formulario de requisición
+         solo si nunca se configuró, y cargan las opciones de las preguntas de catálogo
+         (áreas, cargos, tipos de contrato, lugares) que aún no tengan -->
+    <function model="survey.question" name="_migrate_requisition_reason_questions"/>
+    <function model="survey.survey" name="_init_requisition_form_template"/>
+    <function model="survey.question" name="_load_empty_requisition_options"/>
+</odoo>

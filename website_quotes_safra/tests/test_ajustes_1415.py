@@ -308,6 +308,19 @@ class TestPortalAjustes1415(HttpCase, Ajustes1415Common):
         self.assertEqual(self.config(self.enrollable)['diseno'],
                          {'dpi_min': 30, 'dpi_opt': 60, 'proporcion': 15})
 
+    def test_solo_lectura_desde_el_catalogo_de_campos(self):
+        """«Solo lectura» se marca en el Catálogo de campos (antes fijo en el
+        portal para M² de impresión y Ancho del Telo)."""
+        Field = self.env['safra.field']
+        ancho = Field.search([('code', '=', 'width')], limit=1)
+        self.assertFalse(self.campo(self.config(self.enrollable), 'width')['readonly'])
+        ancho.solo_lectura = True
+        self.assertTrue(self.campo(self.config(self.enrollable), 'width')['readonly'])
+        fijos = Field.with_context(active_test=False).search([('code', 'in', ('print_m2', 'ancho_telo'))])
+        fijos.solo_lectura = False
+        Field._solo_lectura_inicial()
+        self.assertTrue(fijos and all(fijos.mapped('solo_lectura')))
+
     def test_opciones_con_formula_para_el_portal(self):
         config = self.config(self.sistema)
         self.assertTrue(self.campo(config, 'cenefa_dividida')['fml'])

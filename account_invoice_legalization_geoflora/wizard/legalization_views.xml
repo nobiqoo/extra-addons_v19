@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_invoice_reverse_form" model="ir.ui.view">
+        <field name="name">geoflora.invoice.reverse.form</field>
+        <field name="model">geoflora.invoice.reverse</field>
+        <field name="arch" type="xml">
+            <form string="Reversar FACTURAS">
+                <group>
+                    <field name="company_id" invisible="1"/>
+                    <field name="move_ids" widget="many2many_tags"/>
+                    <field name="date"/>
+                    <field name="journal_id"/>
+                </group>
+                <p>Se publicará una reversión por factura con su TRM original y se conciliará su cartera.</p>
+                <footer>
+                    <button name="action_reverse" type="object" string="Reversar FACTURAS" class="btn-primary"/>
+                    <button string="Cancelar" special="cancel" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+    <record id="view_invoice_legalize_form" model="ir.ui.view">
+        <field name="name">geoflora.invoice.legalize.form</field>
+        <field name="model">geoflora.invoice.legalize</field>
+        <field name="arch" type="xml">
+            <form string="Generar factura acumulada">
+                <field name="document_type" readonly="1"/>
+                <group>
+                    <field name="company_id" invisible="1"/>
+                    <field name="move_ids" widget="many2many_tags"/>
+                    <field name="date"/>
+                    <field name="journal_id"/>
+                    <field name="maturity_mode"/>
+                    <field name="payment_term_id" invisible="maturity_mode != 'fe'" required="maturity_mode == 'fe'"/>
+                    <field name="is_electronic_journal" invisible="1"/>
+                    <field name="post_and_send" invisible="not is_electronic_journal"/>
+                    <field name="post_internal" invisible="is_electronic_journal or not journal_id"/>
+                </group>
+                <p>Se creará una factura acumulada por cliente, moneda, posición fiscal e Incoterm, con una cuota por factura. Por defecto quedará en borrador. En un diario no electrónico no se genera ni envía FE a la DIAN.</p>
+                <footer>
+                    <button name="action_create_fe" type="object" string="Generar factura acumulada" class="btn-primary"/>
+                    <button string="Cancelar" special="cancel" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+    <record id="action_reverse_invoice" model="ir.actions.server">
+        <field name="name">Reversar FACTURAS</field>
+        <field name="model_id" ref="account.model_account_move"/>
+        <field name="binding_model_id" ref="account.model_account_move"/>
+        <field name="binding_view_types">list</field>
+        <field name="group_ids" eval="[(4, ref('account.group_account_invoice'))]"/>
+        <field name="state">code</field>
+        <field name="code">action = records.action_open_legalization_reverse()</field>
+    </record>
+    <record id="action_generate_fe" model="ir.actions.server">
+        <field name="name">Generar FE acumulada</field>
+        <field name="model_id" ref="account.model_account_move"/>
+        <field name="binding_model_id" ref="account.model_account_move"/>
+        <field name="binding_view_types">list</field>
+        <field name="group_ids" eval="[(4, ref('account.group_account_invoice'))]"/>
+        <field name="state">code</field>
+        <field name="code">action = records.action_open_legalization_fe()</field>
+    </record>
+    <record id="action_generate_internal" model="ir.actions.server">
+        <field name="name">Generar acumulada interna (sin FE)</field>
+        <field name="model_id" ref="account.model_account_move"/>
+        <field name="binding_model_id" ref="account.model_account_move"/>
+        <field name="binding_view_types">list</field>
+        <field name="group_ids" eval="[(4, ref('account.group_account_invoice'))]"/>
+        <field name="state">code</field>
+        <field name="code">action = records.action_open_legalization_internal()</field>
+    </record>
+</odoo>

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<odoo>
+    <record id="ir_cron_capacity_week_refresh" model="ir.cron">
+        <field name="name">Planning: actualizar capacidad semanal por consultor</field>
+        <field name="model_id" ref="project_odone.model_project_capacity_week"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_refresh()</field>
+        <field name="interval_number">1</field>
+        <field name="interval_type">days</field>
+        <field name="nextcall" eval="(DateTime.now().replace(hour=10, minute=30, second=0) + timedelta(days=1)).strftime('%Y-%m-%d %H:%M:%S')"/>
+    </record>
+
+    <!-- Lunes 10:00 hora Colombia (15:00 UTC) -->
+    <record id="ir_cron_timesheet_reminder" model="ir.cron">
+        <field name="name">Hojas de horas: recordatorio de registro semanal</field>
+        <field name="model_id" ref="project_odone.model_project_capacity_week"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_timesheet_reminder()</field>
+        <field name="interval_number">1</field>
+        <field name="interval_type">weeks</field>
+        <field name="nextcall" eval="(DateTime.now() + relativedelta(days=1, weekday=0, hour=15, minute=0, second=0)).strftime('%Y-%m-%d %H:%M:%S')"/>
+    </record>
+</odoo>

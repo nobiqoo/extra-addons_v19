@@ -6,6 +6,7 @@ ACADEMIC_STATUS_SELECTION = [
     ('activated', 'Activado'),
     ('released', 'Liberado'),
     ('postponed', 'Aplazado'),
+    ('withdrawn', 'Retirado'),
 ]
 
 

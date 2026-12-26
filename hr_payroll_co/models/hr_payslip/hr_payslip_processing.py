@@ -16,7 +16,7 @@ class HrPayslipProcessing(models.Model):
     _order = 'name'
     _check_company_auto = True
 
-    name = fields.Char(string='Nombre', readonly=True,
+    name = fields.Char(string='Secuencia de procesamiento de nómina', readonly=True,
                        compute="_get_name", store=True)
     state = fields.Selection(string='Estado', selection=STATE, default='draft')
     company_id = fields.Many2one(comodel_name='res.company', string='Compañia',
@@ -79,6 +79,11 @@ class HrPayslipProcessing(models.Model):
             else:
                 record.name = name
 
+    def _is_ces_fond_processing(self):
+        """El tipo de nómina liquida cesantías consignadas al fondo (CES_FOND)."""
+        self.ensure_one()
+        return 'CES_FOND' in self.payslip_type_id.concepts_ids.mapped('code')
+
     def load_contracts_ids(self):
         add_contract = []
         for record in self:
@@ -89,12 +94,25 @@ class HrPayslipProcessing(models.Model):
                 'company_id': self.env.company.id,
             }
             if record.contract_group_id:
-                filter_contract_group_id = "AND contract_group_id = %(contract_group_id)s"
+                filter_contract_group_id = "AND HC.contract_group_id = %(contract_group_id)s"
                 param['contract_group_id'] = record.contract_group_id.id
             else:
                 filter_contract_group_id = ''
+            # Cesantías al fondo: no aplican a aprendices SENA en etapa lectiva (12),
+            # estudiantes Decreto 055 (23), contratos de salario integral ni
+            # contratos con ingreso en el año del periodo (no causaron cesantías
+            # del año anterior).
+            filter_ces_fond = ''
+            if record._is_ces_fond_processing():
+                filter_ces_fond = """
+                AND COALESCE(HFT.code, '') NOT IN ('12', '23')
+                AND COALESCE(HCT.type_class, '') != 'int'
+                AND HC.date_start < %(year_start)s"""
+                param['year_start'] = record.period_id.end.replace(month=1, day=1)
             contracts_ids_sel = """
             SELECT HC.id FROM hr_contract as HC
+            LEFT JOIN hr_fiscal_type as HFT ON HFT.id = HC.fiscal_type_id
+            LEFT JOIN hr_contract_type as HCT ON HCT.id = HC.contract_type_id
             LEFT JOIN (
                 SELECT HPPHC.hr_contract_id AS id
                 FROM hr_payslip_processing_hr_contract_rel as HPPHC
@@ -107,8 +125,8 @@ class HrPayslipProcessing(models.Model):
             WHERE
                 HCP.id IS NULL AND HC.state = 'open' AND
                 HC.company_id = %(company_id)s AND
-                HC.schedule_pay = %(type_period)s {fcg}
-            """.format(fcg=filter_contract_group_id)
+                HC.schedule_pay = %(type_period)s {fcg} {fcf}
+            """.format(fcg=filter_contract_group_id, fcf=filter_ces_fond)
             contracts_ids = orm.fetchall(self._cr, contracts_ids_sel, param)
             for contract_id in contracts_ids:
                 add_contract.append({
@@ -125,6 +143,11 @@ class HrPayslipProcessing(models.Model):
         number = orm.fetchall(self._cr, "SELECT nextval(%s)",
                               ["ir_sequence_%03d" % seq_id])[0][0]
         for record in self:
+            # Cesantías al fondo (año anterior): solo contratos con ingreso
+            # anterior al 1 de enero del año del periodo.
+            filter_date_start = ''
+            if record._is_ces_fond_processing():
+                filter_date_start = "AND HC.date_start < %(year_start)s"
             contracts_no_payslip_sel = """
             SELECT HPPHC.hr_contract_id, HC.employee_id
             FROM hr_payslip_processing_hr_contract_rel as HPPHC
@@ -137,14 +160,15 @@ class HrPayslipProcessing(models.Model):
             WHERE
                 HP.id IS NULL AND
                 HPPHC.hr_payslip_processing_id = %(processing)s AND
-                HC.company_id = %(company_id)s
-            """
+                HC.company_id = %(company_id)s {fds}
+            """.format(fds=filter_date_start)
             contracts_no_payslip = orm.fetchall(self._cr, contracts_no_payslip_sel, {
                 'period_id': record.period_id.id,
                 'payslip_type_id': record.payslip_type_id.id,
                 'processing': record.id,
                 'company_id': self.env.company.id,
-                'location_code': self.company_id.chart_template
+                'location_code': self.company_id.chart_template,
+                'year_start': record.period_id.end.replace(month=1, day=1),
             })
             if not contracts_no_payslip:
                 continue
@@ -220,13 +244,30 @@ class HrPayslipProcessing(models.Model):
             record.state = 'draft'
 
     def send_mails(self):
+        newly_sent = 0
+        already_sent = 0
         for record in self:
             no_sand_mails = any(
                 payslip.state != 'paid' for payslip in record.payslips_ids)
             if no_sand_mails:
                 raise ValidationError(
                     "Todas las nóminas deben estar en estado <Pagada> para enviar los comprobantes")
+            pending = record.payslips_ids.filtered(
+                lambda payslip: not payslip.mail_sended)
+            newly_sent += len(pending)
+            already_sent += len(record.payslips_ids) - len(pending)
             record.payslips_ids.send_mail()
+        return {
+            'type': 'ir.actions.client',
+            'tag': 'display_notification',
+            'params': {
+                'title': 'Envío de comprobantes',
+                'message': f"Comprobantes enviados: {newly_sent}. "
+                           f"Previamente enviados (no reenviados): {already_sent}.",
+                'type': 'success',
+                'sticky': False,
+            }
+        }
     
     @api.model
     def default_get(self, field_list):

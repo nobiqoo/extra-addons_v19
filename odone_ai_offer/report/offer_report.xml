@@ -1,0 +1,824 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="paperformat_offer_slides" model="report.paperformat">
+        <field name="name">Propuesta Od.One (diapositivas 16:9)</field>
+        <field name="format">custom</field>
+        <field name="page_width">338</field>
+        <field name="page_height">190</field>
+        <field name="orientation">Portrait</field>
+        <field name="margin_top">0</field>
+        <field name="margin_bottom">0</field>
+        <field name="margin_left">0</field>
+        <field name="margin_right">0</field>
+        <field name="header_line" eval="False"/>
+        <field name="header_spacing">0</field>
+        <field name="dpi">96</field>
+        <field name="disable_shrinking" eval="True"/>
+    </record>
+
+    <record id="action_report_offer" model="ir.actions.report">
+        <field name="name">Propuesta comercial</field>
+        <field name="model">odone.offer.version</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">odone_ai_offer.report_offer</field>
+        <field name="report_file">odone_ai_offer.report_offer</field>
+        <field name="print_report_name">'Propuesta %s %s' % (object.offer_id.name, object.name)</field>
+        <field name="paperformat_id" ref="paperformat_offer_slides"/>
+    </record>
+
+    <record id="paperformat_offer_letter" model="report.paperformat">
+        <field name="name">Propuesta Od.One (vertical carta)</field>
+        <field name="format">custom</field>
+        <field name="page_width">216</field>
+        <field name="page_height">279</field>
+        <field name="orientation">Portrait</field>
+        <field name="margin_top">0</field>
+        <field name="margin_bottom">0</field>
+        <field name="margin_left">0</field>
+        <field name="margin_right">0</field>
+        <field name="header_line" eval="False"/>
+        <field name="header_spacing">0</field>
+        <field name="dpi">96</field>
+        <field name="disable_shrinking" eval="True"/>
+    </record>
+
+    <record id="action_report_offer_v" model="ir.actions.report">
+        <field name="name">Propuesta comercial (vertical)</field>
+        <field name="model">odone.offer.version</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">odone_ai_offer.report_offer_v</field>
+        <field name="report_file">odone_ai_offer.report_offer_v</field>
+        <field name="print_report_name">'Propuesta %s %s' % (object.offer_id.name, object.name)</field>
+        <field name="paperformat_id" ref="paperformat_offer_letter"/>
+    </record>
+
+    <template id="report_offer_v">
+        <t t-call="odone_ai_offer.report_offer"/>
+    </template>
+
+    <!-- ============================================================ piezas comunes -->
+    <!-- Encabezado de cada página: sección, título (clic en la vista previa = seleccionar la diapositiva) -->
+    <template id="offer_slide_header">
+        <t t-set="h1_path" t-value="s.get('path') and not s.get('cont') and (s['path'] + '/titulo') or None"/>
+        <table t-if="d['style']['titulos'] == 'numero' and s.get('sec_no')" style="width:100%;border-collapse:collapse;margin-bottom:12px;">
+            <tr>
+                <td class="secno" t-out="'%02d' % s['sec_no']"/>
+                <td style="vertical-align:top;">
+                    <div class="kick" t-if="s.get('section') and s.get('section') != s.get('titulo')" t-out="s['section']"/>
+                    <h1 t-att-data-path="h1_path" t-att-data-label="s.get('titulo')"><t t-out="s.get('titulo')"/><span t-if="s.get('badge')" class="badge" t-out="s.get('badge')"/></h1>
+                </td>
+            </tr>
+        </table>
+        <t t-else="">
+            <div class="kick" t-if="s.get('kicker')" t-out="s['kicker']"/>
+            <h1 t-att-data-path="h1_path" t-att-data-label="s.get('titulo')"><t t-out="s.get('titulo')"/><span t-if="s.get('badge')" class="badge" t-out="s.get('badge')"/></h1>
+            <div class="tbar"/>
+        </t>
+        <h2 t-if="s.get('subtitulo') and not s.get('cont')" t-out="s.get('subtitulo')"/>
+        <p t-if="s.get('intro') and s.get('layout') not in ('destacado',)" class="intro" t-out="s.get('intro')"/>
+    </template>
+
+    <template id="offer_slide_note">
+        <div t-if="s.get('nota') and s.get('last', True)"
+             t-attf-class="nota #{'alerta' if s.get('nota_estilo') == 'alerta' else 'info'}" t-out="s.get('nota')"/>
+    </template>
+
+    <template id="offer_page_chrome">
+        <div class="topbar"><span/></div>
+        <div class="hd">
+            <table style="width:100%;border-collapse:collapse;">
+                <tr>
+                    <td>
+                        <img t-if="d['company_logo']" t-att-src="d['company_logo']"/>
+                        <b t-else="" t-out="d['company'].name"/>
+                    </td>
+                    <td style="text-align:right;">
+                        Propuesta<t t-if="meta.get('numero')"> N° <t t-out="meta['numero']"/></t> · <t t-out="meta.get('cliente')"/>
+                    </td>
+                </tr>
+            </table>
+        </div>
+        <div class="ft">
+            <table style="width:100%;border-collapse:collapse;">
+                <tr>
+                    <td style="width:40%;"><b t-out="s.get('section')"/></td>
+                    <td style="text-align:center;">Documento confidencial · <t t-out="d['version'].name"/></td>
+                    <td style="width:25%;text-align:right;">Página <t t-out="s['page']"/> de <t t-out="d['total_pages']"/></td>
+                </tr>
+            </table>
+        </div>
+    </template>
+
+    <template id="offer_kpis">
+        <table class="kpis">
+            <tr t-foreach="kpi_rows" t-as="krow">
+                <t t-foreach="krow" t-as="k">
+                    <td t-if="k" t-attf-class="kpi #{'dark' if k.get('dark') else ''}">
+                        <div class="kl" t-out="k['label']"/>
+                        <div class="kv" t-out="k['value']"/>
+                        <div t-if="k.get('sub')" class="ks" t-out="k['sub']"/>
+                    </td>
+                    <td t-else=""/>
+                </t>
+            </tr>
+        </table>
+    </template>
+
+    <template id="offer_slide_cards">
+        <t t-call="odone_ai_offer.offer_slide_header"/>
+        <table class="card-tab">
+            <tr t-foreach="s['rows']" t-as="row">
+                <t t-foreach="row" t-as="it">
+                    <td t-if="it" t-attf-class="card #{'azul' if s.get('estilo') == 'azul' else 'claro'}"
+                        t-attf-style="width:#{100 // s['cols']}%;" t-att-data-path="it.get('_path') or None"
+                        t-att-data-label="it.get('titulo')">
+                        <div class="ct"><t t-out="it.get('titulo')"/><span t-if="it.get('badge')" class="badge" t-out="it.get('badge')"/></div>
+                        <div t-if="it.get('texto')" t-out="it.get('texto')"/>
+                        <ul t-if="it.get('bullets')"><li t-foreach="it['bullets']" t-as="b" t-out="b"/></ul>
+                    </td>
+                    <td t-else="" t-attf-style="width:#{100 // s['cols']}%;"/>
+                </t>
+            </tr>
+        </table>
+        <t t-call="odone_ai_offer.offer_slide_note"/>
+    </template>
+
+    <template id="offer_slide_timeline_col">
+        <table class="tl">
+            <tr t-foreach="col" t-as="it" t-att-data-path="it.get('_path') or None" t-att-data-label="it.get('titulo')">
+                <td class="tn"><span t-out="it.get('num')"/></td>
+                <td>
+                    <div t-if="it.get('periodo')" class="tp" t-out="it.get('periodo')"/>
+                    <div class="tt"><t t-out="it.get('titulo')"/><span t-if="it.get('badge')" class="badge" t-out="it.get('badge')"/></div>
+                    <div t-if="it.get('texto')" t-out="it.get('texto')"/>
+                    <div t-if="it.get('entregables')" class="te"><b>Entregables:</b> <t t-out="', '.join(it['entregables'])"/></div>
+                </td>
+            </tr>
+        </table>
+    </template>
+
+    <!-- ============================================================ documento -->
+    <template id="report_offer">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="doc">
+                <t t-set="d" t-value="doc.get_render_data()"/>
+                <t t-set="pal" t-value="d['pal']"/>
+                <t t-set="meta" t-value="d['meta']"/>
+                <t t-set="calc" t-value="d['calc']"/>
+                <t t-set="ctx" t-value="d['ctx']"/>
+                <div class="article">
+                    <style t-out="d['fonts']"/>
+                    <style t-out="d['css']"/>
+                    <div t-attf-class="ofx #{d['style_classes']} #{'o_preview' if report_type == 'html' else ''}">
+                        <style t-if="report_type != 'html' and d['zoom'] != 1" t-out="'.ofx .slide{zoom:%s;}' % d['zoom']"/>
+                        <t t-foreach="d['slides']" t-as="s">
+                            <t t-set="L" t-value="s['layout']"/>
+                            <div class="slide" t-att-data-page="s['page']"
+                                 t-attf-style="#{'padding:0;' if L == 'portada' else ''}">
+                                <t t-if="L != 'portada'" t-call="odone_ai_offer.offer_page_chrome"/>
+
+                                <!-- PORTADA (4 variantes: banda, imagen, dividida, minimal) -->
+                                <t t-if="L == 'portada'">
+                                    <t t-set="cs" t-value="d['style']['portada']"/>
+                                    <t t-set="cover_bg" t-value="('background-image:url(%s);' % d['cover_img']) if d['cover_img'] else ''"/>
+                                    <t t-set="logo_box">
+                                        <div class="logo-box" t-if="d['company_logo']"><img t-att-src="d['company_logo']" style="max-height:60px;max-width:200px;"/></div>
+                                    </t>
+                                    <t t-set="cover_text">
+                                        <div class="pill" t-if="meta.get('numero')">Propuesta N° <t t-out="meta['numero']"/></div>
+                                        <div class="cover-title" style="margin-top:18px;" t-out="meta.get('titulo')"/>
+                                        <div class="cover-client" t-out="meta.get('cliente')"/>
+                                        <div class="cover-sub" t-out="meta.get('subtitulo')"/>
+                                    </t>
+                                    <t t-set="badge_line">
+                                        <div style="margin-top:20px;">
+                                            <span class="pill" t-attf-style="background:#{pal['primary']};">Gold Partner Odoo Colombia</span>
+                                        </div>
+                                        <div class="muted" style="font-size:11px;margin-top:10px;" t-out="d['presenter']"/>
+                                    </t>
+                                    <t t-set="ficha">
+                                        <table class="ficha" data-path="/meta">
+                                            <tr t-foreach="ctx['ficha']" t-as="f">
+                                                <td class="fl" t-out="f[0]"/><td class="fv" t-out="f[1]"/>
+                                            </tr>
+                                        </table>
+                                    </t>
+                                    <t t-set="ficha2">
+                                        <table class="ficha" data-path="/meta">
+                                            <tr t-foreach="d['ficha_rows']" t-as="fr">
+                                                <t t-foreach="fr" t-as="f">
+                                                    <td class="fl" style="width:17%;"><t t-if="f" t-out="f[0]"/></td>
+                                                    <td class="fv" style="width:33%;padding-right:16px;"><t t-if="f" t-out="f[1]"/></td>
+                                                </t>
+                                            </tr>
+                                        </table>
+                                    </t>
+
+                                    <!-- Imagen a página completa con el título encima -->
+                                    <table t-if="cs == 'imagen'" class="cover">
+                                        <tr>
+                                            <td class="cover-img" t-att-style="cover_bg + 'height:%spx;' % d['H']">
+                                                <div class="cover-ov" t-attf-style="height:#{d['H']}px;position:relative;">
+                                                    <div style="position:absolute;left:56px;top:50px;"><t t-out="logo_box"/></div>
+                                                    <div t-attf-style="position:absolute;left:56px;right:56px;#{'top:330px' if d['V'] else 'top:170px'};"><t t-out="cover_text"/></div>
+                                                    <div t-attf-style="position:absolute;left:56px;right:56px;bottom:46px;background:#fff;border-radius:#{d['r']}px;padding:14px 22px;">
+                                                        <t t-out="ficha2"/>
+                                                    </div>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    </table>
+
+                                    <!-- Dividida: imagen a un lado, título y ficha al otro -->
+                                    <table t-elif="cs == 'dividida'" class="cover">
+                                        <tr>
+                                            <td class="cover-img" t-att-style="cover_bg + 'width:%s;height:%spx;' % ('36%' if d['V'] else '50%', d['H'])">
+                                                <div class="cover-ov" t-attf-style="height:#{d['H']}px;position:relative;opacity:.92;">
+                                                    <div style="position:absolute;left:40px;top:50px;"><t t-out="logo_box"/></div>
+                                                </div>
+                                            </td>
+                                            <td t-attf-style="padding:#{'70px 46px' if d['V'] else '50px 50px'};vertical-align:middle;">
+                                                <div class="pill" t-if="meta.get('numero')">Propuesta N° <t t-out="meta['numero']"/></div>
+                                                <div class="cover-title" t-attf-style="color:#{pal['primary']};margin-top:16px;font-size:#{34 if d['V'] else 36}px;" t-out="meta.get('titulo')"/>
+                                                <div class="cover-client" t-attf-style="color:#{pal['primary']};" t-out="meta.get('cliente')"/>
+                                                <div class="cover-sub" t-attf-style="color:#{pal['secondary']};margin-bottom:22px;" t-out="meta.get('subtitulo')"/>
+                                                <t t-out="ficha"/>
+                                                <t t-out="badge_line"/>
+                                            </td>
+                                        </tr>
+                                    </table>
+
+                                    <!-- Minimalista: fondo blanco, título grande y línea de color -->
+                                    <div t-elif="cs == 'minimal'" t-attf-style="position:relative;width:#{d['W']}px;height:#{d['H']}px;">
+                                        <div t-attf-style="position:absolute;left:0;top:0;width:12px;height:#{d['H']}px;background:#{pal['primary']};"/>
+                                        <div style="position:absolute;left:68px;top:56px;"><t t-out="logo_box"/></div>
+                                        <div t-if="d['cover_img'] and not d['V']" class="dec" t-attf-style="position:absolute;right:60px;top:60px;width:360px;height:#{d['H'] - 120}px;background-image:url(#{d['cover_img']});"/>
+                                        <div t-attf-style="position:absolute;left:68px;#{'right:68px;top:300px' if d['V'] else 'right:470px;top:150px'};">
+                                            <div class="kick" t-if="meta.get('numero')">Propuesta N° <t t-out="meta['numero']"/></div>
+                                            <div class="cover-title" t-attf-style="color:#{pal['primary']};font-size:#{44 if d['V'] else 42}px;" t-out="meta.get('titulo')"/>
+                                            <div class="tbar" style="width:90px;height:5px;margin:16px 0;"/>
+                                            <div class="cover-client" t-attf-style="color:#{pal['text']};" t-out="meta.get('cliente')"/>
+                                            <div class="cover-sub" t-attf-style="color:#{pal['secondary']};" t-out="meta.get('subtitulo')"/>
+                                        </div>
+                                        <div t-attf-style="position:absolute;left:68px;#{'right:68px' if d['V'] else 'right:470px'};bottom:56px;">
+                                            <t t-out="ficha2"/>
+                                        </div>
+                                    </div>
+
+                                    <!-- Banda: imagen arriba con el título, ficha abajo -->
+                                    <table t-elif="d['V']" class="cover">
+                                        <tr>
+                                            <td class="cover-img" t-att-style="cover_bg + 'height:600px;'">
+                                                <div class="cover-ov" style="height:600px;position:relative;">
+                                                    <div style="position:absolute;left:56px;top:50px;"><t t-out="logo_box"/></div>
+                                                    <div style="position:absolute;left:56px;right:56px;bottom:46px;"><t t-out="cover_text"/></div>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                        <tr><td style="height:420px;padding:30px 56px 0 56px;vertical-align:top;"><t t-out="ficha"/><t t-out="badge_line"/></td></tr>
+                                    </table>
+                                    <table t-else="" class="cover">
+                                        <tr>
+                                            <td class="cover-img" t-att-style="cover_bg + 'height:390px;'">
+                                                <div class="cover-ov" style="height:390px;position:relative;">
+                                                    <div style="position:absolute;left:60px;top:40px;"><t t-out="logo_box"/></div>
+                                                    <div style="position:absolute;left:60px;right:60px;bottom:34px;"><t t-out="cover_text"/></div>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                        <tr><td t-attf-style="height:#{d['H'] - 390 - 26}px;padding:26px 60px 0 60px;vertical-align:top;"><t t-out="ficha2"/></td></tr>
+                                    </table>
+                                </t>
+
+                                <!-- ÍNDICE -->
+                                <t t-elif="L == 'indice'">
+                                    <t t-call="odone_ai_offer.offer_slide_header"/>
+                                    <table style="width:100%;border-collapse:collapse;margin-top:6px;">
+                                        <tr>
+                                            <td t-foreach="s['toc_cols']" t-as="col" t-attf-style="vertical-align:top;width:#{100 // len(s['toc_cols'])}%;#{'padding-right:40px;' if not col_last else ''}">
+                                                <table class="toc">
+                                                    <tr t-foreach="col" t-as="e">
+                                                        <td class="tn" t-out="'%02d' % e['no']"/>
+                                                        <td class="tt" t-out="e['title']"/>
+                                                        <td class="tpg" t-out="e['page']"/>
+                                                    </tr>
+                                                </table>
+                                            </td>
+                                        </tr>
+                                    </table>
+                                </t>
+
+                                <!-- RESUMEN EJECUTIVO -->
+                                <t t-elif="L == 'resumen'">
+                                    <t t-call="odone_ai_offer.offer_slide_header"/>
+                                    <t t-set="kpi_rows" t-value="[ctx['kpis'][i:i + (2 if d['V'] else 4)] + [None] * ((2 if d['V'] else 4) - len(ctx['kpis'][i:i + (2 if d['V'] else 4)])) for i in range(0, len(ctx['kpis']), 2 if d['V'] else 4)]"/>
+                                    <t t-call="odone_ai_offer.offer_kpis"/>
+                                    <t t-if="s.get('parrafos')">
+                                        <p t-foreach="s['parrafos']" t-as="p" style="font-size:14.5px;line-height:1.55;margin:0 0 10px 0;" t-out="p"/>
+                                    </t>
+                                    <p t-else="" style="font-size:14.5px;line-height:1.55;" t-out="ctx['summary_txt']"/>
+                                    <ul t-if="s.get('bullets')" style="font-size:14px;line-height:1.6;padding-left:18px;margin:6px 0 12px 0;">
+                                        <li t-foreach="s['bullets']" t-as="b" t-out="b"/>
+                                    </ul>
+                                    <t t-if="s.get('concepts') and s['concepts'][0][0]">
+                                        <div class="kick" style="margin-top:14px;">Módulos y servicios incluidos</div>
+                                        <table style="width:100%;border-collapse:separate;border-spacing:0 6px;table-layout:fixed;">
+                                            <tr t-foreach="s['concepts']" t-as="crow">
+                                                <td t-foreach="crow" t-as="cn" style="padding-right:8px;vertical-align:top;">
+                                                    <div t-if="cn" class="chip" t-out="cn"/>
+                                                </td>
+                                            </tr>
+                                        </table>
+                                    </t>
+                                    <t t-call="odone_ai_offer.offer_slide_note"/>
+                                </t>
+
+                                <!-- TEXTO + IMAGEN -->
+                                <t t-elif="L == 'texto_imagen'">
+                                    <table style="width:100%;border-collapse:collapse;">
+                                        <tr>
+                                            <td t-attf-style="#{'' if d['V'] else 'width:58%;padding-right:40px;'}vertical-align:top;">
+                                                <t t-call="odone_ai_offer.offer_slide_header"/>
+                                                <t t-if="s.get('parrafos')">
+                                                    <p t-foreach="s['parrafos']" t-as="p" style="font-size:15px;line-height:1.55;" t-out="p"/>
+                                                </t>
+                                                <t t-elif="d['quienes']">
+                                                    <p t-foreach="d['quienes'].content.split('\n')" t-as="p" t-if="p.strip()" style="font-size:15px;line-height:1.55;" t-out="p"/>
+                                                </t>
+                                                <ul t-if="s.get('bullets')" style="font-size:14.5px;line-height:1.7;">
+                                                    <li t-foreach="s['bullets']" t-as="b" t-out="b"/>
+                                                </ul>
+                                                <t t-call="odone_ai_offer.offer_slide_note"/>
+                                            </td>
+                                            <td t-if="not d['V']" style="vertical-align:middle;">
+                                                <div t-if="d['decor_img']" t-attf-style="height:520px;border-radius:#{d['r']}px;background-image:url(#{d['decor_img']});background-size:cover;background-position:center;"/>
+                                                <div t-else="" t-attf-style="height:520px;border-radius:#{d['r']}px;background:#{pal['card']};"/>
+                                            </td>
+                                        </tr>
+                                        <tr t-if="d['V']">
+                                            <td style="padding-top:24px;">
+                                                <div t-if="d['decor_img']" t-attf-style="height:340px;border-radius:#{d['r']}px;background-image:url(#{d['decor_img']});background-size:cover;background-position:center;"/>
+                                            </td>
+                                        </tr>
+                                    </table>
+                                </t>
+
+                                <!-- LOGOS -->
+                                <t t-elif="L == 'logos'">
+                                    <t t-call="odone_ai_offer.offer_slide_header"/>
+                                    <table style="width:100%;margin-top:20px;border-collapse:separate;border-spacing:10px;">
+                                        <tr t-foreach="d['logos']" t-as="row">
+                                            <td t-foreach="row" t-as="lg" t-attf-style="width:#{'25' if d['V'] else '16.6'}%;height:110px;text-align:center;vertical-align:middle;#{'border:1px solid %s;border-radius:8px;' % pal['card'] if lg else ''}">
+                                                <img t-if="lg" t-att-src="lg['img']" t-att-alt="lg['name']" style="max-width:140px;max-height:70px;"/>
+                                            </td>
+                                        </tr>
+                                    </table>
+                                </t>
+
+                                <!-- CIFRAS -->
+                                <t t-elif="L == 'cifras' and d['V']">
+                                    <t t-call="odone_ai_offer.offer_slide_header"/>
+                                    <table class="kpis" t-if="s.get('cifras')">
+                                        <tr>
+                                            <td t-foreach="s['cifras']" t-as="cf" class="kpi" style="text-align:center;" t-att-data-path="s.get('path') and '%s/cifras/%d' % (s['path'], cf_index) or None" t-att-data-label="cf.get('etiqueta')">
+                                                <div class="big" style="font-size:40px;" t-out="cf.get('valor')"/>
+                                                <div class="bigl" style="margin-bottom:0;" t-out="cf.get('etiqueta')"/>
+                                            </td>
+                                        </tr>
+                                    </table>
+                                    <p t-foreach="s.get('parrafos') or []" t-as="p" style="font-size:14.5px;line-height:1.55;" t-out="p"/>
+                                    <ul style="font-size:14px;line-height:1.75;padding-left:18px;">
+                                        <li t-foreach="s.get('datos') or []" t-as="dt"><b t-out="dt.get('etiqueta')"/>: <t t-out="dt.get('valor')"/></li>
+                                    </ul>
+                                    <div t-if="d['decor_img']" t-attf-style="height:220px;margin-top:16px;border-radius:#{d['r']}px;background-image:url(#{d['decor_img']});background-size:cover;background-position:center;"/>
+                                    <t t-call="odone_ai_offer.offer_slide_note"/>
+                                </t>
+                                <t t-elif="L == 'cifras'">
+                                    <table style="width:100%;border-collapse:collapse;">
+                                        <tr>
+                                            <td style="vertical-align:top;padding-right:40px;">
+                                                <t t-call="odone_ai_offer.offer_slide_header"/>
+                                                <p t-foreach="s.get('parrafos') or []" t-as="p" style="font-size:14.5px;line-height:1.5;" t-out="p"/>
+                                                <ul style="font-size:14px;line-height:1.65;padding-left:18px;">
+                                                    <li t-foreach="s.get('datos') or []" t-as="dt"><b t-out="dt.get('etiqueta')"/>: <t t-out="dt.get('valor')"/></li>
+                                                </ul>
+                                                <t t-call="odone_ai_offer.offer_slide_note"/>
+                                            </td>
+                                            <td t-attf-style="width:250px;vertical-align:middle;text-align:center;padding:24px;border-radius:#{d['r']}px;background:#{pal['card']};">
+                                                <t t-foreach="s.get('cifras') or []" t-as="cf">
+                                                    <div class="big" t-out="cf.get('valor')"/>
+                                                    <div class="bigl" t-out="cf.get('etiqueta')"/>
+                                                </t>
+                                            </td>
+                                        </tr>
+                                    </table>
+                                </t>
+
+                                <!-- TARJETAS / EQUIPO -->
+                                <t t-elif="L in ('tarjetas', 'equipo')">
+                                    <t t-call="odone_ai_offer.offer_slide_cards"/>
+                                </t>
+
+                                <!-- PASOS -->
+                                <t t-elif="L == 'pasos' and d['V']">
+                                    <t t-call="odone_ai_offer.offer_slide_header"/>
+                                    <table style="width:100%;border-collapse:separate;border-spacing:14px 18px;margin:0 -14px;table-layout:fixed;">
+                                        <tr t-foreach="s['step_rows']" t-as="row">
+                                            <t t-foreach="row" t-as="st">
+                                                <td t-if="st" class="step" t-att-data-path="st.get('_path') or None" t-att-data-label="st.get('titulo')">
+                                                    <div class="sn" t-out="'%02d' % (s.get('offset', 0) + row_index * 3 + st_index + 1)"/>
+                                                    <div class="st" t-out="st.get('titulo')"/>
+                                                    <div t-out="st.get('texto')"/>
+                                                </td>
+                                                <td t-else=""/>
+                                            </t>
+                                        </tr>
+                                    </table>
+                                    <t t-call="odone_ai_offer.offer_slide_note"/>
+                                </t>
+                                <t t-elif="L == 'pasos'">
+                                    <t t-call="odone_ai_offer.offer_slide_header"/>
+                                    <table style="width:100%;border-collapse:collapse;margin-top:16px;">
+                                        <tr>
+                                            <t t-foreach="s['steps']" t-as="st">
+                                                <td class="step" t-att-data-path="st.get('_path') or None" t-att-data-label="st.get('titulo')">
+                                                    <div class="sn" t-out="'%02d' % (s.get('offset', 0) + st_index + 1)"/>
+                                                    <div class="st" t-out="st.get('titulo')"/>
+                                                    <div t-out="st.get('texto')"/>
+                                                </td>
+                                                <td t-if="not st_last" class="arrow sym">›</td>
+                                            </t>
+                                        </tr>
+                                    </table>
+                                    <t t-call="odone_ai_offer.offer_slide_note"/>
+                                </t>
+
+                                <!-- LÍNEA DE TIEMPO / METODOLOGÍA -->
+                                <t t-elif="L in ('linea_tiempo', 'metodologia')">
+                                    <t t-call="odone_ai_offer.offer_slide_header"/>
+                                    <table style="width:100%;border-collapse:collapse;margin-top:6px;">
+                                        <tr>
+                                            <td t-attf-style="width:#{100 if d['V'] else 50}%;vertical-align:top;padding-right:30px;">
+                                                <t t-set="col" t-value="s['col_a']"/>
+                                                <t t-call="odone_ai_offer.offer_slide_timeline_col"/>
+                                            </td>
+                                            <td t-if="s['col_b']" style="width:50%;vertical-align:top;">
+                                                <t t-set="col" t-value="s['col_b']"/>
+                                                <t t-call="odone_ai_offer.offer_slide_timeline_col"/>
+                                            </td>
+                                        </tr>
+                                    </table>
+                                    <t t-call="odone_ai_offer.offer_slide_note"/>
+                                </t>
+
+                                <!-- DOS COLUMNAS -->
+                                <t t-elif="L == 'dos_columnas'">
+                                    <t t-call="odone_ai_offer.offer_slide_header"/>
+                                    <table class="card-tab">
+                                        <tr>
+                                            <t t-foreach="[('izquierda', s.get('izquierda') or {}), ('derecha', s.get('derecha') or {})]" t-as="colx">
+                                                <td t-attf-class="card #{'azul' if colx_index and s.get('estilo') == 'azul' else 'claro'}" style="width:50%;"
+                                                    t-att-data-path="s.get('path') and '%s/%s' % (s['path'], colx[0]) or None" t-att-data-label="colx[1].get('titulo')">
+                                                    <div class="ct" t-out="colx[1].get('titulo')"/>
+                                                    <ul><li t-foreach="colx[1].get('items') or []" t-as="b" t-out="b"/></ul>
+                                                </td>
+                                            </t>
+                                        </tr>
+                                    </table>
+                                    <t t-call="odone_ai_offer.offer_slide_note"/>
+                                </t>
+
+                                <!-- TABLA -->
+                                <t t-elif="L == 'tabla'">
+                                    <t t-call="odone_ai_offer.offer_slide_header"/>
+                                    <table class="grid">
+                                        <tr><th t-foreach="s['t_cols']" t-as="h" t-out="h"/></tr>
+                                        <tr t-foreach="s['t_rows']" t-as="r" t-att-class="'alt' if r_index % 2 else None"
+                                            t-att-data-path="r.get('_path') or None">
+                                            <td t-foreach="r['cells'] or []" t-as="cell" t-out="cell"/>
+                                        </tr>
+                                    </table>
+                                    <t t-call="odone_ai_offer.offer_slide_note"/>
+                                </t>
+
+                                <!-- DESTACADO -->
+                                <t t-elif="L == 'destacado' and d['V']">
+                                    <div class="kick" style="margin-top:30px;" t-out="s.get('kicker')"/>
+                                    <div t-attf-style="font-size:44px;font-weight:300;color:#{pal['primary']};line-height:1.2;" t-out="s.get('titulo')"
+                                         t-att-data-path="s.get('path') and s['path'] + '/titulo' or None"/>
+                                    <div class="tbar"/>
+                                    <div t-if="s.get('subtitulo')" t-attf-style="font-size:18px;color:#{pal['secondary']};margin-top:10px;" t-out="s.get('subtitulo')"/>
+                                    <p t-if="s.get('intro')" style="font-size:16px;line-height:1.6;margin-top:20px;" t-out="s.get('intro')"/>
+                                    <div t-if="d['decor_img']" t-attf-style="height:480px;margin-top:30px;border-radius:#{d['r']}px;background-image:url(#{d['decor_img']});background-size:cover;background-position:center;"/>
+                                    <div t-else="" t-attf-style="height:480px;margin-top:30px;border-radius:#{d['r']}px;background:#{pal['primary']};"/>
+                                </t>
+                                <t t-elif="L == 'destacado'">
+                                    <table style="width:100%;height:590px;border-collapse:collapse;">
+                                        <tr>
+                                            <td style="vertical-align:middle;padding-right:40px;">
+                                                <div class="kick" t-out="s.get('kicker')"/>
+                                                <div t-attf-style="font-size:44px;font-weight:300;color:#{pal['primary']};line-height:1.2;" t-out="s.get('titulo')"
+                                                     t-att-data-path="s.get('path') and s['path'] + '/titulo' or None"/>
+                                                <div class="tbar"/>
+                                                <div t-if="s.get('subtitulo')" t-attf-style="font-size:18px;color:#{pal['secondary']};margin-top:10px;" t-out="s.get('subtitulo')"/>
+                                                <p t-if="s.get('intro')" style="font-size:15px;line-height:1.6;margin-top:20px;" t-out="s.get('intro')"/>
+                                            </td>
+                                            <td style="width:42%;vertical-align:middle;">
+                                                <div t-if="d['decor_img']" t-attf-style="height:560px;border-radius:#{d['r']}px;background-image:url(#{d['decor_img']});background-size:cover;background-position:center;"/>
+                                                <div t-else="" t-attf-style="height:560px;border-radius:#{d['r']}px;background:#{pal['primary']};"/>
+                                            </td>
+                                        </tr>
+                                    </table>
+                                </t>
+
+                                <!-- ROADMAP (GANTT) -->
+                                <t t-elif="L == 'roadmap'">
+                                    <t t-call="odone_ai_offer.offer_slide_header"/>
+                                    <table class="gantt">
+                                        <tr t-if="s['years']">
+                                            <th class="nm yr" t-attf-style="width:#{s['name_w']}px;"/>
+                                            <th t-foreach="s['years']" t-as="y" class="yr" t-att-colspan="y['span']" t-out="y['year']"/>
+                                        </tr>
+                                        <tr>
+                                            <th class="nm" t-attf-style="width:#{s['name_w']}px;">Fase</th>
+                                            <th t-foreach="s['months']" t-as="m"><t t-out="m[0]"/><br t-if="len(m) &gt; 1"/><t t-if="len(m) &gt; 1" t-out="m[1]"/></th>
+                                        </tr>
+                                        <tr t-foreach="s['g_rows']" t-as="gr" t-att-data-path="gr['_path']" t-att-data-label="gr['name']">
+                                            <td class="nm" t-attf-style="height:#{s['row_h']}px;">
+                                                <span class="gn" t-out="gr['num']"/><t t-out="gr['name']"/><span t-if="gr['nuevo']" class="badge">NUEVO</span>
+                                                <div t-if="s.get('show_period', True)" class="gp" t-out="gr['period']"/>
+                                            </td>
+                                            <td t-foreach="gr['cells']" t-as="cell">
+                                                <div t-if="cell['on']" t-attf-class="bar #{'nuevo' if gr['nuevo'] else ''} #{'first' if cell['first'] else ''} #{'end' if cell['end'] else ''}"/>
+                                            </td>
+                                        </tr>
+                                    </table>
+                                    <div class="legend" style="margin-top:10px;">
+                                        <span><span class="dot" t-attf-style="background:#{pal['primary']};"/>Duración de la fase</span>
+                                        <span t-if="any(r['nuevo'] for r in s['g_rows'])"><span class="dot" t-attf-style="background:#{pal['secondary']};"/>Nuevo en esta versión</span>
+                                        <span>M1 = mes de inicio del proyecto</span>
+                                    </div>
+                                    <t t-call="odone_ai_offer.offer_slide_note"/>
+                                </t>
+
+                                <!-- ALCANCE -->
+                                <t t-elif="L == 'alcance'">
+                                    <t t-call="odone_ai_offer.offer_slide_header"/>
+                                    <table class="scope" style="width:100%;border-collapse:separate;border-spacing:14px 0;margin:0 -14px;table-layout:fixed;">
+                                        <tr>
+                                            <td class="col yes">
+                                                <div class="sh"><span class="sym">✓</span> Incluye</div>
+                                                <table class="li">
+                                                    <tr t-foreach="s['inc']" t-as="it" t-att-data-path="it['_path']" t-att-data-label="it['text']">
+                                                        <td class="ic"><span class="sym">✓</span></td><td t-out="it['text']"/>
+                                                    </tr>
+                                                </table>
+                                            </td>
+                                            <td class="col no">
+                                                <div class="sh"><span class="sym">✕</span> No incluye</div>
+                                                <table class="li">
+                                                    <tr t-foreach="s['exc']" t-as="it" t-att-data-path="it['_path']" t-att-data-label="it['text']">
+                                                        <td class="ic"><span class="sym">✕</span></td><td t-out="it['text']"/>
+                                                    </tr>
+                                                    <tr t-if="not s['exc'] and s['last']"><td class="ic"/><td class="muted">[POR CONFIRMAR]</td></tr>
+                                                </table>
+                                            </td>
+                                        </tr>
+                                    </table>
+                                    <t t-call="odone_ai_offer.offer_slide_note"/>
+                                </t>
+
+                                <!-- INVERSIÓN -->
+                                <t t-elif="L == 'inversion'">
+                                    <t t-call="odone_ai_offer.offer_slide_header"/>
+                                    <t t-if="s['kpis']">
+                                        <t t-set="kpi_rows" t-value="[[{'label': 'Valor sin IVA', 'value': calc['subtotal_fmt']}, {'label': calc['iva_label'], 'value': calc['tax_fmt']}, {'label': 'Total con IVA', 'value': calc['total_fmt'], 'dark': True}]]"/>
+                                        <t t-call="odone_ai_offer.offer_kpis"/>
+                                    </t>
+                                    <table class="grid">
+                                        <tr>
+                                            <th style="width:26px;">#</th>
+                                            <th t-attf-style="width:#{200 if d['V'] else 270}px;">Módulo / Servicio</th>
+                                            <th>Descripción</th>
+                                            <th style="width:70px;">Usuarios</th>
+                                            <th class="num" style="width:110px;">Valor sin IVA</th>
+                                        </tr>
+                                        <t t-foreach="s['inv_rows']" t-as="r">
+                                            <tr t-if="r['kind'] == 'group'" class="grp">
+                                                <td colspan="5"><span class="dot" t-attf-style="background:#{d['tipo_shades'][r['tipo']]};"/><t t-out="r['label']"/></td>
+                                            </tr>
+                                            <tr t-elif="r['kind'] == 'subtotal'" class="sub">
+                                                <td/><td colspan="3" t-out="r['label']"/><td class="num" t-out="r['value_fmt']"/>
+                                            </tr>
+                                            <tr t-else="" t-att-data-path="r['_path']" t-att-data-label="r.get('concepto')">
+                                                <td class="muted" t-out="r['disp_n']"/>
+                                                <td><b t-out="r.get('concepto')"/><span t-if="r.get('nuevo')" class="badge">NUEVO</span></td>
+                                                <td t-out="r.get('descripcion')"/>
+                                                <td t-out="r.get('usuarios') or '—'"/>
+                                                <td class="num" t-out="r['value_fmt']"/>
+                                            </tr>
+                                        </t>
+                                        <t t-if="s.get('last')">
+                                            <tr class="tot"><td/><td colspan="3">TOTAL PROYECTO SIN IVA</td><td class="num" t-out="calc['subtotal_fmt']"/></tr>
+                                            <tr class="tot"><td/><td colspan="3" t-out="calc['iva_label']"/><td class="num" t-out="calc['tax_fmt']"/></tr>
+                                            <tr class="gtot"><td/><td colspan="3">TOTAL CON IVA</td><td class="num" t-out="calc['total_fmt']"/></tr>
+                                        </t>
+                                    </table>
+                                    <t t-if="s.get('last') and len(s['dist']) &gt; 1">
+                                        <table class="distbar">
+                                            <tr><td t-foreach="s['dist']" t-as="ds" t-attf-style="width:#{ds['pct']}%;height:12px;background:#{d['tipo_shades'][ds['tipo']]};"/></tr>
+                                        </table>
+                                        <table class="legend" style="border-collapse:collapse;">
+                                            <tr t-foreach="[s['dist'][i:i + 3] for i in range(0, len(s['dist']), 3)]" t-as="lrow">
+                                                <td t-foreach="lrow" t-as="ds" style="padding:2px 18px 2px 0;"><span class="dot" t-attf-style="background:#{d['tipo_shades'][ds['tipo']]};"/><t t-out="ds['label']"/> <b t-out="ds['pct_fmt']"/></td>
+                                            </tr>
+                                        </table>
+                                    </t>
+                                    <div t-if="s.get('last') and d['c'].get('notas_inversion')" style="font-size:10.5px;margin-top:10px;line-height:1.45;" class="muted">
+                                        <div t-foreach="d['c']['notas_inversion']" t-as="nt" style="margin-bottom:4px;" t-out="nt"/>
+                                    </div>
+                                    <t t-call="odone_ai_offer.offer_slide_note"/>
+                                </t>
+
+                                <!-- OPCIONALES -->
+                                <t t-elif="L == 'opcionales'">
+                                    <t t-call="odone_ai_offer.offer_slide_header"/>
+                                    <table class="grid">
+                                        <tr><th style="width:260px;">Adicional</th><th>Descripción</th><th class="num" style="width:120px;">Valor sin IVA</th></tr>
+                                        <tr t-foreach="s['opt_rows']" t-as="ln" t-att-data-path="ln['_path']" t-att-data-label="ln.get('concepto')"
+                                            t-att-class="'alt' if ln_index % 2 else None">
+                                            <td><b t-out="ln.get('concepto')"/></td><td t-out="ln.get('descripcion')"/><td class="num" t-out="ln['value_fmt']"/>
+                                        </tr>
+                                    </table>
+                                    <div t-if="s.get('last')" class="nota info">Los adicionales opcionales no están incluidos en el valor de la oferta; el cliente puede seleccionarlos en la cotización.</div>
+                                </t>
+
+                                <!-- PLAN DE PAGOS -->
+                                <t t-elif="L == 'plan_pagos'">
+                                    <t t-call="odone_ai_offer.offer_slide_header"/>
+                                    <t t-set="pay_table">
+                                        <table class="grid compact" data-path="/plan_pagos" data-label="Plan de pagos">
+                                            <tr><th style="width:50px;">Pago</th><th>Momento / Hito</th><th class="num">%</th><th class="num">Valor sin IVA</th><th class="num" t-out="calc['iva_label']"/><th class="num">Valor con IVA</th></tr>
+                                            <tr t-foreach="s['pay_rows']" t-as="r" t-att-class="'alt' if r_index % 2 else None">
+                                                <td class="muted" t-out="r['n']"/><td t-out="r['label']"/><td class="num" t-out="r['pct']"/>
+                                                <td class="num" t-out="r['base']"/><td class="num" t-out="r['tax']"/><td class="num"><b t-out="r['total']"/></td>
+                                            </tr>
+                                            <tr t-if="s.get('last')" class="gtot"><td>—</td><td>TOTAL</td><td class="num">100%</td>
+                                                <td class="num" t-out="calc['subtotal_fmt']"/><td class="num" t-out="calc['tax_fmt']"/><td class="num" t-out="calc['total_fmt']"/></tr>
+                                        </table>
+                                    </t>
+                                    <t t-if="d['V'] or s.get('cont') or not ctx['pay_kpis']">
+                                        <t t-if="not s.get('cont') and ctx['pay_kpis']">
+                                            <t t-set="kpi_rows" t-value="[ctx['pay_kpis']]"/>
+                                            <t t-call="odone_ai_offer.offer_kpis"/>
+                                        </t>
+                                        <t t-out="pay_table"/>
+                                    </t>
+                                    <table t-else="" style="width:100%;border-collapse:collapse;">
+                                        <tr>
+                                            <td style="vertical-align:top;padding-right:22px;"><t t-out="pay_table"/></td>
+                                            <td style="width:250px;vertical-align:top;">
+                                                <t t-set="kpi_rows" t-value="[[k] for k in ctx['pay_kpis']]"/>
+                                                <table class="kpis" style="border-spacing:0 10px;margin:-10px 0 0 0;">
+                                                    <tr t-foreach="kpi_rows" t-as="krow">
+                                                        <td t-foreach="krow" t-as="k" t-attf-class="kpi #{'dark' if k.get('dark') else ''}">
+                                                            <div class="kl" t-out="k['label']"/>
+                                                            <div class="kv" t-out="k['value']"/>
+                                                            <div t-if="k.get('sub')" class="ks" t-out="k['sub']"/>
+                                                        </td>
+                                                    </tr>
+                                                </table>
+                                            </td>
+                                        </tr>
+                                    </table>
+                                    <div t-if="s.get('last') and d['c']['plan_pagos'].get('nota')" style="font-size:11px;margin-top:10px;line-height:1.45;" class="muted" t-out="d['c']['plan_pagos']['nota']"/>
+                                    <div t-if="s.get('last') and not calc['payments_pct_ok']" class="nota alerta">Revisar: los porcentajes del plan de pagos suman <t t-out="calc['payments_pct_sum']"/>%.</div>
+                                    <t t-call="odone_ai_offer.offer_slide_note"/>
+                                </t>
+
+                                <!-- SOPORTE -->
+                                <t t-elif="L == 'soporte'">
+                                    <t t-call="odone_ai_offer.offer_slide_header"/>
+                                    <t t-if="not s.get('cont') and calc['support']">
+                                        <t t-set="kpi_rows" t-value="[[{'label': 'Soporte sin IVA', 'value': calc['support_sub_fmt'], 'sub': 'Por periodo'}, {'label': calc['iva_label'], 'value': calc['support_tax_fmt']}, {'label': 'Soporte con IVA', 'value': calc['support_total_fmt'], 'dark': True}]]"/>
+                                        <t t-call="odone_ai_offer.offer_kpis"/>
+                                    </t>
+                                    <table class="grid">
+                                        <tr><th style="width:230px;">Concepto</th><th>Descripción</th><th style="width:110px;">Periodicidad</th><th class="num" style="width:110px;">Valor</th></tr>
+                                        <tr t-foreach="s['sup_rows']" t-as="ln" t-att-data-path="ln['_path']" t-att-data-label="ln.get('concepto')"
+                                            t-att-class="'alt' if ln_index % 2 else None">
+                                            <td><b t-out="ln.get('concepto')"/><span t-if="ln.get('nuevo')" class="badge">NUEVO</span></td>
+                                            <td t-out="ln.get('descripcion')"/><td t-out="ln.get('periodicidad') or 'Mensual'"/><td class="num" t-out="ln['value_fmt']"/>
+                                        </tr>
+                                        <t t-if="s.get('last')">
+                                            <tr class="tot"><td colspan="3">TOTAL SOPORTE (sin IVA)</td><td class="num" t-out="calc['support_sub_fmt']"/></tr>
+                                            <tr class="tot"><td colspan="3" t-out="calc['iva_label']"/><td class="num" t-out="calc['support_tax_fmt']"/></tr>
+                                            <tr class="gtot"><td colspan="3">TOTAL SOPORTE CON IVA</td><td class="num" t-out="calc['support_total_fmt']"/></tr>
+                                        </t>
+                                    </table>
+                                    <t t-call="odone_ai_offer.offer_slide_note"/>
+                                </t>
+
+                                <!-- CONDICIONES COMERCIALES -->
+                                <t t-elif="L == 'condiciones'">
+                                    <t t-call="odone_ai_offer.offer_slide_header"/>
+                                    <table t-if="s.get('show_terms')" class="ficha" style="margin-bottom:22px;">
+                                        <tr t-if="ctx['valid_days']"><td class="fl">Vigencia de la oferta</td><td class="fv"><t t-out="ctx['valid_days']"/> días calendario, hasta el <t t-out="ctx['valid_until']"/></td></tr>
+                                        <tr><td class="fl">Moneda y valores</td><td class="fv">Pesos colombianos (COP), sin IVA; <t t-out="calc['iva_label']"/> se liquida en cada factura</td></tr>
+                                        <tr t-if="ctx['pay_txt']"><td class="fl">Forma de pago</td><td class="fv" t-out="ctx['pay_txt']"/></tr>
+                                        <tr t-if="ctx['start']"><td class="fl">Inicio estimado</td><td class="fv" t-out="ctx['start']"/></tr>
+                                        <tr t-if="ctx['months']"><td class="fl">Duración</td><td class="fv"><t t-out="ctx['months']"/> meses · <t t-out="ctx['phases']"/> fases</td></tr>
+                                    </table>
+                                    <table class="card-tab">
+                                        <tr t-foreach="s['crows2']" t-as="row">
+                                            <t t-foreach="row" t-as="it">
+                                                <td t-if="it" class="card claro" style="width:50%;" t-att-data-path="it.get('_path') or None" t-att-data-label="it.get('titulo') or it.get('texto')">
+                                                    <div t-if="it.get('titulo')" class="ct" style="font-size:14.5px;" t-out="it['titulo']"/>
+                                                    <div style="font-size:13px;" t-out="it.get('texto')"/>
+                                                </td>
+                                                <td t-else="" style="width:50%;"/>
+                                            </t>
+                                        </tr>
+                                    </table>
+                                    <t t-call="odone_ai_offer.offer_slide_note"/>
+                                </t>
+
+                                <!-- ACEPTACIÓN -->
+                                <t t-elif="L == 'aceptacion'">
+                                    <t t-call="odone_ai_offer.offer_slide_header"/>
+                                    <p t-if="not s.get('intro')" style="font-size:14.5px;line-height:1.6;">
+                                        Con la firma de este documento, <b t-out="meta.get('cliente')"/> acepta la propuesta
+                                        <t t-if="meta.get('numero')">N° <t t-out="meta['numero']"/></t> (<t t-out="d['version'].name"/>)
+                                        por un valor de <b t-out="calc['subtotal_fmt']"/> sin IVA (<t t-out="calc['total_fmt']"/> con IVA),
+                                        en el alcance, el plan de pagos y las condiciones descritas.
+                                    </p>
+                                    <t t-set="kpi_rows" t-value="[[{'label': 'Valor sin IVA', 'value': calc['subtotal_fmt']}, {'label': 'Total con IVA', 'value': calc['total_fmt'], 'dark': True}, {'label': 'Vigencia', 'value': ('%s días' % ctx['valid_days']) if ctx['valid_days'] else '—', 'sub': ctx['valid_until'] and ('Hasta el %s' % ctx['valid_until']) or ''}]]"/>
+                                    <div style="margin-top:14px;"><t t-call="odone_ai_offer.offer_kpis"/></div>
+                                    <table class="sign" style="width:100%;border-collapse:separate;border-spacing:14px 0;margin:30px -14px 0 -14px;table-layout:fixed;">
+                                        <tr>
+                                            <td class="sg">
+                                                <div class="sk">Por el cliente</div>
+                                                <b t-out="meta.get('cliente')"/>
+                                                <div class="sl"/>
+                                                <div class="sf">Nombre, cargo y firma</div>
+                                                <div class="sl" style="height:40px;"/>
+                                                <div class="sf">Fecha</div>
+                                            </td>
+                                            <td class="sg">
+                                                <div class="sk">Por <t t-out="d['company'].name"/></div>
+                                                <b t-out="ctx['user_name']"/>
+                                                <div class="sl"/>
+                                                <div class="sf">Nombre, cargo y firma</div>
+                                                <div class="sl" style="height:40px;"/>
+                                                <div class="sf">Fecha</div>
+                                            </td>
+                                        </tr>
+                                    </table>
+                                    <t t-call="odone_ai_offer.offer_slide_note"/>
+                                </t>
+
+                                <!-- HTML LIBRE -->
+                                <t t-elif="L == 'html'">
+                                    <t t-if="s.get('titulo')" t-call="odone_ai_offer.offer_slide_header"/>
+                                    <div t-att-data-path="s.get('path') and s['path'] + '/html' or None" t-out="s['safe_html']"/>
+                                </t>
+
+                                <!-- CIERRE -->
+                                <t t-elif="L == 'cierre'">
+                                    <t t-call="odone_ai_offer.offer_slide_header"/>
+                                    <table class="card-tab" t-if="s.get('items')">
+                                        <tr t-foreach="s['crows']" t-as="row">
+                                            <t t-foreach="row" t-as="it">
+                                                <td t-if="it" class="card claro" style="width:33%;" t-att-data-path="it.get('_path') or None" t-att-data-label="it.get('titulo')">
+                                                    <div class="cn" t-out="'%02d' % (row_index * 3 + it_index + 1)"/>
+                                                    <div class="ct" t-out="it.get('titulo')"/>
+                                                    <div t-out="it.get('texto')"/>
+                                                </td>
+                                                <td t-else="" style="width:33%;"/>
+                                            </t>
+                                        </tr>
+                                    </table>
+                                    <div t-attf-style="position:absolute;left:#{56 if d['V'] else 60}px;right:#{56 if d['V'] else 60}px;bottom:56px;">
+                                        <table style="width:100%;border-collapse:collapse;">
+                                            <tr>
+                                                <td t-attf-style="background:#{pal['primary']};color:#fff;border-radius:10px;padding:22px 26px;">
+                                                    <div style="font-size:26px;font-weight:300;">Gracias por su confianza</div>
+                                                    <div style="font-size:13px;margin-top:8px;">
+                                                        <b t-out="ctx['user_name']"/><t t-if="ctx['user_email']"> · <t t-out="ctx['user_email']"/></t><t t-if="ctx['user_phone']"> · <t t-out="ctx['user_phone']"/></t>
+                                                    </div>
+                                                    <div style="font-size:12px;margin-top:4px;opacity:.85;">
+                                                        <t t-out="d['company'].name"/><t t-if="d['company'].website"> · <t t-out="d['company'].website"/></t><t t-if="d['company'].phone"> · <t t-out="d['company'].phone"/></t>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        </table>
+                                    </div>
+                                </t>
+                            </div>
+                        </t>
+                    </div>
+                </div>
+            </t>
+        </t>
+    </template>
+</odoo>

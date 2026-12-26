@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="hseq_arl_view_list" model="ir.ui.view">
+        <field name="name">hseq.arl.list</field>
+        <field name="model">hseq.arl</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="vat"/>
+                <field name="code"/>
+                <field name="report_phone"/>
+                <field name="advisor_name"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="hseq_arl_view_form" model="ir.ui.view">
+        <field name="name">hseq.arl.form</field>
+        <field name="model">hseq.arl</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <widget name="web_ribbon" title="Archivado" bg_color="text-bg-danger" invisible="active"/>
+                    <div class="oe_title">
+                        <label for="partner_id"/>
+                        <h1><field name="partner_id" placeholder="Contacto de la ARL"/></h1>
+                    </div>
+                    <group>
+                        <group string="Identificación">
+                            <field name="vat"/>
+                            <field name="code"/>
+                            <field name="active" invisible="1"/>
+                        </group>
+                        <group string="Canales de reporte">
+                            <field name="portal_url" widget="url"/>
+                            <field name="report_email" widget="email"/>
+                            <field name="report_phone" widget="phone"/>
+                        </group>
+                        <group string="Asesor">
+                            <field name="advisor_name"/>
+                            <field name="advisor_email" widget="email"/>
+                            <field name="advisor_phone" widget="phone"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Compañías afiliadas" name="companies">
+                            <field name="company_arl_ids" readonly="1">
+                                <list>
+                                    <field name="company_id"/>
+                                    <field name="date_from"/>
+                                    <field name="date_to"/>
+                                    <field name="policy_number"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Notas" name="notes">
+                            <field name="note"/>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="hseq_arl_action" model="ir.actions.act_window">
+        <field name="name">ARL</field>
+        <field name="res_model">hseq.arl</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Registre las ARL con las que trabaja</p>
+            <p>La ARL vigente de cada compañía se define en la compañía, con su historial de fechas.</p>
+        </field>
+    </record>
+
+    <menuitem id="menu_hseq_arl" action="hseq_arl_action"
+              parent="menu_hseq_config" sequence="40"/>
+</odoo>

@@ -7,15 +7,81 @@
             <field name="name">2276 - INGRESOS Y RETENCIONES POR RENTAS DE TRABAJO Y DE PENSIONES v2</field>
             <field name="smaller_amount">0</field>
             <field name="update_worked_days">True</field>
-            <field name="query">SELECT
+            <field name="query">
+            WITH
+                normalized_payslip_lines AS (
+                    SELECT
+                        CASE WHEN 
+                            hpl.leave_id IS NOT NULL AND hlt.category_type = 'VAC' THEN hpl.name
+                        ELSE
+                        COALESCE(
+                            hcpt.name,
+                            hnt.name,
+                            hlt.name,
+                            hot.name,
+                            hpl.name
+                        ) END AS name,
+                        CASE
+                            WHEN hcpt.id IS NOT NULL THEN 'payslip'
+                            WHEN hnt.id IS NOT NULL THEN 'novelty'
+                            WHEN hlt.id IS NOT NULL THEN 'leave'
+                            WHEN hot.id IS NOT NULL THEN 'overtime'
+                            ELSE 'external'
+                        END AS type,
+                        hp.company_id AS company_id,
+                        hc.worked_days AS worked_days,
+                        hpe.end AS period_end,
+                        rc.informant_entity AS A,
+                        li.dian_code AS B,
+                        rp.vat AS C,
+                        rp.lastname1 AS D,
+                        COALESCE(rp.lastname2, '') AS E,
+                        rp.name1 AS F,
+                        COALESCE(rp.name2, '') AS G,
+                        rp.street AS H,
+                        rcoe.dian_code AS I,
+                        SUBSTRING(rcy.dian_code, 3) AS J,
+                        rco.medios_code AS K,
+                        COALESCE(hpl.total, 0.0) AS total,
+                        CASE WHEN li2.name IS NOT NULL THEN li2.name->>'en_US' ELSE NULL END AS AO,
+                        CASE WHEN hfi.document_number IS NOT NULL THEN hfi.document_number ELSE NULL END AS AP,
+                        NULL AS AQ,
+                        NULL AS AR,
+                        NULL AS ASS
+                    FROM hr_payslip_line AS hpl
+                        INNER JOIN hr_payslip AS hp ON hp.id = hpl.payslip_id
+                        INNER JOIN hr_contract AS hc ON hc.id = hp.contract_id
+                        INNER JOIN hr_employee AS he ON he.id = hp.employee_id
+                        LEFT JOIN res_partner AS rp ON rp.id = he.partner_id
+                        INNER JOIN res_company AS rc ON rc.id = hp.company_id
+                        LEFT JOIN l10n_latam_identification_type AS li ON li.id = rp.l10n_latam_identification_type_id
+                        LEFT JOIN res_country AS rco ON rco.id = rp.country_id
+                        LEFT JOIN res_country_state AS rcoe ON rcoe.id = rp.state_id
+                        LEFT JOIN res_city AS rcy ON rcy.id = rp.city_id
+                        INNER JOIN hr_period AS hpe ON hpe.id = hp.period_id
+                        LEFT JOIN hr_family_information AS hfi ON hfi.id = he.family_to_certified
+                        LEFT JOIN l10n_latam_identification_type AS li2 ON li2.id = hfi.l10n_latam_identification_type_id
+
+                        LEFT JOIN hr_concept hcpt ON hcpt.id = hpl.concept_id
+                        LEFT JOIN hr_novelty hn ON hn.id = hpl.novelty_id
+                        LEFT JOIN hr_novelty_type hnt ON hnt.id = hn.novelty_type_id
+                        LEFT JOIN hr_leave hl ON hl.id = hpl.leave_id
+                        LEFT JOIN hr_leave_type hlt ON hlt.id = hl.leave_type_id
+                        LEFT JOIN hr_overtime ho ON ho.id = hpl.overtime_id
+                        LEFT JOIN hr_overtime_type hot ON hot.id = ho.overtime_type_id
+                    WHERE hp.state = 'paid'
+                    AND hpe.end &gt;= '{date_from}' AND hpe.start &lt;= '{date_to}'
+                    AND hp.company_id = {company_id}
+                )
+            SELECT
                 A AS "Entidad Informante",
                 B AS "Tipo de documento del beneficiario",
                 C AS "Número de Identificación del beneficiario",
                 D AS "Primer Apellido del beneficiario",
                 E AS "Segundo Apellido del beneficiario",
-                F "Primer Nombre del beneficiario",
+                F AS "Primer Nombre del beneficiario",
                 G AS "Otros Nombres del beneficiario",
-                H "Dirección del beneficiario",
+                H AS "Dirección del beneficiario",
                 I AS "Departamento del beneficiario",
                 J AS "Municipio del beneficiario",
                 K AS "País del beneficiario",
@@ -55,17 +121,7 @@
                 ASS AS "Identificación del participante en contrato de colaboración."
             FROM (
                 SELECT
-                    rc.informant_entity AS A,
-                    li.dian_code AS B,
-                    rp.vat AS C,
-                    rp.lastname1 AS D,
-                    COALESCE(rp.lastname2, '') AS E,
-                    rp.name1 AS F,
-                    COALESCE(rp.name2, '') AS G,
-                    rp.street AS H,
-                    SUBSTRING(rcoe.dian_code, 3) AS I,
-                    rcy.dian_code AS J,
-                    rco.medios_code AS K,
+                    hpl.A, hpl.B, hpl.C, hpl.D, hpl.E, hpl.F, hpl.G, hpl.H, hpl.I, hpl.J, hpl.K,
                     SUM(hpl.total) AS L,
                     0 AS M,
                     0 AS N,
@@ -95,27 +151,11 @@
                     0 AS AL,
                     0 AS AM,
                     0 AS AN,
-                    CASE WHEN li2.name IS NOT NULL THEN li2.name->>'en_US' ELSE NULL END AS AO,
-                    CASE WHEN hfi.document_number IS NOT NULL THEN hfi.document_number ELSE NULL END AS AP,
-                    NULL AS AQ,
-                    NULL AS AR,
-                    NULL AS ASS
-                FROM hr_payslip_line AS hpl
-                    INNER JOIN hr_payslip AS hp ON hp.id = hpl.payslip_id
-                    INNER JOIN hr_contract AS hc ON hc.id = hp.contract_id
-                    INNER JOIN hr_employee AS he ON he.id = hp.employee_id
-                    INNER JOIN res_partner AS rp ON rp.id = he.partner_id
-                    INNER JOIN res_company AS rc ON rc.id = hp.company_id
-                    INNER JOIN l10n_latam_identification_type AS li ON li.id = rp.l10n_latam_identification_type_id
-                    INNER JOIN res_country AS rco ON rco.id = rp.country_id
-                    INNER JOIN res_country_state AS rcoe ON rcoe.id = rp.state_id
-                    INNER JOIN res_city AS rcy ON rcy.id = rp.city_id
-                    INNER JOIN hr_period AS hpe ON hpe.id = hp.period_id
-                    LEFT JOIN hr_family_information AS hfi ON hfi.id = he.family_to_certified
-                    LEFT JOIN l10n_latam_identification_type AS li2 ON li2.id = hfi.l10n_latam_identification_type_id
-                WHERE hpl.name IN (
+                    hpl.AO, hpl.AP, hpl.AQ, hpl.AR, hpl.ASS
+                FROM normalized_payslip_lines AS hpl
+                INNER JOIN (
                     SELECT 
-                        iwc.name
+                        iwc.name, iwc.type, iwc.company_id
                     FROM media_line_concept_rel AS mlcr
                     INNER JOIN income_and_withholding_concepts AS iwc ON iwc.id = mlcr.line_id
                     WHERE concept_id in(
@@ -128,36 +168,27 @@
                         WHERE
                             mm.id = {id} AND mmlc.sequence = 'L'
                     )
-                )
-                AND hp.state = 'paid'
-                AND hp.liquidation_date BETWEEN '{date_from}' AND '{date_to}'
+                ) AS iwc ON iwc.name = hpl.name AND iwc.type = hpl.type AND iwc.company_id = hpl.company_id
                 GROUP BY
-                    rc.informant_entity,
-                    li.dian_code,
-                    rp.vat,
-                    rp.lastname1,
-                    rp.lastname2,
-                    rp.name1,
-                    rp.name2,
-                    rp.street,
-                    rcoe.dian_code,
-                    rcy.dian_code,
-                    rco.medios_code,
-                    li2.name,
-                    hfi.document_number
+                    hpl.A,
+                    hpl.B,
+                    hpl.C,
+                    hpl.D,
+                    hpl.E,
+                    hpl.F,
+                    hpl.G,
+                    hpl.H,
+                    hpl.I,
+                    hpl.J,
+                    hpl.K,
+                    hpl.AO,
+                    hpl.AP,
+                    hpl.AQ,
+                    hpl.AR,
+                    hpl.ASS
                 UNION
                 SELECT
-                    rc.informant_entity AS A,
-                    li.dian_code AS B,
-                    rp.vat AS C,
-                    rp.lastname1 AS D,
-                    COALESCE(rp.lastname2, '') AS E,
-                    rp.name1 AS F,
-                    COALESCE(rp.name2, '') AS G,
-                    rp.street AS H,
-                    SUBSTRING(rcoe.dian_code, 3) AS I,
-                    rcy.dian_code AS J,
-                    rco.medios_code AS K,
+                    hpl.A, hpl.B, hpl.C, hpl.D, hpl.E, hpl.F, hpl.G, hpl.H, hpl.I, hpl.J, hpl.K,
                     0 AS L,
                     SUM(hpl.total) AS M,
                     0 AS N,
@@ -187,27 +218,11 @@
                     0 AS AL,
                     0 AS AM,
                     0 AS AN,
-                    CASE WHEN li2.name IS NOT NULL THEN li2.name->>'en_US' ELSE NULL END AS AO,
-                    CASE WHEN hfi.document_number IS NOT NULL THEN hfi.document_number ELSE NULL END AS AP,
-                    NULL AS AQ,
-                    NULL AS AR,
-                    NULL AS ASS
-                FROM hr_payslip_line AS hpl
-                    INNER JOIN hr_payslip AS hp ON hp.id = hpl.payslip_id
-                    INNER JOIN hr_contract AS hc ON hc.id = hp.contract_id
-                    INNER JOIN hr_employee AS he ON he.id = hp.employee_id
-                    INNER JOIN res_partner AS rp ON rp.id = he.partner_id
-                    INNER JOIN res_company AS rc ON rc.id = hp.company_id
-                    INNER JOIN l10n_latam_identification_type AS li ON li.id = rp.l10n_latam_identification_type_id
-                    INNER JOIN res_country AS rco ON rco.id = rp.country_id
-                    INNER JOIN res_country_state AS rcoe ON rcoe.id = rp.state_id
-                    INNER JOIN res_city AS rcy ON rcy.id = rp.city_id
-                    INNER JOIN hr_period AS hpe ON hpe.id = hp.period_id
-                    LEFT JOIN hr_family_information AS hfi ON hfi.id = he.family_to_certified
-                    LEFT JOIN l10n_latam_identification_type AS li2 ON li2.id = hfi.l10n_latam_identification_type_id
-                WHERE hpl.name IN (
+                    hpl.AO, hpl.AP, hpl.AQ, hpl.AR, hpl.ASS
+                FROM normalized_payslip_lines AS hpl
+                INNER JOIN (
                     SELECT 
-                        iwc.name
+                        iwc.name, iwc.type, iwc.company_id
                     FROM media_line_concept_rel AS mlcr
                     INNER JOIN income_and_withholding_concepts AS iwc ON iwc.id = mlcr.line_id
                     WHERE concept_id in(
@@ -220,36 +235,27 @@
                         WHERE
                             mm.id = {id} AND mmlc.sequence = 'M'
                     )
-                )
-                AND hp.state = 'paid'
-                AND hp.liquidation_date BETWEEN '{date_from}' AND '{date_to}'
+                ) AS iwc ON iwc.name = hpl.name AND iwc.type = hpl.type AND iwc.company_id = hpl.company_id
                 GROUP BY
-                    rc.informant_entity,
-                    li.dian_code,
-                    rp.vat,
-                    rp.lastname1,
-                    rp.lastname2,
-                    rp.name1,
-                    rp.name2,
-                    rp.street,
-                    rcoe.dian_code,
-                    rcy.dian_code,
-                    rco.medios_code,
-                    li2.name,
-                    hfi.document_number
+                    hpl.A,
+                    hpl.B,
+                    hpl.C,
+                    hpl.D,
+                    hpl.E,
+                    hpl.F,
+                    hpl.G,
+                    hpl.H,
+                    hpl.I,
+                    hpl.J,
+                    hpl.K,
+                    hpl.AO,
+                    hpl.AP,
+                    hpl.AQ,
+                    hpl.AR,
+                    hpl.ASS
                 UNION
                 SELECT
-                    rc.informant_entity AS A,
-                    li.dian_code AS B,
-                    rp.vat AS C,
-                    rp.lastname1 AS D,
-                    COALESCE(rp.lastname2, '') AS E,
-                    rp.name1 AS F,
-                    COALESCE(rp.name2, '') AS G,
-                    rp.street AS H,
-                    SUBSTRING(rcoe.dian_code, 3) AS I,
-                    rcy.dian_code AS J,
-                    rco.medios_code AS K,
+                    hpl.A, hpl.B, hpl.C, hpl.D, hpl.E, hpl.F, hpl.G, hpl.H, hpl.I, hpl.J, hpl.K,
                     0 AS L,
                     0 AS M,
                     SUM(hpl.total) AS N,
@@ -279,27 +285,11 @@
                     0 AS AL,
                     0 AS AM,
                     0 AS AN,
-                    CASE WHEN li2.name IS NOT NULL THEN li2.name->>'en_US' ELSE NULL END AS AO,
-                    CASE WHEN hfi.document_number IS NOT NULL THEN hfi.document_number ELSE NULL END AS AP,
-                    NULL AS AQ,
-                    NULL AS AR,
-                    NULL AS ASS
-                FROM hr_payslip_line AS hpl
-                    INNER JOIN hr_payslip AS hp ON hp.id = hpl.payslip_id
-                    INNER JOIN hr_contract AS hc ON hc.id = hp.contract_id
-                    INNER JOIN hr_employee AS he ON he.id = hp.employee_id
-                    INNER JOIN res_partner AS rp ON rp.id = he.partner_id
-                    INNER JOIN res_company AS rc ON rc.id = hp.company_id
-                    INNER JOIN l10n_latam_identification_type AS li ON li.id = rp.l10n_latam_identification_type_id
-                    INNER JOIN res_country AS rco ON rco.id = rp.country_id
-                    INNER JOIN res_country_state AS rcoe ON rcoe.id = rp.state_id
-                    INNER JOIN res_city AS rcy ON rcy.id = rp.city_id
-                    INNER JOIN hr_period AS hpe ON hpe.id = hp.period_id
-                    LEFT JOIN hr_family_information AS hfi ON hfi.id = he.family_to_certified
-                    LEFT JOIN l10n_latam_identification_type AS li2 ON li2.id = hfi.l10n_latam_identification_type_id
-                WHERE hpl.name IN (
+                    hpl.AO, hpl.AP, hpl.AQ, hpl.AR, hpl.ASS
+                FROM normalized_payslip_lines AS hpl
+                INNER JOIN (
                     SELECT 
-                        iwc.name
+                        iwc.name, iwc.type, iwc.company_id
                     FROM media_line_concept_rel AS mlcr
                     INNER JOIN income_and_withholding_concepts AS iwc ON iwc.id = mlcr.line_id
                     WHERE concept_id in(
@@ -312,36 +302,27 @@
                         WHERE
                             mm.id = {id} AND mmlc.sequence = 'N'
                     )
-                )
-                AND hp.state = 'paid'
-                AND hp.liquidation_date BETWEEN '{date_from}' AND '{date_to}'
+                ) AS iwc ON iwc.name = hpl.name AND iwc.type = hpl.type AND iwc.company_id = hpl.company_id
                 GROUP BY
-                    rc.informant_entity,
-                    li.dian_code,
-                    rp.vat,
-                    rp.lastname1,
-                    rp.lastname2,
-                    rp.name1,
-                    rp.name2,
-                    rp.street,
-                    rcoe.dian_code,
-                    rcy.dian_code,
-                    rco.medios_code,
-                    li2.name,
-                    hfi.document_number
+                    hpl.A,
+                    hpl.B,
+                    hpl.C,
+                    hpl.D,
+                    hpl.E,
+                    hpl.F,
+                    hpl.G,
+                    hpl.H,
+                    hpl.I,
+                    hpl.J,
+                    hpl.K,
+                    hpl.AO,
+                    hpl.AP,
+                    hpl.AQ,
+                    hpl.AR,
+                    hpl.ASS
                 UNION
                 SELECT
-                    rc.informant_entity AS A,
-                    li.dian_code AS B,
-                    rp.vat AS C,
-                    rp.lastname1 AS D,
-                    COALESCE(rp.lastname2, '') AS E,
-                    rp.name1 AS F,
-                    COALESCE(rp.name2, '') AS G,
-                    rp.street AS H,
-                    SUBSTRING(rcoe.dian_code, 3) AS I,
-                    rcy.dian_code AS J,
-                    rco.medios_code AS K,
+                    hpl.A, hpl.B, hpl.C, hpl.D, hpl.E, hpl.F, hpl.G, hpl.H, hpl.I, hpl.J, hpl.K,
                     0 AS L,
                     0 AS M,
                     0 AS N,
@@ -371,27 +352,11 @@
                     0 AS AL,
                     0 AS AM,
                     0 AS AN,
-                    CASE WHEN li2.name IS NOT NULL THEN li2.name->>'en_US' ELSE NULL END AS AO,
-                    CASE WHEN hfi.document_number IS NOT NULL THEN hfi.document_number ELSE NULL END AS AP,
-                    NULL AS AQ,
-                    NULL AS AR,
-                    NULL AS ASS
-                FROM hr_payslip_line AS hpl
-                    INNER JOIN hr_payslip AS hp ON hp.id = hpl.payslip_id
-                    INNER JOIN hr_contract AS hc ON hc.id = hp.contract_id
-                    INNER JOIN hr_employee AS he ON he.id = hp.employee_id
-                    INNER JOIN res_partner AS rp ON rp.id = he.partner_id
-                    INNER JOIN res_company AS rc ON rc.id = hp.company_id
-                    INNER JOIN l10n_latam_identification_type AS li ON li.id = rp.l10n_latam_identification_type_id
-                    INNER JOIN res_country AS rco ON rco.id = rp.country_id
-                    INNER JOIN res_country_state AS rcoe ON rcoe.id = rp.state_id
-                    INNER JOIN res_city AS rcy ON rcy.id = rp.city_id
-                    INNER JOIN hr_period AS hpe ON hpe.id = hp.period_id
-                    LEFT JOIN hr_family_information AS hfi ON hfi.id = he.family_to_certified
-                    LEFT JOIN l10n_latam_identification_type AS li2 ON li2.id = hfi.l10n_latam_identification_type_id
-                WHERE hpl.name IN (
+                    hpl.AO, hpl.AP, hpl.AQ, hpl.AR, hpl.ASS
+                FROM normalized_payslip_lines AS hpl
+                INNER JOIN (
                     SELECT 
-                        iwc.name
+                        iwc.name, iwc.type, iwc.company_id
                     FROM media_line_concept_rel AS mlcr
                     INNER JOIN income_and_withholding_concepts AS iwc ON iwc.id = mlcr.line_id
                     WHERE concept_id in(
@@ -404,36 +369,27 @@
                         WHERE
                             mm.id = {id} AND mmlc.sequence = 'O'
                     )
-                )
-                AND hp.state = 'paid'
-                AND hp.liquidation_date BETWEEN '{date_from}' AND '{date_to}'
+                ) AS iwc ON iwc.name = hpl.name AND iwc.type = hpl.type AND iwc.company_id = hpl.company_id
                 GROUP BY
-                    rc.informant_entity,
-                    li.dian_code,
-                    rp.vat,
-                    rp.lastname1,
-                    rp.lastname2,
-                    rp.name1,
-                    rp.name2,
-                    rp.street,
-                    rcoe.dian_code,
-                    rcy.dian_code,
-                    rco.medios_code,
-                    li2.name,
-                    hfi.document_number
+                    hpl.A,
+                    hpl.B,
+                    hpl.C,
+                    hpl.D,
+                    hpl.E,
+                    hpl.F,
+                    hpl.G,
+                    hpl.H,
+                    hpl.I,
+                    hpl.J,
+                    hpl.K,
+                    hpl.AO,
+                    hpl.AP,
+                    hpl.AQ,
+                    hpl.AR,
+                    hpl.ASS
                 UNION
                 SELECT
-                    rc.informant_entity AS A,
-                    li.dian_code AS B,
-                    rp.vat AS C,
-                    rp.lastname1 AS D,
-                    COALESCE(rp.lastname2, '') AS E,
-                    rp.name1 AS F,
-                    COALESCE(rp.name2, '') AS G,
-                    rp.street AS H,
-                    SUBSTRING(rcoe.dian_code, 3) AS I,
-                    rcy.dian_code AS J,
-                    rco.medios_code AS K,
+                    hpl.A, hpl.B, hpl.C, hpl.D, hpl.E, hpl.F, hpl.G, hpl.H, hpl.I, hpl.J, hpl.K,
                     0 AS L,
                     0 AS M,
                     0 AS N,
@@ -463,27 +419,11 @@
                     0 AS AL,
                     0 AS AM,
                     0 AS AN,
-                    CASE WHEN li2.name IS NOT NULL THEN li2.name->>'en_US' ELSE NULL END AS AO,
-                    CASE WHEN hfi.document_number IS NOT NULL THEN hfi.document_number ELSE NULL END AS AP,
-                    NULL AS AQ,
-                    NULL AS AR,
-                    NULL AS ASS
-                FROM hr_payslip_line AS hpl
-                    INNER JOIN hr_payslip AS hp ON hp.id = hpl.payslip_id
-                    INNER JOIN hr_contract AS hc ON hc.id = hp.contract_id
-                    INNER JOIN hr_employee AS he ON he.id = hp.employee_id
-                    INNER JOIN res_partner AS rp ON rp.id = he.partner_id
-                    INNER JOIN res_company AS rc ON rc.id = hp.company_id
-                    INNER JOIN l10n_latam_identification_type AS li ON li.id = rp.l10n_latam_identification_type_id
-                    INNER JOIN res_country AS rco ON rco.id = rp.country_id
-                    INNER JOIN res_country_state AS rcoe ON rcoe.id = rp.state_id
-                    INNER JOIN res_city AS rcy ON rcy.id = rp.city_id
-                    INNER JOIN hr_period AS hpe ON hpe.id = hp.period_id
-                    LEFT JOIN hr_family_information AS hfi ON hfi.id = he.family_to_certified
-                    LEFT JOIN l10n_latam_identification_type AS li2 ON li2.id = hfi.l10n_latam_identification_type_id
-                WHERE hpl.name IN (
+                    hpl.AO, hpl.AP, hpl.AQ, hpl.AR, hpl.ASS
+                FROM normalized_payslip_lines AS hpl
+                INNER JOIN (
                     SELECT 
-                        iwc.name
+                        iwc.name, iwc.type, iwc.company_id
                     FROM media_line_concept_rel AS mlcr
                     INNER JOIN income_and_withholding_concepts AS iwc ON iwc.id = mlcr.line_id
                     WHERE concept_id in(
@@ -496,36 +436,27 @@
                         WHERE
                             mm.id = {id} AND mmlc.sequence = 'P'
                     )
-                )
-                AND hp.state = 'paid'
-                AND hp.liquidation_date BETWEEN '{date_from}' AND '{date_to}'
+                ) AS iwc ON iwc.name = hpl.name AND iwc.type = hpl.type AND iwc.company_id = hpl.company_id
                 GROUP BY
-                    rc.informant_entity,
-                    li.dian_code,
-                    rp.vat,
-                    rp.lastname1,
-                    rp.lastname2,
-                    rp.name1,
-                    rp.name2,
-                    rp.street,
-                    rcoe.dian_code,
-                    rcy.dian_code,
-                    rco.medios_code,
-                    li2.name,
-                    hfi.document_number
+                    hpl.A,
+                    hpl.B,
+                    hpl.C,
+                    hpl.D,
+                    hpl.E,
+                    hpl.F,
+                    hpl.G,
+                    hpl.H,
+                    hpl.I,
+                    hpl.J,
+                    hpl.K,
+                    hpl.AO,
+                    hpl.AP,
+                    hpl.AQ,
+                    hpl.AR,
+                    hpl.ASS
                 UNION
                 SELECT
-                    rc.informant_entity AS A,
-                    li.dian_code AS B,
-                    rp.vat AS C,
-                    rp.lastname1 AS D,
-                    COALESCE(rp.lastname2, '') AS E,
-                    rp.name1 AS F,
-                    COALESCE(rp.name2, '') AS G,
-                    rp.street AS H,
-                    SUBSTRING(rcoe.dian_code, 3) AS I,
-                    rcy.dian_code AS J,
-                    rco.medios_code AS K,
+                    hpl.A, hpl.B, hpl.C, hpl.D, hpl.E, hpl.F, hpl.G, hpl.H, hpl.I, hpl.J, hpl.K,
                     0 AS L,
                     0 AS M,
                     0 AS N,
@@ -555,27 +486,11 @@
                     0 AS AL,
                     0 AS AM,
                     0 AS AN,
-                    CASE WHEN li2.name IS NOT NULL THEN li2.name->>'en_US' ELSE NULL END AS AO,
-                    CASE WHEN hfi.document_number IS NOT NULL THEN hfi.document_number ELSE NULL END AS AP,
-                    NULL AS AQ,
-                    NULL AS AR,
-                    NULL AS ASS
-                FROM hr_payslip_line AS hpl
-                    INNER JOIN hr_payslip AS hp ON hp.id = hpl.payslip_id
-                    INNER JOIN hr_contract AS hc ON hc.id = hp.contract_id
-                    INNER JOIN hr_employee AS he ON he.id = hp.employee_id
-                    INNER JOIN res_partner AS rp ON rp.id = he.partner_id
-                    INNER JOIN res_company AS rc ON rc.id = hp.company_id
-                    INNER JOIN l10n_latam_identification_type AS li ON li.id = rp.l10n_latam_identification_type_id
-                    INNER JOIN res_country AS rco ON rco.id = rp.country_id
-                    INNER JOIN res_country_state AS rcoe ON rcoe.id = rp.state_id
-                    INNER JOIN res_city AS rcy ON rcy.id = rp.city_id
-                    INNER JOIN hr_period AS hpe ON hpe.id = hp.period_id
-                    LEFT JOIN hr_family_information AS hfi ON hfi.id = he.family_to_certified
-                    LEFT JOIN l10n_latam_identification_type AS li2 ON li2.id = hfi.l10n_latam_identification_type_id
-                WHERE hpl.name IN (
+                    hpl.AO, hpl.AP, hpl.AQ, hpl.AR, hpl.ASS
+                FROM normalized_payslip_lines AS hpl
+                INNER JOIN (
                     SELECT 
-                        iwc.name
+                        iwc.name, iwc.type, iwc.company_id
                     FROM media_line_concept_rel AS mlcr
                     INNER JOIN income_and_withholding_concepts AS iwc ON iwc.id = mlcr.line_id
                     WHERE concept_id in(
@@ -588,36 +503,27 @@
                         WHERE
                             mm.id = {id} AND mmlc.sequence = 'Q'
                     )
-                )
-                AND hp.state = 'paid'
-                AND hp.liquidation_date BETWEEN '{date_from}' AND '{date_to}'
+                ) AS iwc ON iwc.name = hpl.name AND iwc.type = hpl.type AND iwc.company_id = hpl.company_id
                 GROUP BY
-                    rc.informant_entity,
-                    li.dian_code,
-                    rp.vat,
-                    rp.lastname1,
-                    rp.lastname2,
-                    rp.name1,
-                    rp.name2,
-                    rp.street,
-                    rcoe.dian_code,
-                    rcy.dian_code,
-                    rco.medios_code,
-                    li2.name,
-                    hfi.document_number
+                    hpl.A,
+                    hpl.B,
+                    hpl.C,
+                    hpl.D,
+                    hpl.E,
+                    hpl.F,
+                    hpl.G,
+                    hpl.H,
+                    hpl.I,
+                    hpl.J,
+                    hpl.K,
+                    hpl.AO,
+                    hpl.AP,
+                    hpl.AQ,
+                    hpl.AR,
+                    hpl.ASS
                 UNION
                 SELECT
-                    rc.informant_entity AS A,
-                    li.dian_code AS B,
-                    rp.vat AS C,
-                    rp.lastname1 AS D,
-                    COALESCE(rp.lastname2, '') AS E,
-                    rp.name1 AS F,
-                    COALESCE(rp.name2, '') AS G,
-                    rp.street AS H,
-                    SUBSTRING(rcoe.dian_code, 3) AS I,
-                    rcy.dian_code AS J,
-                    rco.medios_code AS K,
+                    hpl.A, hpl.B, hpl.C, hpl.D, hpl.E, hpl.F, hpl.G, hpl.H, hpl.I, hpl.J, hpl.K,
                     0 AS L,
                     0 AS M,
                     0 AS N,
@@ -647,27 +553,11 @@
                     0 AS AL,
                     0 AS AM,
                     0 AS AN,
-                    CASE WHEN li2.name IS NOT NULL THEN li2.name->>'en_US' ELSE NULL END AS AO,
-                    CASE WHEN hfi.document_number IS NOT NULL THEN hfi.document_number ELSE NULL END AS AP,
-                    NULL AS AQ,
-                    NULL AS AR,
-                    NULL AS ASS
-                FROM hr_payslip_line AS hpl
-                    INNER JOIN hr_payslip AS hp ON hp.id = hpl.payslip_id
-                    INNER JOIN hr_contract AS hc ON hc.id = hp.contract_id
-                    INNER JOIN hr_employee AS he ON he.id = hp.employee_id
-                    INNER JOIN res_partner AS rp ON rp.id = he.partner_id
-                    INNER JOIN res_company AS rc ON rc.id = hp.company_id
-                    INNER JOIN l10n_latam_identification_type AS li ON li.id = rp.l10n_latam_identification_type_id
-                    INNER JOIN res_country AS rco ON rco.id = rp.country_id
-                    INNER JOIN res_country_state AS rcoe ON rcoe.id = rp.state_id
-                    INNER JOIN res_city AS rcy ON rcy.id = rp.city_id
-                    INNER JOIN hr_period AS hpe ON hpe.id = hp.period_id
-                    LEFT JOIN hr_family_information AS hfi ON hfi.id = he.family_to_certified
-                    LEFT JOIN l10n_latam_identification_type AS li2 ON li2.id = hfi.l10n_latam_identification_type_id
-                WHERE hpl.name IN (
+                    hpl.AO, hpl.AP, hpl.AQ, hpl.AR, hpl.ASS
+                FROM normalized_payslip_lines AS hpl
+                INNER JOIN (
                     SELECT 
-                        iwc.name
+                        iwc.name, iwc.type, iwc.company_id
                     FROM media_line_concept_rel AS mlcr
                     INNER JOIN income_and_withholding_concepts AS iwc ON iwc.id = mlcr.line_id
                     WHERE concept_id in(
@@ -680,36 +570,27 @@
                         WHERE
                             mm.id = {id} AND mmlc.sequence = 'R'
                     )
-                )
-                AND hp.state = 'paid'
-                AND hp.liquidation_date BETWEEN '{date_from}' AND '{date_to}'
+                ) AS iwc ON iwc.name = hpl.name AND iwc.type = hpl.type AND iwc.company_id = hpl.company_id
                 GROUP BY
-                    rc.informant_entity,
-                    li.dian_code,
-                    rp.vat,
-                    rp.lastname1,
-                    rp.lastname2,
-                    rp.name1,
-                    rp.name2,
-                    rp.street,
-                    rcoe.dian_code,
-                    rcy.dian_code,
-                    rco.medios_code,
-                    li2.name,
-                    hfi.document_number
+                    hpl.A,
+                    hpl.B,
+                    hpl.C,
+                    hpl.D,
+                    hpl.E,
+                    hpl.F,
+                    hpl.G,
+                    hpl.H,
+                    hpl.I,
+                    hpl.J,
+                    hpl.K,
+                    hpl.AO,
+                    hpl.AP,
+                    hpl.AQ,
+                    hpl.AR,
+                    hpl.ASS
                 UNION
                 SELECT
-                    rc.informant_entity AS A,
-                    li.dian_code AS B,
-                    rp.vat AS C,
-                    rp.lastname1 AS D,
-                    COALESCE(rp.lastname2, '') AS E,
-                    rp.name1 AS F,
-                    COALESCE(rp.name2, '') AS G,
-                    rp.street AS H,
-                    SUBSTRING(rcoe.dian_code, 3) AS I,
-                    rcy.dian_code AS J,
-                    rco.medios_code AS K,
+                    hpl.A, hpl.B, hpl.C, hpl.D, hpl.E, hpl.F, hpl.G, hpl.H, hpl.I, hpl.J, hpl.K,
                     0 AS L,
                     0 AS M,
                     0 AS N,
@@ -739,27 +620,11 @@
                     0 AS AL,
                     0 AS AM,
                     0 AS AN,
-                    CASE WHEN li2.name IS NOT NULL THEN li2.name->>'en_US' ELSE NULL END AS AO,
-                    CASE WHEN hfi.document_number IS NOT NULL THEN hfi.document_number ELSE NULL END AS AP,
-                    NULL AS AQ,
-                    NULL AS AR,
-                    NULL AS ASS
-                FROM hr_payslip_line AS hpl
-                    INNER JOIN hr_payslip AS hp ON hp.id = hpl.payslip_id
-                    INNER JOIN hr_contract AS hc ON hc.id = hp.contract_id
-                    INNER JOIN hr_employee AS he ON he.id = hp.employee_id
-                    INNER JOIN res_partner AS rp ON rp.id = he.partner_id
-                    INNER JOIN res_company AS rc ON rc.id = hp.company_id
-                    INNER JOIN l10n_latam_identification_type AS li ON li.id = rp.l10n_latam_identification_type_id
-                    INNER JOIN res_country AS rco ON rco.id = rp.country_id
-                    INNER JOIN res_country_state AS rcoe ON rcoe.id = rp.state_id
-                    INNER JOIN res_city AS rcy ON rcy.id = rp.city_id
-                    INNER JOIN hr_period AS hpe ON hpe.id = hp.period_id
-                    LEFT JOIN hr_family_information AS hfi ON hfi.id = he.family_to_certified
-                    LEFT JOIN l10n_latam_identification_type AS li2 ON li2.id = hfi.l10n_latam_identification_type_id
-                WHERE hpl.name IN (
+                    hpl.AO, hpl.AP, hpl.AQ, hpl.AR, hpl.ASS
+                FROM normalized_payslip_lines AS hpl
+                INNER JOIN (
                     SELECT 
-                        iwc.name
+                        iwc.name, iwc.type, iwc.company_id
                     FROM media_line_concept_rel AS mlcr
                     INNER JOIN income_and_withholding_concepts AS iwc ON iwc.id = mlcr.line_id
                     WHERE concept_id in(
@@ -772,36 +637,27 @@
                         WHERE
                             mm.id = {id} AND mmlc.sequence = 'S'
                     )
-                )
-                AND hp.state = 'paid'
-                AND hp.liquidation_date BETWEEN '{date_from}' AND '{date_to}'
+                ) AS iwc ON iwc.name = hpl.name AND iwc.type = hpl.type AND iwc.company_id = hpl.company_id
                 GROUP BY
-                    rc.informant_entity,
-                    li.dian_code,
-                    rp.vat,
-                    rp.lastname1,
-                    rp.lastname2,
-                    rp.name1,
-                    rp.name2,
-                    rp.street,
-                    rcoe.dian_code,
-                    rcy.dian_code,
-                    rco.medios_code,
-                    li2.name,
-                    hfi.document_number
+                    hpl.A,
+                    hpl.B,
+                    hpl.C,
+                    hpl.D,
+                    hpl.E,
+                    hpl.F,
+                    hpl.G,
+                    hpl.H,
+                    hpl.I,
+                    hpl.J,
+                    hpl.K,
+                    hpl.AO,
+                    hpl.AP,
+                    hpl.AQ,
+                    hpl.AR,
+                    hpl.ASS
                 UNION
                 SELECT
-                    rc.informant_entity AS A,
-                    li.dian_code AS B,
-                    rp.vat AS C,
-                    rp.lastname1 AS D,
-                    COALESCE(rp.lastname2, '') AS E,
-                    rp.name1 AS F,
-                    COALESCE(rp.name2, '') AS G,
-                    rp.street AS H,
-                    SUBSTRING(rcoe.dian_code, 3) AS I,
-                    rcy.dian_code AS J,
-                    rco.medios_code AS K,
+                    hpl.A, hpl.B, hpl.C, hpl.D, hpl.E, hpl.F, hpl.G, hpl.H, hpl.I, hpl.J, hpl.K,
                     0 AS L,
                     0 AS M,
                     0 AS N,
@@ -831,27 +687,11 @@
                     0 AS AL,
                     0 AS AM,
                     0 AS AN,
-                    CASE WHEN li2.name IS NOT NULL THEN li2.name->>'en_US' ELSE NULL END AS AO,
-                    CASE WHEN hfi.document_number IS NOT NULL THEN hfi.document_number ELSE NULL END AS AP,
-                    NULL AS AQ,
-                    NULL AS AR,
-                    NULL AS ASS
-                FROM hr_payslip_line AS hpl
-                    INNER JOIN hr_payslip AS hp ON hp.id = hpl.payslip_id
-                    INNER JOIN hr_contract AS hc ON hc.id = hp.contract_id
-                    INNER JOIN hr_employee AS he ON he.id = hp.employee_id
-                    INNER JOIN res_partner AS rp ON rp.id = he.partner_id
-                    INNER JOIN res_company AS rc ON rc.id = hp.company_id
-                    INNER JOIN l10n_latam_identification_type AS li ON li.id = rp.l10n_latam_identification_type_id
-                    INNER JOIN res_country AS rco ON rco.id = rp.country_id
-                    INNER JOIN res_country_state AS rcoe ON rcoe.id = rp.state_id
-                    INNER JOIN res_city AS rcy ON rcy.id = rp.city_id
-                    INNER JOIN hr_period AS hpe ON hpe.id = hp.period_id
-                    LEFT JOIN hr_family_information AS hfi ON hfi.id = he.family_to_certified
-                    LEFT JOIN l10n_latam_identification_type AS li2 ON li2.id = hfi.l10n_latam_identification_type_id
-                WHERE hpl.name IN (
+                    hpl.AO, hpl.AP, hpl.AQ, hpl.AR, hpl.ASS
+                FROM normalized_payslip_lines AS hpl
+                INNER JOIN (
                     SELECT 
-                        iwc.name
+                        iwc.name, iwc.type, iwc.company_id
                     FROM media_line_concept_rel AS mlcr
                     INNER JOIN income_and_withholding_concepts AS iwc ON iwc.id = mlcr.line_id
                     WHERE concept_id in(
@@ -864,36 +704,27 @@
                         WHERE
                             mm.id = {id} AND mmlc.sequence = 'T'
                     )
-                )
-                AND hp.state = 'paid'
-                AND hp.liquidation_date BETWEEN '{date_from}' AND '{date_to}'
+                ) AS iwc ON iwc.name = hpl.name AND iwc.type = hpl.type AND iwc.company_id = hpl.company_id
                 GROUP BY
-                    rc.informant_entity,
-                    li.dian_code,
-                    rp.vat,
-                    rp.lastname1,
-                    rp.lastname2,
-                    rp.name1,
-                    rp.name2,
-                    rp.street,
-                    rcoe.dian_code,
-                    rcy.dian_code,
-                    rco.medios_code,
-                    li2.name,
-                    hfi.document_number
+                    hpl.A,
+                    hpl.B,
+                    hpl.C,
+                    hpl.D,
+                    hpl.E,
+                    hpl.F,
+                    hpl.G,
+                    hpl.H,
+                    hpl.I,
+                    hpl.J,
+                    hpl.K,
+                    hpl.AO,
+                    hpl.AP,
+                    hpl.AQ,
+                    hpl.AR,
+                    hpl.ASS
                 UNION
                 SELECT
-                    rc.informant_entity AS A,
-                    li.dian_code AS B,
-                    rp.vat AS C,
-                    rp.lastname1 AS D,
-                    COALESCE(rp.lastname2, '') AS E,
-                    rp.name1 AS F,
-                    COALESCE(rp.name2, '') AS G,
-                    rp.street AS H,
-                    SUBSTRING(rcoe.dian_code, 3) AS I,
-                    rcy.dian_code AS J,
-                    rco.medios_code AS K,
+                    hpl.A, hpl.B, hpl.C, hpl.D, hpl.E, hpl.F, hpl.G, hpl.H, hpl.I, hpl.J, hpl.K,
                     0 AS L,
                     0 AS M,
                     0 AS N,
@@ -923,27 +754,11 @@
                     0 AS AL,
                     0 AS AM,
                     0 AS AN,
-                    CASE WHEN li2.name IS NOT NULL THEN li2.name->>'en_US' ELSE NULL END AS AO,
-                    CASE WHEN hfi.document_number IS NOT NULL THEN hfi.document_number ELSE NULL END AS AP,
-                    NULL AS AQ,
-                    NULL AS AR,
-                    NULL AS ASS
-                FROM hr_payslip_line AS hpl
-                    INNER JOIN hr_payslip AS hp ON hp.id = hpl.payslip_id
-                    INNER JOIN hr_contract AS hc ON hc.id = hp.contract_id
-                    INNER JOIN hr_employee AS he ON he.id = hp.employee_id
-                    INNER JOIN res_partner AS rp ON rp.id = he.partner_id
-                    INNER JOIN res_company AS rc ON rc.id = hp.company_id
-                    INNER JOIN l10n_latam_identification_type AS li ON li.id = rp.l10n_latam_identification_type_id
-                    INNER JOIN res_country AS rco ON rco.id = rp.country_id
-                    INNER JOIN res_country_state AS rcoe ON rcoe.id = rp.state_id
-                    INNER JOIN res_city AS rcy ON rcy.id = rp.city_id
-                    INNER JOIN hr_period AS hpe ON hpe.id = hp.period_id
-                    LEFT JOIN hr_family_information AS hfi ON hfi.id = he.family_to_certified
-                    LEFT JOIN l10n_latam_identification_type AS li2 ON li2.id = hfi.l10n_latam_identification_type_id
-                WHERE hpl.name IN (
+                    hpl.AO, hpl.AP, hpl.AQ, hpl.AR, hpl.ASS
+                FROM normalized_payslip_lines AS hpl
+                INNER JOIN (
                     SELECT 
-                        iwc.name
+                        iwc.name, iwc.type, iwc.company_id
                     FROM media_line_concept_rel AS mlcr
                     INNER JOIN income_and_withholding_concepts AS iwc ON iwc.id = mlcr.line_id
                     WHERE concept_id in(
@@ -956,36 +771,27 @@
                         WHERE
                             mm.id = {id} AND mmlc.sequence = 'U'
                     )
-                )
-                AND hp.state = 'paid'
-                AND hp.liquidation_date BETWEEN '{date_from}' AND '{date_to}'
+                ) AS iwc ON iwc.name = hpl.name AND iwc.type = hpl.type AND iwc.company_id = hpl.company_id
                 GROUP BY
-                    rc.informant_entity,
-                    li.dian_code,
-                    rp.vat,
-                    rp.lastname1,
-                    rp.lastname2,
-                    rp.name1,
-                    rp.name2,
-                    rp.street,
-                    rcoe.dian_code,
-                    rcy.dian_code,
-                    rco.medios_code,
-                    li2.name,
-                    hfi.document_number
+                    hpl.A,
+                    hpl.B,
+                    hpl.C,
+                    hpl.D,
+                    hpl.E,
+                    hpl.F,
+                    hpl.G,
+                    hpl.H,
+                    hpl.I,
+                    hpl.J,
+                    hpl.K,
+                    hpl.AO,
+                    hpl.AP,
+                    hpl.AQ,
+                    hpl.AR,
+                    hpl.ASS
                 UNION
                 SELECT
-                    rc.informant_entity AS A,
-                    li.dian_code AS B,
-                    rp.vat AS C,
-                    rp.lastname1 AS D,
-                    COALESCE(rp.lastname2, '') AS E,
-                    rp.name1 AS F,
-                    COALESCE(rp.name2, '') AS G,
-                    rp.street AS H,
-                    SUBSTRING(rcoe.dian_code, 3) AS I,
-                    rcy.dian_code AS J,
-                    rco.medios_code AS K,
+                    hpl.A, hpl.B, hpl.C, hpl.D, hpl.E, hpl.F, hpl.G, hpl.H, hpl.I, hpl.J, hpl.K,
                     0 AS L,
                     0 AS M,
                     0 AS N,
@@ -1015,27 +821,11 @@
                     0 AS AL,
                     0 AS AM,
                     0 AS AN,
-                    CASE WHEN li2.name IS NOT NULL THEN li2.name->>'en_US' ELSE NULL END AS AO,
-                    CASE WHEN hfi.document_number IS NOT NULL THEN hfi.document_number ELSE NULL END AS AP,
-                    NULL AS AQ,
-                    NULL AS AR,
-                    NULL AS ASS
-                FROM hr_payslip_line AS hpl
-                    INNER JOIN hr_payslip AS hp ON hp.id = hpl.payslip_id
-                    INNER JOIN hr_contract AS hc ON hc.id = hp.contract_id
-                    INNER JOIN hr_employee AS he ON he.id = hp.employee_id
-                    INNER JOIN res_partner AS rp ON rp.id = he.partner_id
-                    INNER JOIN res_company AS rc ON rc.id = hp.company_id
-                    INNER JOIN l10n_latam_identification_type AS li ON li.id = rp.l10n_latam_identification_type_id
-                    INNER JOIN res_country AS rco ON rco.id = rp.country_id
-                    INNER JOIN res_country_state AS rcoe ON rcoe.id = rp.state_id
-                    INNER JOIN res_city AS rcy ON rcy.id = rp.city_id
-                    INNER JOIN hr_period AS hpe ON hpe.id = hp.period_id
-                    LEFT JOIN hr_family_information AS hfi ON hfi.id = he.family_to_certified
-                    LEFT JOIN l10n_latam_identification_type AS li2 ON li2.id = hfi.l10n_latam_identification_type_id
-                WHERE hpl.name IN (
+                    hpl.AO, hpl.AP, hpl.AQ, hpl.AR, hpl.ASS
+                FROM normalized_payslip_lines AS hpl
+                INNER JOIN (
                     SELECT 
-                        iwc.name
+                        iwc.name, iwc.type, iwc.company_id
                     FROM media_line_concept_rel AS mlcr
                     INNER JOIN income_and_withholding_concepts AS iwc ON iwc.id = mlcr.line_id
                     WHERE concept_id in(
@@ -1048,36 +838,27 @@
                         WHERE
                             mm.id = {id} AND mmlc.sequence = 'V'
                     )
-                )
-                AND hp.state = 'paid'
-                AND hp.liquidation_date BETWEEN '{date_from}' AND '{date_to}'
+                ) AS iwc ON iwc.name = hpl.name AND iwc.type = hpl.type AND iwc.company_id = hpl.company_id
                 GROUP BY
-                    rc.informant_entity,
-                    li.dian_code,
-                    rp.vat,
-                    rp.lastname1,
-                    rp.lastname2,
-                    rp.name1,
-                    rp.name2,
-                    rp.street,
-                    rcoe.dian_code,
-                    rcy.dian_code,
-                    rco.medios_code,
-                    li2.name,
-                    hfi.document_number
+                    hpl.A,
+                    hpl.B,
+                    hpl.C,
+                    hpl.D,
+                    hpl.E,
+                    hpl.F,
+                    hpl.G,
+                    hpl.H,
+                    hpl.I,
+                    hpl.J,
+                    hpl.K,
+                    hpl.AO,
+                    hpl.AP,
+                    hpl.AQ,
+                    hpl.AR,
+                    hpl.ASS
                 UNION
                 SELECT
-                    rc.informant_entity AS A,
-                    li.dian_code AS B,
-                    rp.vat AS C,
-                    rp.lastname1 AS D,
-                    COALESCE(rp.lastname2, '') AS E,
-                    rp.name1 AS F,
-                    COALESCE(rp.name2, '') AS G,
-                    rp.street AS H,
-                    SUBSTRING(rcoe.dian_code, 3) AS I,
-                    rcy.dian_code AS J,
-                    rco.medios_code AS K,
+                    hpl.A, hpl.B, hpl.C, hpl.D, hpl.E, hpl.F, hpl.G, hpl.H, hpl.I, hpl.J, hpl.K,
                     0 AS L,
                     0 AS M,
                     0 AS N,
@@ -1107,27 +888,11 @@
                     0 AS AL,
                     0 AS AM,
                     0 AS AN,
-                    CASE WHEN li2.name IS NOT NULL THEN li2.name->>'en_US' ELSE NULL END AS AO,
-                    CASE WHEN hfi.document_number IS NOT NULL THEN hfi.document_number ELSE NULL END AS AP,
-                    NULL AS AQ,
-                    NULL AS AR,
-                    NULL AS ASS
-                FROM hr_payslip_line AS hpl
-                    INNER JOIN hr_payslip AS hp ON hp.id = hpl.payslip_id
-                    INNER JOIN hr_contract AS hc ON hc.id = hp.contract_id
-                    INNER JOIN hr_employee AS he ON he.id = hp.employee_id
-                    INNER JOIN res_partner AS rp ON rp.id = he.partner_id
-                    INNER JOIN res_company AS rc ON rc.id = hp.company_id
-                    INNER JOIN l10n_latam_identification_type AS li ON li.id = rp.l10n_latam_identification_type_id
-                    INNER JOIN res_country AS rco ON rco.id = rp.country_id
-                    INNER JOIN res_country_state AS rcoe ON rcoe.id = rp.state_id
-                    INNER JOIN res_city AS rcy ON rcy.id = rp.city_id
-                    INNER JOIN hr_period AS hpe ON hpe.id = hp.period_id
-                    LEFT JOIN hr_family_information AS hfi ON hfi.id = he.family_to_certified
-                    LEFT JOIN l10n_latam_identification_type AS li2 ON li2.id = hfi.l10n_latam_identification_type_id
-                WHERE hpl.name IN (
+                    hpl.AO, hpl.AP, hpl.AQ, hpl.AR, hpl.ASS
+                FROM normalized_payslip_lines AS hpl
+                INNER JOIN (
                     SELECT 
-                        iwc.name
+                        iwc.name, iwc.type, iwc.company_id
                     FROM media_line_concept_rel AS mlcr
                     INNER JOIN income_and_withholding_concepts AS iwc ON iwc.id = mlcr.line_id
                     WHERE concept_id in(
@@ -1140,36 +905,27 @@
                         WHERE
                             mm.id = {id} AND mmlc.sequence = 'W'
                     )
-                )
-                AND hp.state = 'paid'
-                AND hp.liquidation_date BETWEEN '{date_from}' AND '{date_to}'
+                ) AS iwc ON iwc.name = hpl.name AND iwc.type = hpl.type AND iwc.company_id = hpl.company_id
                 GROUP BY
-                    rc.informant_entity,
-                    li.dian_code,
-                    rp.vat,
-                    rp.lastname1,
-                    rp.lastname2,
-                    rp.name1,
-                    rp.name2,
-                    rp.street,
-                    rcoe.dian_code,
-                    rcy.dian_code,
-                    rco.medios_code,
-                    li2.name,
-                    hfi.document_number
+                    hpl.A,
+                    hpl.B,
+                    hpl.C,
+                    hpl.D,
+                    hpl.E,
+                    hpl.F,
+                    hpl.G,
+                    hpl.H,
+                    hpl.I,
+                    hpl.J,
+                    hpl.K,
+                    hpl.AO,
+                    hpl.AP,
+                    hpl.AQ,
+                    hpl.AR,
+                    hpl.ASS
                 UNION
                 SELECT
-                    rc.informant_entity AS A,
-                    li.dian_code AS B,
-                    rp.vat AS C,
-                    rp.lastname1 AS D,
-                    COALESCE(rp.lastname2, '') AS E,
-                    rp.name1 AS F,
-                    COALESCE(rp.name2, '') AS G,
-                    rp.street AS H,
-                    SUBSTRING(rcoe.dian_code, 3) AS I,
-                    rcy.dian_code AS J,
-                    rco.medios_code AS K,
+                    hpl.A, hpl.B, hpl.C, hpl.D, hpl.E, hpl.F, hpl.G, hpl.H, hpl.I, hpl.J, hpl.K,
                     0 AS L,
                     0 AS M,
                     0 AS N,
@@ -1199,27 +955,11 @@
                     0 AS AL,
                     0 AS AM,
                     0 AS AN,
-                    CASE WHEN li2.name IS NOT NULL THEN li2.name->>'en_US' ELSE NULL END AS AO,
-                    CASE WHEN hfi.document_number IS NOT NULL THEN hfi.document_number ELSE NULL END AS AP,
-                    NULL AS AQ,
-                    NULL AS AR,
-                    NULL AS ASS
-                FROM hr_payslip_line AS hpl
-                    INNER JOIN hr_payslip AS hp ON hp.id = hpl.payslip_id
-                    INNER JOIN hr_contract AS hc ON hc.id = hp.contract_id
-                    INNER JOIN hr_employee AS he ON he.id = hp.employee_id
-                    INNER JOIN res_partner AS rp ON rp.id = he.partner_id
-                    INNER JOIN res_company AS rc ON rc.id = hp.company_id
-                    INNER JOIN l10n_latam_identification_type AS li ON li.id = rp.l10n_latam_identification_type_id
-                    INNER JOIN res_country AS rco ON rco.id = rp.country_id
-                    INNER JOIN res_country_state AS rcoe ON rcoe.id = rp.state_id
-                    INNER JOIN res_city AS rcy ON rcy.id = rp.city_id
-                    INNER JOIN hr_period AS hpe ON hpe.id = hp.period_id
-                    LEFT JOIN hr_family_information AS hfi ON hfi.id = he.family_to_certified
-                    LEFT JOIN l10n_latam_identification_type AS li2 ON li2.id = hfi.l10n_latam_identification_type_id
-                WHERE hpl.name IN (
+                    hpl.AO, hpl.AP, hpl.AQ, hpl.AR, hpl.ASS
+                FROM normalized_payslip_lines AS hpl
+                INNER JOIN (
                     SELECT 
-                        iwc.name
+                        iwc.name, iwc.type, iwc.company_id
                     FROM media_line_concept_rel AS mlcr
                     INNER JOIN income_and_withholding_concepts AS iwc ON iwc.id = mlcr.line_id
                     WHERE concept_id in(
@@ -1232,36 +972,27 @@
                         WHERE
                             mm.id = {id} AND mmlc.sequence = 'X'
                     )
-                )
-                AND hp.state = 'paid'
-                AND hp.liquidation_date BETWEEN '{date_from}' AND '{date_to}'
+                ) AS iwc ON iwc.name = hpl.name AND iwc.type = hpl.type AND iwc.company_id = hpl.company_id
                 GROUP BY
-                    rc.informant_entity,
-                    li.dian_code,
-                    rp.vat,
-                    rp.lastname1,
-                    rp.lastname2,
-                    rp.name1,
-                    rp.name2,
-                    rp.street,
-                    rcoe.dian_code,
-                    rcy.dian_code,
-                    rco.medios_code,
-                    li2.name,
-                    hfi.document_number
+                    hpl.A,
+                    hpl.B,
+                    hpl.C,
+                    hpl.D,
+                    hpl.E,
+                    hpl.F,
+                    hpl.G,
+                    hpl.H,
+                    hpl.I,
+                    hpl.J,
+                    hpl.K,
+                    hpl.AO,
+                    hpl.AP,
+                    hpl.AQ,
+                    hpl.AR,
+                    hpl.ASS
                 UNION
                 SELECT
-                    rc.informant_entity AS A,
-                    li.dian_code AS B,
-                    rp.vat AS C,
-                    rp.lastname1 AS D,
-                    COALESCE(rp.lastname2, '') AS E,
-                    rp.name1 AS F,
-                    COALESCE(rp.name2, '') AS G,
-                    rp.street AS H,
-                    SUBSTRING(rcoe.dian_code, 3) AS I,
-                    rcy.dian_code AS J,
-                    rco.medios_code AS K,
+                    hpl.A, hpl.B, hpl.C, hpl.D, hpl.E, hpl.F, hpl.G, hpl.H, hpl.I, hpl.J, hpl.K,
                     0 AS L,
                     0 AS M,
                     0 AS N,
@@ -1291,27 +1022,11 @@
                     0 AS AL,
                     0 AS AM,
                     0 AS AN,
-                    CASE WHEN li2.name IS NOT NULL THEN li2.name->>'en_US' ELSE NULL END AS AO,
-                    CASE WHEN hfi.document_number IS NOT NULL THEN hfi.document_number ELSE NULL END AS AP,
-                    NULL AS AQ,
-                    NULL AS AR,
-                    NULL AS ASS
-                FROM hr_payslip_line AS hpl
-                    INNER JOIN hr_payslip AS hp ON hp.id = hpl.payslip_id
-                    INNER JOIN hr_contract AS hc ON hc.id = hp.contract_id
-                    INNER JOIN hr_employee AS he ON he.id = hp.employee_id
-                    INNER JOIN res_partner AS rp ON rp.id = he.partner_id
-                    INNER JOIN res_company AS rc ON rc.id = hp.company_id
-                    INNER JOIN l10n_latam_identification_type AS li ON li.id = rp.l10n_latam_identification_type_id
-                    INNER JOIN res_country AS rco ON rco.id = rp.country_id
-                    INNER JOIN res_country_state AS rcoe ON rcoe.id = rp.state_id
-                    INNER JOIN res_city AS rcy ON rcy.id = rp.city_id
-                    INNER JOIN hr_period AS hpe ON hpe.id = hp.period_id
-                    LEFT JOIN hr_family_information AS hfi ON hfi.id = he.family_to_certified
-                    LEFT JOIN l10n_latam_identification_type AS li2 ON li2.id = hfi.l10n_latam_identification_type_id
-                WHERE hpl.name IN (
+                    hpl.AO, hpl.AP, hpl.AQ, hpl.AR, hpl.ASS
+                FROM normalized_payslip_lines AS hpl
+                INNER JOIN (
                     SELECT 
-                        iwc.name
+                        iwc.name, iwc.type, iwc.company_id
                     FROM media_line_concept_rel AS mlcr
                     INNER JOIN income_and_withholding_concepts AS iwc ON iwc.id = mlcr.line_id
                     WHERE concept_id in(
@@ -1324,36 +1039,27 @@
                         WHERE
                             mm.id = {id} AND mmlc.sequence = 'Y'
                     )
-                )
-                AND hp.state = 'paid'
-                AND hp.liquidation_date BETWEEN '{date_from}' AND '{date_to}'
+                ) AS iwc ON iwc.name = hpl.name AND iwc.type = hpl.type AND iwc.company_id = hpl.company_id
                 GROUP BY
-                    rc.informant_entity,
-                    li.dian_code,
-                    rp.vat,
-                    rp.lastname1,
-                    rp.lastname2,
-                    rp.name1,
-                    rp.name2,
-                    rp.street,
-                    rcoe.dian_code,
-                    rcy.dian_code,
-                    rco.medios_code,
-                    li2.name,
-                    hfi.document_number
+                    hpl.A,
+                    hpl.B,
+                    hpl.C,
+                    hpl.D,
+                    hpl.E,
+                    hpl.F,
+                    hpl.G,
+                    hpl.H,
+                    hpl.I,
+                    hpl.J,
+                    hpl.K,
+                    hpl.AO,
+                    hpl.AP,
+                    hpl.AQ,
+                    hpl.AR,
+                    hpl.ASS
                 UNION
                 SELECT
-                    rc.informant_entity AS A,
-                    li.dian_code AS B,
-                    rp.vat AS C,
-                    rp.lastname1 AS D,
-                    COALESCE(rp.lastname2, '') AS E,
-                    rp.name1 AS F,
-                    COALESCE(rp.name2, '') AS G,
-                    rp.street AS H,
-                    SUBSTRING(rcoe.dian_code, 3) AS I,
-                    rcy.dian_code AS J,
-                    rco.medios_code AS K,
+                    hpl.A, hpl.B, hpl.C, hpl.D, hpl.E, hpl.F, hpl.G, hpl.H, hpl.I, hpl.J, hpl.K,
                     0 AS L,
                     0 AS M,
                     0 AS N,
@@ -1383,27 +1089,11 @@
                     0 AS AL,
                     0 AS AM,
                     0 AS AN,
-                    CASE WHEN li2.name IS NOT NULL THEN li2.name->>'en_US' ELSE NULL END AS AO,
-                    CASE WHEN hfi.document_number IS NOT NULL THEN hfi.document_number ELSE NULL END AS AP,
-                    NULL AS AQ,
-                    NULL AS AR,
-                    NULL AS ASS
-                FROM hr_payslip_line AS hpl
-                    INNER JOIN hr_payslip AS hp ON hp.id = hpl.payslip_id
-                    INNER JOIN hr_contract AS hc ON hc.id = hp.contract_id
-                    INNER JOIN hr_employee AS he ON he.id = hp.employee_id
-                    INNER JOIN res_partner AS rp ON rp.id = he.partner_id
-                    INNER JOIN res_company AS rc ON rc.id = hp.company_id
-                    INNER JOIN l10n_latam_identification_type AS li ON li.id = rp.l10n_latam_identification_type_id
-                    INNER JOIN res_country AS rco ON rco.id = rp.country_id
-                    INNER JOIN res_country_state AS rcoe ON rcoe.id = rp.state_id
-                    INNER JOIN res_city AS rcy ON rcy.id = rp.city_id
-                    INNER JOIN hr_period AS hpe ON hpe.id = hp.period_id
-                    LEFT JOIN hr_family_information AS hfi ON hfi.id = he.family_to_certified
-                    LEFT JOIN l10n_latam_identification_type AS li2 ON li2.id = hfi.l10n_latam_identification_type_id
-                WHERE hpl.name IN (
+                    hpl.AO, hpl.AP, hpl.AQ, hpl.AR, hpl.ASS
+                FROM normalized_payslip_lines AS hpl
+                INNER JOIN (
                     SELECT 
-                        iwc.name
+                        iwc.name, iwc.type, iwc.company_id
                     FROM media_line_concept_rel AS mlcr
                     INNER JOIN income_and_withholding_concepts AS iwc ON iwc.id = mlcr.line_id
                     WHERE concept_id in(
@@ -1416,36 +1106,27 @@
                         WHERE
                             mm.id = {id} AND mmlc.sequence = 'Z'
                     )
-                )
-                AND hp.state = 'paid'
-                AND hp.liquidation_date BETWEEN '{date_from}' AND '{date_to}'
+                ) AS iwc ON iwc.name = hpl.name AND iwc.type = hpl.type AND iwc.company_id = hpl.company_id
                 GROUP BY
-                    rc.informant_entity,
-                    li.dian_code,
-                    rp.vat,
-                    rp.lastname1,
-                    rp.lastname2,
-                    rp.name1,
-                    rp.name2,
-                    rp.street,
-                    rcoe.dian_code,
-                    rcy.dian_code,
-                    rco.medios_code,
-                    li2.name,
-                    hfi.document_number
+                    hpl.A,
+                    hpl.B,
+                    hpl.C,
+                    hpl.D,
+                    hpl.E,
+                    hpl.F,
+                    hpl.G,
+                    hpl.H,
+                    hpl.I,
+                    hpl.J,
+                    hpl.K,
+                    hpl.AO,
+                    hpl.AP,
+                    hpl.AQ,
+                    hpl.AR,
+                    hpl.ASS
                 UNION
                 SELECT
-                    rc.informant_entity AS A,
-                    li.dian_code AS B,
-                    rp.vat AS C,
-                    rp.lastname1 AS D,
-                    COALESCE(rp.lastname2, '') AS E,
-                    rp.name1 AS F,
-                    COALESCE(rp.name2, '') AS G,
-                    rp.street AS H,
-                    SUBSTRING(rcoe.dian_code, 3) AS I,
-                    rcy.dian_code AS J,
-                    rco.medios_code AS K,
+                    hpl.A, hpl.B, hpl.C, hpl.D, hpl.E, hpl.F, hpl.G, hpl.H, hpl.I, hpl.J, hpl.K,
                     0 AS L,
                     0 AS M,
                     0 AS N,
@@ -1475,27 +1156,11 @@
                     0 AS AL,
                     0 AS AM,
                     0 AS AN,
-                    CASE WHEN li2.name IS NOT NULL THEN li2.name->>'en_US' ELSE NULL END AS AO,
-                    CASE WHEN hfi.document_number IS NOT NULL THEN hfi.document_number ELSE NULL END AS AP,
-                    NULL AS AQ,
-                    NULL AS AR,
-                    NULL AS ASS
-                FROM hr_payslip_line AS hpl
-                    INNER JOIN hr_payslip AS hp ON hp.id = hpl.payslip_id
-                    INNER JOIN hr_contract AS hc ON hc.id = hp.contract_id
-                    INNER JOIN hr_employee AS he ON he.id = hp.employee_id
-                    INNER JOIN res_partner AS rp ON rp.id = he.partner_id
-                    INNER JOIN res_company AS rc ON rc.id = hp.company_id
-                    INNER JOIN l10n_latam_identification_type AS li ON li.id = rp.l10n_latam_identification_type_id
-                    INNER JOIN res_country AS rco ON rco.id = rp.country_id
-                    INNER JOIN res_country_state AS rcoe ON rcoe.id = rp.state_id
-                    INNER JOIN res_city AS rcy ON rcy.id = rp.city_id
-                    INNER JOIN hr_period AS hpe ON hpe.id = hp.period_id
-                    LEFT JOIN hr_family_information AS hfi ON hfi.id = he.family_to_certified
-                    LEFT JOIN l10n_latam_identification_type AS li2 ON li2.id = hfi.l10n_latam_identification_type_id
-                WHERE hpl.name IN (
+                    hpl.AO, hpl.AP, hpl.AQ, hpl.AR, hpl.ASS
+                FROM normalized_payslip_lines AS hpl
+                INNER JOIN (
                     SELECT 
-                        iwc.name
+                        iwc.name, iwc.type, iwc.company_id
                     FROM media_line_concept_rel AS mlcr
                     INNER JOIN income_and_withholding_concepts AS iwc ON iwc.id = mlcr.line_id
                     WHERE concept_id in(
@@ -1508,36 +1173,27 @@
                         WHERE
                             mm.id = {id} AND mmlc.sequence = 'AA'
                     )
-                )
-                AND hp.state = 'paid'
-                AND hp.liquidation_date BETWEEN '{date_from}' AND '{date_to}'
+                ) AS iwc ON iwc.name = hpl.name AND iwc.type = hpl.type AND iwc.company_id = hpl.company_id
                 GROUP BY
-                    rc.informant_entity,
-                    li.dian_code,
-                    rp.vat,
-                    rp.lastname1,
-                    rp.lastname2,
-                    rp.name1,
-                    rp.name2,
-                    rp.street,
-                    rcoe.dian_code,
-                    rcy.dian_code,
-                    rco.medios_code,
-                    li2.name,
-                    hfi.document_number
+                    hpl.A,
+                    hpl.B,
+                    hpl.C,
+                    hpl.D,
+                    hpl.E,
+                    hpl.F,
+                    hpl.G,
+                    hpl.H,
+                    hpl.I,
+                    hpl.J,
+                    hpl.K,
+                    hpl.AO,
+                    hpl.AP,
+                    hpl.AQ,
+                    hpl.AR,
+                    hpl.ASS
                 UNION
                 SELECT
-                    rc.informant_entity AS A,
-                    li.dian_code AS B,
-                    rp.vat AS C,
-                    rp.lastname1 AS D,
-                    COALESCE(rp.lastname2, '') AS E,
-                    rp.name1 AS F,
-                    COALESCE(rp.name2, '') AS G,
-                    rp.street AS H,
-                    SUBSTRING(rcoe.dian_code, 3) AS I,
-                    rcy.dian_code AS J,
-                    rco.medios_code AS K,
+                    hpl.A, hpl.B, hpl.C, hpl.D, hpl.E, hpl.F, hpl.G, hpl.H, hpl.I, hpl.J, hpl.K,
                     0 AS L,
                     0 AS M,
                     0 AS N,
@@ -1567,27 +1223,11 @@
                     0 AS AL,
                     0 AS AM,
                     0 AS AN,
-                    CASE WHEN li2.name IS NOT NULL THEN li2.name->>'en_US' ELSE NULL END AS AO,
-                    CASE WHEN hfi.document_number IS NOT NULL THEN hfi.document_number ELSE NULL END AS AP,
-                    NULL AS AQ,
-                    NULL AS AR,
-                    NULL AS ASS
-                FROM hr_payslip_line AS hpl
-                    INNER JOIN hr_payslip AS hp ON hp.id = hpl.payslip_id
-                    INNER JOIN hr_contract AS hc ON hc.id = hp.contract_id
-                    INNER JOIN hr_employee AS he ON he.id = hp.employee_id
-                    INNER JOIN res_partner AS rp ON rp.id = he.partner_id
-                    INNER JOIN res_company AS rc ON rc.id = hp.company_id
-                    INNER JOIN l10n_latam_identification_type AS li ON li.id = rp.l10n_latam_identification_type_id
-                    INNER JOIN res_country AS rco ON rco.id = rp.country_id
-                    INNER JOIN res_country_state AS rcoe ON rcoe.id = rp.state_id
-                    INNER JOIN res_city AS rcy ON rcy.id = rp.city_id
-                    INNER JOIN hr_period AS hpe ON hpe.id = hp.period_id
-                    LEFT JOIN hr_family_information AS hfi ON hfi.id = he.family_to_certified
-                    LEFT JOIN l10n_latam_identification_type AS li2 ON li2.id = hfi.l10n_latam_identification_type_id
-                WHERE hpl.name IN (
+                    hpl.AO, hpl.AP, hpl.AQ, hpl.AR, hpl.ASS
+                FROM normalized_payslip_lines AS hpl
+                INNER JOIN (
                     SELECT 
-                        iwc.name
+                        iwc.name, iwc.type, iwc.company_id
                     FROM media_line_concept_rel AS mlcr
                     INNER JOIN income_and_withholding_concepts AS iwc ON iwc.id = mlcr.line_id
                     WHERE concept_id in(
@@ -1600,36 +1240,27 @@
                         WHERE
                             mm.id = {id} AND mmlc.sequence = 'AB'
                     )
-                )
-                AND hp.state = 'paid'
-                AND hp.liquidation_date BETWEEN '{date_from}' AND '{date_to}'
+                ) AS iwc ON iwc.name = hpl.name AND iwc.type = hpl.type AND iwc.company_id = hpl.company_id
                 GROUP BY
-                    rc.informant_entity,
-                    li.dian_code,
-                    rp.vat,
-                    rp.lastname1,
-                    rp.lastname2,
-                    rp.name1,
-                    rp.name2,
-                    rp.street,
-                    rcoe.dian_code,
-                    rcy.dian_code,
-                    rco.medios_code,
-                    li2.name,
-                    hfi.document_number
+                    hpl.A,
+                    hpl.B,
+                    hpl.C,
+                    hpl.D,
+                    hpl.E,
+                    hpl.F,
+                    hpl.G,
+                    hpl.H,
+                    hpl.I,
+                    hpl.J,
+                    hpl.K,
+                    hpl.AO,
+                    hpl.AP,
+                    hpl.AQ,
+                    hpl.AR,
+                    hpl.ASS
                 UNION
                 SELECT
-                    rc.informant_entity AS A,
-                    li.dian_code AS B,
-                    rp.vat AS C,
-                    rp.lastname1 AS D,
-                    COALESCE(rp.lastname2, '') AS E,
-                    rp.name1 AS F,
-                    COALESCE(rp.name2, '') AS G,
-                    rp.street AS H,
-                    SUBSTRING(rcoe.dian_code, 3) AS I,
-                    rcy.dian_code AS J,
-                    rco.medios_code AS K,
+                    hpl.A, hpl.B, hpl.C, hpl.D, hpl.E, hpl.F, hpl.G, hpl.H, hpl.I, hpl.J, hpl.K,
                     0 AS L,
                     0 AS M,
                     0 AS N,
@@ -1659,27 +1290,11 @@
                     0 AS AL,
                     0 AS AM,
                     0 AS AN,
-                    CASE WHEN li2.name IS NOT NULL THEN li2.name->>'en_US' ELSE NULL END AS AO,
-                    CASE WHEN hfi.document_number IS NOT NULL THEN hfi.document_number ELSE NULL END AS AP,
-                    NULL AS AQ,
-                    NULL AS AR,
-                    NULL AS ASS
-                FROM hr_payslip_line AS hpl
-                    INNER JOIN hr_payslip AS hp ON hp.id = hpl.payslip_id
-                    INNER JOIN hr_contract AS hc ON hc.id = hp.contract_id
-                    INNER JOIN hr_employee AS he ON he.id = hp.employee_id
-                    INNER JOIN res_partner AS rp ON rp.id = he.partner_id
-                    INNER JOIN res_company AS rc ON rc.id = hp.company_id
-                    INNER JOIN l10n_latam_identification_type AS li ON li.id = rp.l10n_latam_identification_type_id
-                    INNER JOIN res_country AS rco ON rco.id = rp.country_id
-                    INNER JOIN res_country_state AS rcoe ON rcoe.id = rp.state_id
-                    INNER JOIN res_city AS rcy ON rcy.id = rp.city_id
-                    INNER JOIN hr_period AS hpe ON hpe.id = hp.period_id
-                    LEFT JOIN hr_family_information AS hfi ON hfi.id = he.family_to_certified
-                    LEFT JOIN l10n_latam_identification_type AS li2 ON li2.id = hfi.l10n_latam_identification_type_id
-                WHERE hpl.name IN (
+                    hpl.AO, hpl.AP, hpl.AQ, hpl.AR, hpl.ASS
+                FROM normalized_payslip_lines AS hpl
+                INNER JOIN (
                     SELECT 
-                        iwc.name
+                        iwc.name, iwc.type, iwc.company_id
                     FROM media_line_concept_rel AS mlcr
                     INNER JOIN income_and_withholding_concepts AS iwc ON iwc.id = mlcr.line_id
                     WHERE concept_id in(
@@ -1692,36 +1307,27 @@
                         WHERE
                             mm.id = {id} AND mmlc.sequence = 'AC'
                     )
-                )
-                AND hp.state = 'paid'
-                AND hp.liquidation_date BETWEEN '{date_from}' AND '{date_to}'
+                ) AS iwc ON iwc.name = hpl.name AND iwc.type = hpl.type AND iwc.company_id = hpl.company_id
                 GROUP BY
-                    rc.informant_entity,
-                    li.dian_code,
-                    rp.vat,
-                    rp.lastname1,
-                    rp.lastname2,
-                    rp.name1,
-                    rp.name2,
-                    rp.street,
-                    rcoe.dian_code,
-                    rcy.dian_code,
-                    rco.medios_code,
-                    li2.name,
-                    hfi.document_number
+                    hpl.A,
+                    hpl.B,
+                    hpl.C,
+                    hpl.D,
+                    hpl.E,
+                    hpl.F,
+                    hpl.G,
+                    hpl.H,
+                    hpl.I,
+                    hpl.J,
+                    hpl.K,
+                    hpl.AO,
+                    hpl.AP,
+                    hpl.AQ,
+                    hpl.AR,
+                    hpl.ASS
                 UNION
                 SELECT
-                    rc.informant_entity AS A,
-                    li.dian_code AS B,
-                    rp.vat AS C,
-                    rp.lastname1 AS D,
-                    COALESCE(rp.lastname2, '') AS E,
-                    rp.name1 AS F,
-                    COALESCE(rp.name2, '') AS G,
-                    rp.street AS H,
-                    SUBSTRING(rcoe.dian_code, 3) AS I,
-                    rcy.dian_code AS J,
-                    rco.medios_code AS K,
+                    hpl.A, hpl.B, hpl.C, hpl.D, hpl.E, hpl.F, hpl.G, hpl.H, hpl.I, hpl.J, hpl.K,
                     0 AS L,
                     0 AS M,
                     0 AS N,
@@ -1751,27 +1357,11 @@
                     0 AS AL,
                     0 AS AM,
                     0 AS AN,
-                    CASE WHEN li2.name IS NOT NULL THEN li2.name->>'en_US' ELSE NULL END AS AO,
-                    CASE WHEN hfi.document_number IS NOT NULL THEN hfi.document_number ELSE NULL END AS AP,
-                    NULL AS AQ,
-                    NULL AS AR,
-                    NULL AS ASS
-                FROM hr_payslip_line AS hpl
-                    INNER JOIN hr_payslip AS hp ON hp.id = hpl.payslip_id
-                    INNER JOIN hr_contract AS hc ON hc.id = hp.contract_id
-                    INNER JOIN hr_employee AS he ON he.id = hp.employee_id
-                    INNER JOIN res_partner AS rp ON rp.id = he.partner_id
-                    INNER JOIN res_company AS rc ON rc.id = hp.company_id
-                    INNER JOIN l10n_latam_identification_type AS li ON li.id = rp.l10n_latam_identification_type_id
-                    INNER JOIN res_country AS rco ON rco.id = rp.country_id
-                    INNER JOIN res_country_state AS rcoe ON rcoe.id = rp.state_id
-                    INNER JOIN res_city AS rcy ON rcy.id = rp.city_id
-                    INNER JOIN hr_period AS hpe ON hpe.id = hp.period_id
-                    LEFT JOIN hr_family_information AS hfi ON hfi.id = he.family_to_certified
-                    LEFT JOIN l10n_latam_identification_type AS li2 ON li2.id = hfi.l10n_latam_identification_type_id
-                WHERE hpl.name IN (
+                    hpl.AO, hpl.AP, hpl.AQ, hpl.AR, hpl.ASS
+                FROM normalized_payslip_lines AS hpl
+                INNER JOIN (
                     SELECT 
-                        iwc.name
+                        iwc.name, iwc.type, iwc.company_id
                     FROM media_line_concept_rel AS mlcr
                     INNER JOIN income_and_withholding_concepts AS iwc ON iwc.id = mlcr.line_id
                     WHERE concept_id in(
@@ -1784,36 +1374,27 @@
                         WHERE
                             mm.id = {id} AND mmlc.sequence = 'AD'
                     )
-                )
-                AND hp.state = 'paid'
-                AND hp.liquidation_date BETWEEN '{date_from}' AND '{date_to}'
+                ) AS iwc ON iwc.name = hpl.name AND iwc.type = hpl.type AND iwc.company_id = hpl.company_id
                 GROUP BY
-                    rc.informant_entity,
-                    li.dian_code,
-                    rp.vat,
-                    rp.lastname1,
-                    rp.lastname2,
-                    rp.name1,
-                    rp.name2,
-                    rp.street,
-                    rcoe.dian_code,
-                    rcy.dian_code,
-                    rco.medios_code,
-                    li2.name,
-                    hfi.document_number
+                    hpl.A,
+                    hpl.B,
+                    hpl.C,
+                    hpl.D,
+                    hpl.E,
+                    hpl.F,
+                    hpl.G,
+                    hpl.H,
+                    hpl.I,
+                    hpl.J,
+                    hpl.K,
+                    hpl.AO,
+                    hpl.AP,
+                    hpl.AQ,
+                    hpl.AR,
+                    hpl.ASS
                 UNION
                 SELECT
-                    rc.informant_entity AS A,
-                    li.dian_code AS B,
-                    rp.vat AS C,
-                    rp.lastname1 AS D,
-                    COALESCE(rp.lastname2, '') AS E,
-                    rp.name1 AS F,
-                    COALESCE(rp.name2, '') AS G,
-                    rp.street AS H,
-                    SUBSTRING(rcoe.dian_code, 3) AS I,
-                    rcy.dian_code AS J,
-                    rco.medios_code AS K,
+                    hpl.A, hpl.B, hpl.C, hpl.D, hpl.E, hpl.F, hpl.G, hpl.H, hpl.I, hpl.J, hpl.K,
                     0 AS L,
                     0 AS M,
                     0 AS N,
@@ -1843,27 +1424,11 @@
                     0 AS AL,
                     0 AS AM,
                     0 AS AN,
-                    CASE WHEN li2.name IS NOT NULL THEN li2.name->>'en_US' ELSE NULL END AS AO,
-                    CASE WHEN hfi.document_number IS NOT NULL THEN hfi.document_number ELSE NULL END AS AP,
-                    NULL AS AQ,
-                    NULL AS AR,
-                    NULL AS ASS
-                FROM hr_payslip_line AS hpl
-                    INNER JOIN hr_payslip AS hp ON hp.id = hpl.payslip_id
-                    INNER JOIN hr_contract AS hc ON hc.id = hp.contract_id
-                    INNER JOIN hr_employee AS he ON he.id = hp.employee_id
-                    INNER JOIN res_partner AS rp ON rp.id = he.partner_id
-                    INNER JOIN res_company AS rc ON rc.id = hp.company_id
-                    INNER JOIN l10n_latam_identification_type AS li ON li.id = rp.l10n_latam_identification_type_id
-                    INNER JOIN res_country AS rco ON rco.id = rp.country_id
-                    INNER JOIN res_country_state AS rcoe ON rcoe.id = rp.state_id
-                    INNER JOIN res_city AS rcy ON rcy.id = rp.city_id
-                    INNER JOIN hr_period AS hpe ON hpe.id = hp.period_id
-                    LEFT JOIN hr_family_information AS hfi ON hfi.id = he.family_to_certified
-                    LEFT JOIN l10n_latam_identification_type AS li2 ON li2.id = hfi.l10n_latam_identification_type_id
-                WHERE hpl.name IN (
+                    hpl.AO, hpl.AP, hpl.AQ, hpl.AR, hpl.ASS
+                FROM normalized_payslip_lines AS hpl
+                INNER JOIN (
                     SELECT 
-                        iwc.name
+                        iwc.name, iwc.type, iwc.company_id
                     FROM media_line_concept_rel AS mlcr
                     INNER JOIN income_and_withholding_concepts AS iwc ON iwc.id = mlcr.line_id
                     WHERE concept_id in(
@@ -1876,36 +1441,27 @@
                         WHERE
                             mm.id = {id} AND mmlc.sequence = 'AE'
                     )
-                )
-                AND hp.state = 'paid'
-                AND hp.liquidation_date BETWEEN '{date_from}' AND '{date_to}'
+                ) AS iwc ON iwc.name = hpl.name AND iwc.type = hpl.type AND iwc.company_id = hpl.company_id
                 GROUP BY
-                    rc.informant_entity,
-                    li.dian_code,
-                    rp.vat,
-                    rp.lastname1,
-                    rp.lastname2,
-                    rp.name1,
-                    rp.name2,
-                    rp.street,
-                    rcoe.dian_code,
-                    rcy.dian_code,
-                    rco.medios_code,
-                    li2.name,
-                    hfi.document_number
+                    hpl.A,
+                    hpl.B,
+                    hpl.C,
+                    hpl.D,
+                    hpl.E,
+                    hpl.F,
+                    hpl.G,
+                    hpl.H,
+                    hpl.I,
+                    hpl.J,
+                    hpl.K,
+                    hpl.AO,
+                    hpl.AP,
+                    hpl.AQ,
+                    hpl.AR,
+                    hpl.ASS
                 UNION
                 SELECT
-                    rc.informant_entity AS A,
-                    li.dian_code AS B,
-                    rp.vat AS C,
-                    rp.lastname1 AS D,
-                    COALESCE(rp.lastname2, '') AS E,
-                    rp.name1 AS F,
-                    COALESCE(rp.name2, '') AS G,
-                    rp.street AS H,
-                    SUBSTRING(rcoe.dian_code, 3) AS I,
-                    rcy.dian_code AS J,
-                    rco.medios_code AS K,
+                    hpl.A, hpl.B, hpl.C, hpl.D, hpl.E, hpl.F, hpl.G, hpl.H, hpl.I, hpl.J, hpl.K,
                     0 AS L,
                     0 AS M,
                     0 AS N,
@@ -1935,27 +1491,11 @@
                     0 AS AL,
                     0 AS AM,
                     0 AS AN,
-                    CASE WHEN li2.name IS NOT NULL THEN li2.name->>'en_US' ELSE NULL END AS AO,
-                    CASE WHEN hfi.document_number IS NOT NULL THEN hfi.document_number ELSE NULL END AS AP,
-                    NULL AS AQ,
-                    NULL AS AR,
-                    NULL AS ASS
-                FROM hr_payslip_line AS hpl
-                    INNER JOIN hr_payslip AS hp ON hp.id = hpl.payslip_id
-                    INNER JOIN hr_contract AS hc ON hc.id = hp.contract_id
-                    INNER JOIN hr_employee AS he ON he.id = hp.employee_id
-                    INNER JOIN res_partner AS rp ON rp.id = he.partner_id
-                    INNER JOIN res_company AS rc ON rc.id = hp.company_id
-                    INNER JOIN l10n_latam_identification_type AS li ON li.id = rp.l10n_latam_identification_type_id
-                    INNER JOIN res_country AS rco ON rco.id = rp.country_id
-                    INNER JOIN res_country_state AS rcoe ON rcoe.id = rp.state_id
-                    INNER JOIN res_city AS rcy ON rcy.id = rp.city_id
-                    INNER JOIN hr_period AS hpe ON hpe.id = hp.period_id
-                    LEFT JOIN hr_family_information AS hfi ON hfi.id = he.family_to_certified
-                    LEFT JOIN l10n_latam_identification_type AS li2 ON li2.id = hfi.l10n_latam_identification_type_id
-                WHERE hpl.name IN (
+                    hpl.AO, hpl.AP, hpl.AQ, hpl.AR, hpl.ASS
+                FROM normalized_payslip_lines AS hpl
+                INNER JOIN (
                     SELECT 
-                        iwc.name
+                        iwc.name, iwc.type, iwc.company_id
                     FROM media_line_concept_rel AS mlcr
                     INNER JOIN income_and_withholding_concepts AS iwc ON iwc.id = mlcr.line_id
                     WHERE concept_id in(
@@ -1968,36 +1508,27 @@
                         WHERE
                             mm.id = {id} AND mmlc.sequence = 'AF'
                     )
-                )
-                AND hp.state = 'paid'
-                AND hp.liquidation_date BETWEEN '{date_from}' AND '{date_to}'
+                ) AS iwc ON iwc.name = hpl.name AND iwc.type = hpl.type AND iwc.company_id = hpl.company_id
                 GROUP BY
-                    rc.informant_entity,
-                    li.dian_code,
-                    rp.vat,
-                    rp.lastname1,
-                    rp.lastname2,
-                    rp.name1,
-                    rp.name2,
-                    rp.street,
-                    rcoe.dian_code,
-                    rcy.dian_code,
-                    rco.medios_code,
-                    li2.name,
-                    hfi.document_number
+                    hpl.A,
+                    hpl.B,
+                    hpl.C,
+                    hpl.D,
+                    hpl.E,
+                    hpl.F,
+                    hpl.G,
+                    hpl.H,
+                    hpl.I,
+                    hpl.J,
+                    hpl.K,
+                    hpl.AO,
+                    hpl.AP,
+                    hpl.AQ,
+                    hpl.AR,
+                    hpl.ASS
                 UNION
                 SELECT
-                    rc.informant_entity AS A,
-                    li.dian_code AS B,
-                    rp.vat AS C,
-                    rp.lastname1 AS D,
-                    COALESCE(rp.lastname2, '') AS E,
-                    rp.name1 AS F,
-                    COALESCE(rp.name2, '') AS G,
-                    rp.street AS H,
-                    SUBSTRING(rcoe.dian_code, 3) AS I,
-                    rcy.dian_code AS J,
-                    rco.medios_code AS K,
+                    hpl.A, hpl.B, hpl.C, hpl.D, hpl.E, hpl.F, hpl.G, hpl.H, hpl.I, hpl.J, hpl.K,
                     0 AS L,
                     0 AS M,
                     0 AS N,
@@ -2027,27 +1558,11 @@
                     0 AS AL,
                     0 AS AM,
                     0 AS AN,
-                    CASE WHEN li2.name IS NOT NULL THEN li2.name->>'en_US' ELSE NULL END AS AO,
-                    CASE WHEN hfi.document_number IS NOT NULL THEN hfi.document_number ELSE NULL END AS AP,
-                    NULL AS AQ,
-                    NULL AS AR,
-                    NULL AS ASS
-                FROM hr_payslip_line AS hpl
-                    INNER JOIN hr_payslip AS hp ON hp.id = hpl.payslip_id
-                    INNER JOIN hr_contract AS hc ON hc.id = hp.contract_id
-                    INNER JOIN hr_employee AS he ON he.id = hp.employee_id
-                    INNER JOIN res_partner AS rp ON rp.id = he.partner_id
-                    INNER JOIN res_company AS rc ON rc.id = hp.company_id
-                    INNER JOIN l10n_latam_identification_type AS li ON li.id = rp.l10n_latam_identification_type_id
-                    INNER JOIN res_country AS rco ON rco.id = rp.country_id
-                    INNER JOIN res_country_state AS rcoe ON rcoe.id = rp.state_id
-                    INNER JOIN res_city AS rcy ON rcy.id = rp.city_id
-                    INNER JOIN hr_period AS hpe ON hpe.id = hp.period_id
-                    LEFT JOIN hr_family_information AS hfi ON hfi.id = he.family_to_certified
-                    LEFT JOIN l10n_latam_identification_type AS li2 ON li2.id = hfi.l10n_latam_identification_type_id
-                WHERE hpl.name IN (
+                    hpl.AO, hpl.AP, hpl.AQ, hpl.AR, hpl.ASS
+                FROM normalized_payslip_lines AS hpl
+                INNER JOIN (
                     SELECT 
-                        iwc.name
+                        iwc.name, iwc.type, iwc.company_id
                     FROM media_line_concept_rel AS mlcr
                     INNER JOIN income_and_withholding_concepts AS iwc ON iwc.id = mlcr.line_id
                     WHERE concept_id in(
@@ -2060,36 +1575,27 @@
                         WHERE
                             mm.id = {id} AND mmlc.sequence = 'AG'
                     )
-                )
-                AND hp.state = 'paid'
-                AND hp.liquidation_date BETWEEN '{date_from}' AND '{date_to}'
+                ) AS iwc ON iwc.name = hpl.name AND iwc.type = hpl.type AND iwc.company_id = hpl.company_id
                 GROUP BY
-                    rc.informant_entity,
-                    li.dian_code,
-                    rp.vat,
-                    rp.lastname1,
-                    rp.lastname2,
-                    rp.name1,
-                    rp.name2,
-                    rp.street,
-                    rcoe.dian_code,
-                    rcy.dian_code,
-                    rco.medios_code,
-                    li2.name,
-                    hfi.document_number
+                    hpl.A,
+                    hpl.B,
+                    hpl.C,
+                    hpl.D,
+                    hpl.E,
+                    hpl.F,
+                    hpl.G,
+                    hpl.H,
+                    hpl.I,
+                    hpl.J,
+                    hpl.K,
+                    hpl.AO,
+                    hpl.AP,
+                    hpl.AQ,
+                    hpl.AR,
+                    hpl.ASS
                 UNION
                 SELECT
-                    rc.informant_entity AS A,
-                    li.dian_code AS B,
-                    rp.vat AS C,
-                    rp.lastname1 AS D,
-                    COALESCE(rp.lastname2, '') AS E,
-                    rp.name1 AS F,
-                    COALESCE(rp.name2, '') AS G,
-                    rp.street AS H,
-                    SUBSTRING(rcoe.dian_code, 3) AS I,
-                    rcy.dian_code AS J,
-                    rco.medios_code AS K,
+                    hpl.A, hpl.B, hpl.C, hpl.D, hpl.E, hpl.F, hpl.G, hpl.H, hpl.I, hpl.J, hpl.K,
                     0 AS L,
                     0 AS M,
                     0 AS N,
@@ -2119,27 +1625,11 @@
                     0 AS AL,
                     0 AS AM,
                     0 AS AN,
-                    CASE WHEN li2.name IS NOT NULL THEN li2.name->>'en_US' ELSE NULL END AS AO,
-                    CASE WHEN hfi.document_number IS NOT NULL THEN hfi.document_number ELSE NULL END AS AP,
-                    NULL AS AQ,
-                    NULL AS AR,
-                    NULL AS ASS
-                FROM hr_payslip_line AS hpl
-                    INNER JOIN hr_payslip AS hp ON hp.id = hpl.payslip_id
-                    INNER JOIN hr_contract AS hc ON hc.id = hp.contract_id
-                    INNER JOIN hr_employee AS he ON he.id = hp.employee_id
-                    INNER JOIN res_partner AS rp ON rp.id = he.partner_id
-                    INNER JOIN res_company AS rc ON rc.id = hp.company_id
-                    INNER JOIN l10n_latam_identification_type AS li ON li.id = rp.l10n_latam_identification_type_id
-                    INNER JOIN res_country AS rco ON rco.id = rp.country_id
-                    INNER JOIN res_country_state AS rcoe ON rcoe.id = rp.state_id
-                    INNER JOIN res_city AS rcy ON rcy.id = rp.city_id
-                    INNER JOIN hr_period AS hpe ON hpe.id = hp.period_id
-                    LEFT JOIN hr_family_information AS hfi ON hfi.id = he.family_to_certified
-                    LEFT JOIN l10n_latam_identification_type AS li2 ON li2.id = hfi.l10n_latam_identification_type_id
-                WHERE hpl.name IN (
+                    hpl.AO, hpl.AP, hpl.AQ, hpl.AR, hpl.ASS
+                FROM normalized_payslip_lines AS hpl
+                INNER JOIN (
                     SELECT 
-                        iwc.name
+                        iwc.name, iwc.type, iwc.company_id
                     FROM media_line_concept_rel AS mlcr
                     INNER JOIN income_and_withholding_concepts AS iwc ON iwc.id = mlcr.line_id
                     WHERE concept_id in(
@@ -2152,36 +1642,27 @@
                         WHERE
                             mm.id = {id} AND mmlc.sequence = 'AH'
                     )
-                )
-                AND hp.state = 'paid'
-                AND hp.liquidation_date BETWEEN '{date_from}' AND '{date_to}'
+                ) AS iwc ON iwc.name = hpl.name AND iwc.type = hpl.type AND iwc.company_id = hpl.company_id
                 GROUP BY
-                    rc.informant_entity,
-                    li.dian_code,
-                    rp.vat,
-                    rp.lastname1,
-                    rp.lastname2,
-                    rp.name1,
-                    rp.name2,
-                    rp.street,
-                    rcoe.dian_code,
-                    rcy.dian_code,
-                    rco.medios_code,
-                    li2.name,
-                    hfi.document_number
+                    hpl.A,
+                    hpl.B,
+                    hpl.C,
+                    hpl.D,
+                    hpl.E,
+                    hpl.F,
+                    hpl.G,
+                    hpl.H,
+                    hpl.I,
+                    hpl.J,
+                    hpl.K,
+                    hpl.AO,
+                    hpl.AP,
+                    hpl.AQ,
+                    hpl.AR,
+                    hpl.ASS
                 UNION
                 SELECT
-                    rc.informant_entity AS A,
-                    li.dian_code AS B,
-                    rp.vat AS C,
-                    rp.lastname1 AS D,
-                    COALESCE(rp.lastname2, '') AS E,
-                    rp.name1 AS F,
-                    COALESCE(rp.name2, '') AS G,
-                    rp.street AS H,
-                    SUBSTRING(rcoe.dian_code, 3) AS I,
-                    rcy.dian_code AS J,
-                    rco.medios_code AS K,
+                    hpl.A, hpl.B, hpl.C, hpl.D, hpl.E, hpl.F, hpl.G, hpl.H, hpl.I, hpl.J, hpl.K,
                     0 AS L,
                     0 AS M,
                     0 AS N,
@@ -2211,27 +1692,11 @@
                     0 AS AL,
                     0 AS AM,
                     0 AS AN,
-                    CASE WHEN li2.name IS NOT NULL THEN li2.name->>'en_US' ELSE NULL END AS AO,
-                    CASE WHEN hfi.document_number IS NOT NULL THEN hfi.document_number ELSE NULL END AS AP,
-                    NULL AS AQ,
-                    NULL AS AR,
-                    NULL AS ASS
-                FROM hr_payslip_line AS hpl
-                    INNER JOIN hr_payslip AS hp ON hp.id = hpl.payslip_id
-                    INNER JOIN hr_contract AS hc ON hc.id = hp.contract_id
-                    INNER JOIN hr_employee AS he ON he.id = hp.employee_id
-                    INNER JOIN res_partner AS rp ON rp.id = he.partner_id
-                    INNER JOIN res_company AS rc ON rc.id = hp.company_id
-                    INNER JOIN l10n_latam_identification_type AS li ON li.id = rp.l10n_latam_identification_type_id
-                    INNER JOIN res_country AS rco ON rco.id = rp.country_id
-                    INNER JOIN res_country_state AS rcoe ON rcoe.id = rp.state_id
-                    INNER JOIN res_city AS rcy ON rcy.id = rp.city_id
-                    INNER JOIN hr_period AS hpe ON hpe.id = hp.period_id
-                    LEFT JOIN hr_family_information AS hfi ON hfi.id = he.family_to_certified
-                    LEFT JOIN l10n_latam_identification_type AS li2 ON li2.id = hfi.l10n_latam_identification_type_id
-                WHERE hpl.name IN (
+                    hpl.AO, hpl.AP, hpl.AQ, hpl.AR, hpl.ASS
+                FROM normalized_payslip_lines AS hpl
+                INNER JOIN (
                     SELECT 
-                        iwc.name
+                        iwc.name, iwc.type, iwc.company_id
                     FROM media_line_concept_rel AS mlcr
                     INNER JOIN income_and_withholding_concepts AS iwc ON iwc.id = mlcr.line_id
                     WHERE concept_id in(
@@ -2244,36 +1709,27 @@
                         WHERE
                             mm.id = {id} AND mmlc.sequence = 'AI'
                     )
-                )
-                AND hp.state = 'paid'
-                AND hp.liquidation_date BETWEEN '{date_from}' AND '{date_to}'
+                ) AS iwc ON iwc.name = hpl.name AND iwc.type = hpl.type AND iwc.company_id = hpl.company_id
                 GROUP BY
-                    rc.informant_entity,
-                    li.dian_code,
-                    rp.vat,
-                    rp.lastname1,
-                    rp.lastname2,
-                    rp.name1,
-                    rp.name2,
-                    rp.street,
-                    rcoe.dian_code,
-                    rcy.dian_code,
-                    rco.medios_code,
-                    li2.name,
-                    hfi.document_number
+                    hpl.A,
+                    hpl.B,
+                    hpl.C,
+                    hpl.D,
+                    hpl.E,
+                    hpl.F,
+                    hpl.G,
+                    hpl.H,
+                    hpl.I,
+                    hpl.J,
+                    hpl.K,
+                    hpl.AO,
+                    hpl.AP,
+                    hpl.AQ,
+                    hpl.AR,
+                    hpl.ASS
                 UNION
                 SELECT
-                    rc.informant_entity AS A,
-                    li.dian_code AS B,
-                    rp.vat AS C,
-                    rp.lastname1 AS D,
-                    COALESCE(rp.lastname2, '') AS E,
-                    rp.name1 AS F,
-                    COALESCE(rp.name2, '') AS G,
-                    rp.street AS H,
-                    SUBSTRING(rcoe.dian_code, 3) AS I,
-                    rcy.dian_code AS J,
-                    rco.medios_code AS K,
+                    hpl.A, hpl.B, hpl.C, hpl.D, hpl.E, hpl.F, hpl.G, hpl.H, hpl.I, hpl.J, hpl.K,
                     0 AS L,
                     0 AS M,
                     0 AS N,
@@ -2303,27 +1759,11 @@
                     0 AS AL,
                     0 AS AM,
                     0 AS AN,
-                    CASE WHEN li2.name IS NOT NULL THEN li2.name->>'en_US' ELSE NULL END AS AO,
-                    CASE WHEN hfi.document_number IS NOT NULL THEN hfi.document_number ELSE NULL END AS AP,
-                    NULL AS AQ,
-                    NULL AS AR,
-                    NULL AS ASS
-                FROM hr_payslip_line AS hpl
-                    INNER JOIN hr_payslip AS hp ON hp.id = hpl.payslip_id
-                    INNER JOIN hr_contract AS hc ON hc.id = hp.contract_id
-                    INNER JOIN hr_employee AS he ON he.id = hp.employee_id
-                    INNER JOIN res_partner AS rp ON rp.id = he.partner_id
-                    INNER JOIN res_company AS rc ON rc.id = hp.company_id
-                    INNER JOIN l10n_latam_identification_type AS li ON li.id = rp.l10n_latam_identification_type_id
-                    INNER JOIN res_country AS rco ON rco.id = rp.country_id
-                    INNER JOIN res_country_state AS rcoe ON rcoe.id = rp.state_id
-                    INNER JOIN res_city AS rcy ON rcy.id = rp.city_id
-                    INNER JOIN hr_period AS hpe ON hpe.id = hp.period_id
-                    LEFT JOIN hr_family_information AS hfi ON hfi.id = he.family_to_certified
-                    LEFT JOIN l10n_latam_identification_type AS li2 ON li2.id = hfi.l10n_latam_identification_type_id
-                WHERE hpl.name IN (
+                    hpl.AO, hpl.AP, hpl.AQ, hpl.AR, hpl.ASS
+                FROM normalized_payslip_lines AS hpl
+                INNER JOIN (
                     SELECT 
-                        iwc.name
+                        iwc.name, iwc.type, iwc.company_id
                     FROM media_line_concept_rel AS mlcr
                     INNER JOIN income_and_withholding_concepts AS iwc ON iwc.id = mlcr.line_id
                     WHERE concept_id in(
@@ -2336,36 +1776,27 @@
                         WHERE
                             mm.id = {id} AND mmlc.sequence = 'AJ'
                     )
-                )
-                AND hp.state = 'paid'
-                AND hp.liquidation_date BETWEEN '{date_from}' AND '{date_to}'
+                ) AS iwc ON iwc.name = hpl.name AND iwc.type = hpl.type AND iwc.company_id = hpl.company_id
                 GROUP BY
-                    rc.informant_entity,
-                    li.dian_code,
-                    rp.vat,
-                    rp.lastname1,
-                    rp.lastname2,
-                    rp.name1,
-                    rp.name2,
-                    rp.street,
-                    rcoe.dian_code,
-                    rcy.dian_code,
-                    rco.medios_code,
-                    li2.name,
-                    hfi.document_number
+                    hpl.A,
+                    hpl.B,
+                    hpl.C,
+                    hpl.D,
+                    hpl.E,
+                    hpl.F,
+                    hpl.G,
+                    hpl.H,
+                    hpl.I,
+                    hpl.J,
+                    hpl.K,
+                    hpl.AO,
+                    hpl.AP,
+                    hpl.AQ,
+                    hpl.AR,
+                    hpl.ASS
                 UNION
                 SELECT
-                    rc.informant_entity AS A,
-                    li.dian_code AS B,
-                    rp.vat AS C,
-                    rp.lastname1 AS D,
-                    COALESCE(rp.lastname2, '') AS E,
-                    rp.name1 AS F,
-                    COALESCE(rp.name2, '') AS G,
-                    rp.street AS H,
-                    SUBSTRING(rcoe.dian_code, 3) AS I,
-                    rcy.dian_code AS J,
-                    rco.medios_code AS K,
+                    hpl.A, hpl.B, hpl.C, hpl.D, hpl.E, hpl.F, hpl.G, hpl.H, hpl.I, hpl.J, hpl.K,
                     0 AS L,
                     0 AS M,
                     0 AS N,
@@ -2395,27 +1826,11 @@
                     0 AS AL,
                     0 AS AM,
                     0 AS AN,
-                    CASE WHEN li2.name IS NOT NULL THEN li2.name->>'en_US' ELSE NULL END AS AO,
-                    CASE WHEN hfi.document_number IS NOT NULL THEN hfi.document_number ELSE NULL END AS AP,
-                    NULL AS AQ,
-                    NULL AS AR,
-                    NULL AS ASS
-                FROM hr_payslip_line AS hpl
-                    INNER JOIN hr_payslip AS hp ON hp.id = hpl.payslip_id
-                    INNER JOIN hr_contract AS hc ON hc.id = hp.contract_id
-                    INNER JOIN hr_employee AS he ON he.id = hp.employee_id
-                    INNER JOIN res_partner AS rp ON rp.id = he.partner_id
-                    INNER JOIN res_company AS rc ON rc.id = hp.company_id
-                    INNER JOIN l10n_latam_identification_type AS li ON li.id = rp.l10n_latam_identification_type_id
-                    INNER JOIN res_country AS rco ON rco.id = rp.country_id
-                    INNER JOIN res_country_state AS rcoe ON rcoe.id = rp.state_id
-                    INNER JOIN res_city AS rcy ON rcy.id = rp.city_id
-                    INNER JOIN hr_period AS hpe ON hpe.id = hp.period_id
-                    LEFT JOIN hr_family_information AS hfi ON hfi.id = he.family_to_certified
-                    LEFT JOIN l10n_latam_identification_type AS li2 ON li2.id = hfi.l10n_latam_identification_type_id
-                WHERE hpl.name IN (
+                    hpl.AO, hpl.AP, hpl.AQ, hpl.AR, hpl.ASS
+                FROM normalized_payslip_lines AS hpl
+                INNER JOIN (
                     SELECT 
-                        iwc.name
+                        iwc.name, iwc.type, iwc.company_id
                     FROM media_line_concept_rel AS mlcr
                     INNER JOIN income_and_withholding_concepts AS iwc ON iwc.id = mlcr.line_id
                     WHERE concept_id in(
@@ -2428,36 +1843,27 @@
                         WHERE
                             mm.id = {id} AND mmlc.sequence = 'AK'
                     )
-                )
-                AND hp.state = 'paid'
-                AND hp.liquidation_date BETWEEN '{date_from}' AND '{date_to}'
+                ) AS iwc ON iwc.name = hpl.name AND iwc.type = hpl.type AND iwc.company_id = hpl.company_id
                 GROUP BY
-                    rc.informant_entity,
-                    li.dian_code,
-                    rp.vat,
-                    rp.lastname1,
-                    rp.lastname2,
-                    rp.name1,
-                    rp.name2,
-                    rp.street,
-                    rcoe.dian_code,
-                    rcy.dian_code,
-                    rco.medios_code,
-                    li2.name,
-                    hfi.document_number
+                    hpl.A,
+                    hpl.B,
+                    hpl.C,
+                    hpl.D,
+                    hpl.E,
+                    hpl.F,
+                    hpl.G,
+                    hpl.H,
+                    hpl.I,
+                    hpl.J,
+                    hpl.K,
+                    hpl.AO,
+                    hpl.AP,
+                    hpl.AQ,
+                    hpl.AR,
+                    hpl.ASS
                 UNION
                 SELECT
-                    rc.informant_entity AS A,
-                    li.dian_code AS B,
-                    rp.vat AS C,
-                    rp.lastname1 AS D,
-                    COALESCE(rp.lastname2, '') AS E,
-                    rp.name1 AS F,
-                    COALESCE(rp.name2, '') AS G,
-                    rp.street AS H,
-                    SUBSTRING(rcoe.dian_code, 3) AS I,
-                    rcy.dian_code AS J,
-                    rco.medios_code AS K,
+                    hpl.A, hpl.B, hpl.C, hpl.D, hpl.E, hpl.F, hpl.G, hpl.H, hpl.I, hpl.J, hpl.K,
                     0 AS L,
                     0 AS M,
                     0 AS N,
@@ -2487,27 +1893,11 @@
                     SUM(hpl.total) AS AL,
                     0 AS AM,
                     0 AS AN,
-                    CASE WHEN li2.name IS NOT NULL THEN li2.name->>'en_US' ELSE NULL END AS AO,
-                    CASE WHEN hfi.document_number IS NOT NULL THEN hfi.document_number ELSE NULL END AS AP,
-                    NULL AS AQ,
-                    NULL AS AR,
-                    NULL AS ASS
-                FROM hr_payslip_line AS hpl
-                    INNER JOIN hr_payslip AS hp ON hp.id = hpl.payslip_id
-                    INNER JOIN hr_contract AS hc ON hc.id = hp.contract_id
-                    INNER JOIN hr_employee AS he ON he.id = hp.employee_id
-                    INNER JOIN res_partner AS rp ON rp.id = he.partner_id
-                    INNER JOIN res_company AS rc ON rc.id = hp.company_id
-                    INNER JOIN l10n_latam_identification_type AS li ON li.id = rp.l10n_latam_identification_type_id
-                    INNER JOIN res_country AS rco ON rco.id = rp.country_id
-                    INNER JOIN res_country_state AS rcoe ON rcoe.id = rp.state_id
-                    INNER JOIN res_city AS rcy ON rcy.id = rp.city_id
-                    INNER JOIN hr_period AS hpe ON hpe.id = hp.period_id
-                    LEFT JOIN hr_family_information AS hfi ON hfi.id = he.family_to_certified
-                    LEFT JOIN l10n_latam_identification_type AS li2 ON li2.id = hfi.l10n_latam_identification_type_id
-                WHERE hpl.name IN (
+                    hpl.AO, hpl.AP, hpl.AQ, hpl.AR, hpl.ASS
+                FROM normalized_payslip_lines AS hpl
+                INNER JOIN (
                     SELECT 
-                        iwc.name
+                        iwc.name, iwc.type, iwc.company_id
                     FROM media_line_concept_rel AS mlcr
                     INNER JOIN income_and_withholding_concepts AS iwc ON iwc.id = mlcr.line_id
                     WHERE concept_id in(
@@ -2520,36 +1910,27 @@
                         WHERE
                             mm.id = {id} AND mmlc.sequence = 'AL'
                     )
-                )
-                AND hp.state = 'paid'
-                AND hp.liquidation_date BETWEEN '{date_from}' AND '{date_to}'
+                ) AS iwc ON iwc.name = hpl.name AND iwc.type = hpl.type AND iwc.company_id = hpl.company_id
                 GROUP BY
-                    rc.informant_entity,
-                    li.dian_code,
-                    rp.vat,
-                    rp.lastname1,
-                    rp.lastname2,
-                    rp.name1,
-                    rp.name2,
-                    rp.street,
-                    rcoe.dian_code,
-                    rcy.dian_code,
-                    rco.medios_code,
-                    li2.name,
-                    hfi.document_number
+                    hpl.A,
+                    hpl.B,
+                    hpl.C,
+                    hpl.D,
+                    hpl.E,
+                    hpl.F,
+                    hpl.G,
+                    hpl.H,
+                    hpl.I,
+                    hpl.J,
+                    hpl.K,
+                    hpl.AO,
+                    hpl.AP,
+                    hpl.AQ,
+                    hpl.AR,
+                    hpl.ASS
                 UNION
                 SELECT
-                    rc.informant_entity AS A,
-                    li.dian_code AS B,
-                    rp.vat AS C,
-                    rp.lastname1 AS D,
-                    COALESCE(rp.lastname2, '') AS E,
-                    rp.name1 AS F,
-                    COALESCE(rp.name2, '') AS G,
-                    rp.street AS H,
-                    SUBSTRING(rcoe.dian_code, 3) AS I,
-                    rcy.dian_code AS J,
-                    rco.medios_code AS K,
+                    hpl.A, hpl.B, hpl.C, hpl.D, hpl.E, hpl.F, hpl.G, hpl.H, hpl.I, hpl.J, hpl.K,
                     0 AS L,
                     0 AS M,
                     0 AS N,
@@ -2579,27 +1960,11 @@
                     0 AS AL,
                     SUM(hpl.total) AS AM,
                     0 AS AN,
-                    CASE WHEN li2.name IS NOT NULL THEN li2.name->>'en_US' ELSE NULL END AS AO,
-                    CASE WHEN hfi.document_number IS NOT NULL THEN hfi.document_number ELSE NULL END AS AP,
-                    NULL AS AQ,
-                    NULL AS AR,
-                    NULL AS ASS
-                FROM hr_payslip_line AS hpl
-                    INNER JOIN hr_payslip AS hp ON hp.id = hpl.payslip_id
-                    INNER JOIN hr_contract AS hc ON hc.id = hp.contract_id
-                    INNER JOIN hr_employee AS he ON he.id = hp.employee_id
-                    INNER JOIN res_partner AS rp ON rp.id = he.partner_id
-                    INNER JOIN res_company AS rc ON rc.id = hp.company_id
-                    INNER JOIN l10n_latam_identification_type AS li ON li.id = rp.l10n_latam_identification_type_id
-                    INNER JOIN res_country AS rco ON rco.id = rp.country_id
-                    INNER JOIN res_country_state AS rcoe ON rcoe.id = rp.state_id
-                    INNER JOIN res_city AS rcy ON rcy.id = rp.city_id
-                    INNER JOIN hr_period AS hpe ON hpe.id = hp.period_id
-                    LEFT JOIN hr_family_information AS hfi ON hfi.id = he.family_to_certified
-                    LEFT JOIN l10n_latam_identification_type AS li2 ON li2.id = hfi.l10n_latam_identification_type_id
-                WHERE hpl.name IN (
+                    hpl.AO, hpl.AP, hpl.AQ, hpl.AR, hpl.ASS
+                FROM normalized_payslip_lines AS hpl
+                INNER JOIN (
                     SELECT 
-                        iwc.name
+                        iwc.name, iwc.type, iwc.company_id
                     FROM media_line_concept_rel AS mlcr
                     INNER JOIN income_and_withholding_concepts AS iwc ON iwc.id = mlcr.line_id
                     WHERE concept_id in(
@@ -2612,36 +1977,27 @@
                         WHERE
                             mm.id = {id} AND mmlc.sequence = 'AM'
                     )
-                )
-                AND hp.state = 'paid'
-                AND hp.liquidation_date BETWEEN '{date_from}' AND '{date_to}'
+                ) AS iwc ON iwc.name = hpl.name AND iwc.type = hpl.type AND iwc.company_id = hpl.company_id
                 GROUP BY
-                    rc.informant_entity,
-                    li.dian_code,
-                    rp.vat,
-                    rp.lastname1,
-                    rp.lastname2,
-                    rp.name1,
-                    rp.name2,
-                    rp.street,
-                    rcoe.dian_code,
-                    rcy.dian_code,
-                    rco.medios_code,
-                    li2.name,
-                    hfi.document_number
+                    hpl.A,
+                    hpl.B,
+                    hpl.C,
+                    hpl.D,
+                    hpl.E,
+                    hpl.F,
+                    hpl.G,
+                    hpl.H,
+                    hpl.I,
+                    hpl.J,
+                    hpl.K,
+                    hpl.AO,
+                    hpl.AP,
+                    hpl.AQ,
+                    hpl.AR,
+                    hpl.ASS
                 UNION
                 SELECT
-                    rc.informant_entity AS A,
-                    li.dian_code AS B,
-                    rp.vat AS C,
-                    rp.lastname1 AS D,
-                    COALESCE(rp.lastname2, '') AS E,
-                    rp.name1 AS F,
-                    COALESCE(rp.name2, '') AS G,
-                    rp.street AS H,
-                    SUBSTRING(rcoe.dian_code, 3) AS I,
-                    rcy.dian_code AS J,
-                    rco.medios_code AS K,
+                    hpl.A, hpl.B, hpl.C, hpl.D, hpl.E, hpl.F, hpl.G, hpl.H, hpl.I, hpl.J, hpl.K,
                     0 AS L,
                     0 AS M,
                     0 AS N,
@@ -2670,28 +2026,15 @@
                     0 AS AK,
                     0 AS AL,
                     0 AS AM,
-                    SUM(hpl.total) / hc.worked_days * 30 AS AN,
-                    CASE WHEN li2.name IS NOT NULL THEN li2.name->>'en_US' ELSE NULL END AS AO,
-                    CASE WHEN hfi.document_number IS NOT NULL THEN hfi.document_number ELSE NULL END AS AP,
-                    NULL AS AQ,
-                    NULL AS AR,
-                    NULL AS ASS
-                FROM hr_payslip_line AS hpl
-                    INNER JOIN hr_payslip AS hp ON hp.id = hpl.payslip_id
-                    INNER JOIN hr_contract AS hc ON hc.id = hp.contract_id
-                    INNER JOIN hr_employee AS he ON he.id = hp.employee_id
-                    INNER JOIN res_partner AS rp ON rp.id = he.partner_id
-                    INNER JOIN res_company AS rc ON rc.id = hp.company_id
-                    INNER JOIN l10n_latam_identification_type AS li ON li.id = rp.l10n_latam_identification_type_id
-                    INNER JOIN res_country AS rco ON rco.id = rp.country_id
-                    INNER JOIN res_country_state AS rcoe ON rcoe.id = rp.state_id
-                    INNER JOIN res_city AS rcy ON rcy.id = rp.city_id
-                    INNER JOIN hr_period AS hpe ON hpe.id = hp.period_id
-                    LEFT JOIN hr_family_information AS hfi ON hfi.id = he.family_to_certified
-                    LEFT JOIN l10n_latam_identification_type AS li2 ON li2.id = hfi.l10n_latam_identification_type_id
-                WHERE hpl.name IN (
+                    CASE
+                        WHEN hpl.worked_days = 0 THEN 0
+                        ELSE SUM(hpl.total) / hpl.worked_days * 30
+                    END AS AN,
+                    hpl.AO, hpl.AP, hpl.AQ, hpl.AR, hpl.ASS
+                FROM normalized_payslip_lines AS hpl
+                INNER JOIN (
                     SELECT 
-                        iwc.name
+                        iwc.name, iwc.type, iwc.company_id
                     FROM media_line_concept_rel AS mlcr
                     INNER JOIN income_and_withholding_concepts AS iwc ON iwc.id = mlcr.line_id
                     WHERE concept_id in(
@@ -2704,24 +2047,28 @@
                         WHERE
                             mm.id = {id} AND mmlc.sequence = 'AN'
                     )
-                )
-                AND hp.state = 'paid'
-                AND hp.liquidation_date BETWEEN '{date_from_an}' AND '{date_to}'
+                ) AS iwc ON iwc.name = hpl.name AND iwc.type = hpl.type AND iwc.company_id = hpl.company_id
+                -- AN es el promedio de los ultimos seis meses: worked_days se calcula
+                -- sobre ese rango, la suma tambien debe limitarse a el.
+                WHERE hpl.period_end &gt;= '{date_from_an}'
                 GROUP BY
-                    rc.informant_entity,
-                    li.dian_code,
-                    rp.vat,
-                    rp.lastname1,
-                    rp.lastname2,
-                    rp.name1,
-                    rp.name2,
-                    rp.street,
-                    rcoe.dian_code,
-                    rcy.dian_code,
-                    rco.medios_code,
-                    li2.name,
-                    hfi.document_number,
-                    hc.worked_days
+                    hpl.A,
+                    hpl.B,
+                    hpl.C,
+                    hpl.D,
+                    hpl.E,
+                    hpl.F,
+                    hpl.G,
+                    hpl.H,
+                    hpl.I,
+                    hpl.J,
+                    hpl.K,
+                    hpl.AO,
+                    hpl.AP,
+                    hpl.AQ,
+                    hpl.AR,
+                    hpl.ASS,
+                    hpl.worked_days
             ) AS data_payroll
             GROUP BY
                 A,

@@ -1,0 +1,168 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<odoo noupdate="1">
+    <!-- Encuesta de satisfacción del desarrollo - para uso interno del consultor -->
+    <record id="survey_task_satisfaction" model="survey.survey">
+        <field name="title">Encuesta de Satisfacción del Desarrollo</field>
+        <field name="description" type="html">
+            <p>Esta encuesta permite evaluar la calidad del desarrollo entregado.
+            Por favor responda todas las preguntas para ayudarnos a mejorar continuamente
+            nuestros procesos de desarrollo.</p>
+        </field>
+        <field name="scoring_type">no_scoring</field>
+        <field name="questions_layout">page_per_section</field>
+        <field name="is_attempts_limited" eval="False"/>
+    </record>
+
+    <!-- Sección 1: Calidad del desarrollo -->
+    <record id="survey_section_calidad" model="survey.question">
+        <field name="survey_id" ref="survey_task_satisfaction"/>
+        <field name="title">Calidad del Desarrollo</field>
+        <field name="is_page" eval="True"/>
+        <field name="sequence">1</field>
+    </record>
+
+    <record id="survey_q1_cumplimiento_requisitos" model="survey.question">
+        <field name="survey_id" ref="survey_task_satisfaction"/>
+        <field name="title">¿El desarrollo cumplió con todos los requisitos definidos en la descripción de la tarea?</field>
+        <field name="question_type">simple_choice</field>
+        <field name="is_page" eval="False"/>
+        <field name="sequence">2</field>
+        <field name="suggested_answer_ids" eval="[
+            (0, 0, {'value': 'Sí, cumplió completamente', 'sequence': 1}),
+            (0, 0, {'value': 'Cumplió parcialmente (faltaron detalles menores)', 'sequence': 2}),
+            (0, 0, {'value': 'Cumplió con ajustes (se requirieron correcciones)', 'sequence': 3}),
+            (0, 0, {'value': 'No cumplió (se requirió rehacer)', 'sequence': 4}),
+        ]"/>
+    </record>
+
+    <record id="survey_q2_calidad_codigo" model="survey.question">
+        <field name="survey_id" ref="survey_task_satisfaction"/>
+        <field name="title">¿Cómo califica la calidad técnica del desarrollo entregado?</field>
+        <field name="question_type">simple_choice</field>
+        <field name="is_page" eval="False"/>
+        <field name="sequence">3</field>
+        <field name="suggested_answer_ids" eval="[
+            (0, 0, {'value': 'Excelente - Código limpio, bien documentado y sin errores', 'sequence': 1}),
+            (0, 0, {'value': 'Bueno - Funcional con pequeñas observaciones', 'sequence': 2}),
+            (0, 0, {'value': 'Regular - Funcional pero con deuda técnica', 'sequence': 3}),
+            (0, 0, {'value': 'Deficiente - Requirió múltiples correcciones', 'sequence': 4}),
+        ]"/>
+    </record>
+
+    <record id="survey_q3_pruebas" model="survey.question">
+        <field name="survey_id" ref="survey_task_satisfaction"/>
+        <field name="title">¿El desarrollo pasó sin problemas la etapa de pruebas funcionales?</field>
+        <field name="question_type">simple_choice</field>
+        <field name="is_page" eval="False"/>
+        <field name="sequence">4</field>
+        <field name="suggested_answer_ids" eval="[
+            (0, 0, {'value': 'Sí, aprobó las pruebas a la primera', 'sequence': 1}),
+            (0, 0, {'value': 'Aprobó con observaciones menores (1-2 ajustes)', 'sequence': 2}),
+            (0, 0, {'value': 'Requirió correcciones (3-5 iteraciones)', 'sequence': 3}),
+            (0, 0, {'value': 'Requirió refactorización o rediseño', 'sequence': 4}),
+        ]"/>
+    </record>
+
+    <!-- Sección 2: Proceso y comunicación -->
+    <record id="survey_section_proceso" model="survey.question">
+        <field name="survey_id" ref="survey_task_satisfaction"/>
+        <field name="title">Proceso y Comunicación</field>
+        <field name="is_page" eval="True"/>
+        <field name="sequence">5</field>
+    </record>
+
+    <record id="survey_q4_tiempos" model="survey.question">
+        <field name="survey_id" ref="survey_task_satisfaction"/>
+        <field name="title">¿El desarrollo fue entregado dentro del tiempo estimado?</field>
+        <field name="question_type">simple_choice</field>
+        <field name="is_page" eval="False"/>
+        <field name="sequence">6</field>
+        <field name="suggested_answer_ids" eval="[
+            (0, 0, {'value': 'Sí, entregado a tiempo o antes', 'sequence': 1}),
+            (0, 0, {'value': 'Leve retraso (menos de 1 día adicional)', 'sequence': 2}),
+            (0, 0, {'value': 'Retraso moderado (1-3 días adicionales)', 'sequence': 3}),
+            (0, 0, {'value': 'Retraso significativo (más de 3 días)', 'sequence': 4}),
+        ]"/>
+    </record>
+
+    <record id="survey_q5_comunicacion" model="survey.question">
+        <field name="survey_id" ref="survey_task_satisfaction"/>
+        <field name="title">¿Cómo fue la comunicación del desarrollador durante el proceso?</field>
+        <field name="question_type">simple_choice</field>
+        <field name="is_page" eval="False"/>
+        <field name="sequence">7</field>
+        <field name="suggested_answer_ids" eval="[
+            (0, 0, {'value': 'Excelente - Comunicación proactiva y clara', 'sequence': 1}),
+            (0, 0, {'value': 'Buena - Respondió oportunamente', 'sequence': 2}),
+            (0, 0, {'value': 'Regular - Comunicación tardía o poco clara', 'sequence': 3}),
+            (0, 0, {'value': 'Deficiente - Difícil de contactar o sin retroalimentación', 'sequence': 4}),
+        ]"/>
+    </record>
+
+    <record id="survey_q6_claridad_requisitos" model="survey.question">
+        <field name="survey_id" ref="survey_task_satisfaction"/>
+        <field name="title">¿La descripción de la tarea fue suficientemente clara para el desarrollo?</field>
+        <field name="question_type">simple_choice</field>
+        <field name="is_page" eval="False"/>
+        <field name="sequence">8</field>
+        <field name="suggested_answer_ids" eval="[
+            (0, 0, {'value': 'Sí, muy clara y completa', 'sequence': 1}),
+            (0, 0, {'value': 'Suficiente, con pocas aclaraciones necesarias', 'sequence': 2}),
+            (0, 0, {'value': 'Incompleta, requirió muchas aclaraciones', 'sequence': 3}),
+            (0, 0, {'value': 'Muy deficiente, causó retrasos y reprocesos', 'sequence': 4}),
+        ]"/>
+    </record>
+
+    <!-- Sección 3: Valoración global -->
+    <record id="survey_section_valoracion" model="survey.question">
+        <field name="survey_id" ref="survey_task_satisfaction"/>
+        <field name="title">Valoracion Global</field>
+        <field name="is_page" eval="True"/>
+        <field name="sequence">9</field>
+    </record>
+
+    <record id="survey_q7_satisfaccion_general" model="survey.question">
+        <field name="survey_id" ref="survey_task_satisfaction"/>
+        <field name="title">En general, ¿cuál es su nivel de satisfacción con el desarrollo entregado?</field>
+        <field name="question_type">simple_choice</field>
+        <field name="is_page" eval="False"/>
+        <field name="sequence">10</field>
+        <field name="suggested_answer_ids" eval="[
+            (0, 0, {'value': '5 - Muy satisfecho', 'sequence': 1}),
+            (0, 0, {'value': '4 - Satisfecho', 'sequence': 2}),
+            (0, 0, {'value': '3 - Neutral', 'sequence': 3}),
+            (0, 0, {'value': '2 - Insatisfecho', 'sequence': 4}),
+            (0, 0, {'value': '1 - Muy insatisfecho', 'sequence': 5}),
+        ]"/>
+    </record>
+
+    <record id="survey_q8_fortalezas" model="survey.question">
+        <field name="survey_id" ref="survey_task_satisfaction"/>
+        <field name="title">¿Qué aspectos positivos destacaría del desarrollo?</field>
+        <field name="question_type">text_box</field>
+        <field name="is_page" eval="False"/>
+        <field name="sequence">11</field>
+    </record>
+
+    <record id="survey_q9_mejoras" model="survey.question">
+        <field name="survey_id" ref="survey_task_satisfaction"/>
+        <field name="title">¿Qué aspectos se pueden mejorar para futuros desarrollos?</field>
+        <field name="question_type">text_box</field>
+        <field name="is_page" eval="False"/>
+        <field name="sequence">12</field>
+    </record>
+
+    <record id="survey_q10_recomendaria" model="survey.question">
+        <field name="survey_id" ref="survey_task_satisfaction"/>
+        <field name="title">¿Recomendaría mantener al desarrollador asignado a este tipo de tareas?</field>
+        <field name="question_type">simple_choice</field>
+        <field name="is_page" eval="False"/>
+        <field name="sequence">13</field>
+        <field name="suggested_answer_ids" eval="[
+            (0, 0, {'value': 'Sí, definitivamente', 'sequence': 1}),
+            (0, 0, {'value': 'Sí, con algunas observaciones', 'sequence': 2}),
+            (0, 0, {'value': 'Depende del tipo de tarea', 'sequence': 3}),
+            (0, 0, {'value': 'No, necesita refuerzo en este tipo de desarrollos', 'sequence': 4}),
+        ]"/>
+    </record>
+</odoo>

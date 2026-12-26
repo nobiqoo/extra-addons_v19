@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Mínimos de corte que KISS lee con config_corte. -->
+    <record id="view_safra_fabric_form_kiss" model="ir.ui.view">
+        <field name="name">safra.fabric.form.kiss</field>
+        <field name="model">safra.fabric</field>
+        <field name="inherit_id" ref="website_quotes_safra.view_safra_fabric_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//notebook" position="inside">
+                <page string="Corte en KISS" name="corte_kiss" invisible="not es_tela">
+                    <group>
+                        <group>
+                            <field name="safra_min_retazo_ancho"/>
+                            <field name="safra_min_retazo_alto"/>
+                            <field name="safra_min_final_rollo"/>
+                        </group>
+                    </group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Campo del contrato OrderList que recibe el valor de este campo del cotizador. -->
+    <record id="view_safra_field_form_kiss" model="ir.ui.view">
+        <field name="name">safra.field.form.kiss</field>
+        <field name="model">safra.field</field>
+        <field name="inherit_id" ref="website_quotes_safra.view_safra_field_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='help_text']" position="after">
+                <field name="safra_kiss_udf" placeholder="Vacío: solo el campo U_ por defecto"/>
+                <field name="safra_kiss_udf_defecto" invisible="not safra_kiss_udf_defecto"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_safra_field_tree_kiss" model="ir.ui.view">
+        <field name="name">safra.field.list.kiss</field>
+        <field name="model">safra.field</field>
+        <field name="inherit_id" ref="website_quotes_safra.view_safra_field_tree"/>
+        <field name="arch" type="xml">
+            <xpath expr="//list" position="inside">
+                <field name="safra_kiss_udf" optional="hide"/>
+                <field name="safra_kiss_udf_defecto" optional="hide"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

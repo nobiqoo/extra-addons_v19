@@ -25,8 +25,13 @@ class WkSchoolColomboCertificateWizard(models.TransientModel):
     _name = 'wk.school.colombo.certificate.wizard'
     _description = 'Generar Certificados Académicos'
 
+    # Sesión 12-nov-2026: "Programa" es la Modalidad y filtra los Niveles y
+    # los estudiantes elegibles. El Tipo de programa sigue decidiendo si el
+    # certificado es Avanzado.
+    modality_id = fields.Many2one(
+        'wk.school.colombo.class.modality', string="Programa")
     program_type_id = fields.Many2one(
-        'wk.school.colombo.program.type', string="Programa / Módulo",
+        'wk.school.colombo.program.type', string="Tipo de programa",
         required=True)
     is_advanced = fields.Boolean(
         related='program_type_id.is_advanced_program', readonly=True)
@@ -34,7 +39,9 @@ class WkSchoolColomboCertificateWizard(models.TransientModel):
     # -- Modo regular (Inglés Básico/Intermedio) ---------------------------
     population_type = fields.Selection(
         POPULATION_TYPE_SELECTION, string="Tipo de población")
-    grade_id = fields.Many2one('wk.school.grade', string="Nivel")
+    grade_id = fields.Many2one(
+        'wk.school.grade', string="Nivel",
+        domain="modality_id and [('modality_ids', 'in', modality_id)] or []")
 
     # -- Modo Avanzado ------------------------------------------------------
     populate_class_id = fields.Many2one(
@@ -67,23 +74,55 @@ class WkSchoolColomboCertificateWizard(models.TransientModel):
         default=lambda self: fields.Date.context_today(self))
     lugar_expedicion = fields.Char(string="Lugar de expedición", required=True)
 
+    texto_adicional = fields.Text(
+        string="Texto adicional (énfasis / habilidades)",
+        help="Solo Programa Avanzado: se imprime debajo del nombre del curso.")
     libro_folio_mode = fields.Selection(
-        LIBRO_FOLIO_MODE_SELECTION, string="Libro/Folio/Consecutivo",
+        LIBRO_FOLIO_MODE_SELECTION, string="Libro/Folio/Acta",
         default='comun')
     libro = fields.Char(string="Libro")
     folio = fields.Char(string="Folio")
-    consecutivo = fields.Char(string="Consecutivo")
+    consecutivo = fields.Char(string="Acta")
     line_ids = fields.One2many(
         'wk.school.colombo.certificate.wizard.line', 'wizard_id',
-        string="Libro/Folio/Consecutivo por estudiante")
+        string="Libro/Folio/Acta por estudiante")
 
-    @api.depends('program_type_id', 'population_type', 'grade_id', 'sede_id',
-                 'is_advanced', 'populate_class_id')
+    @api.onchange('modality_id')
+    def _onchange_modality_clear_grade(self):
+        if (self.modality_id and self.grade_id
+                and self.modality_id not in self.grade_id.modality_ids):
+            self.grade_id = False
+
+    def _wk_class_in_dates(self, klass):
+        """¿La clase se cruza con el rango de fechas del asistente?
+
+        Sesión 3 Colombo, punto 11: las fechas del curso son un filtro más
+        de la selección de estudiantes. Sin fechas, no filtra.
+        """
+        self.ensure_one()
+        if self.date_from and klass.end_date and klass.end_date < self.date_from:
+            return False
+        if self.date_to and klass.start_date and klass.start_date > self.date_to:
+            return False
+        return True
+
+    @api.depends('program_type_id', 'modality_id', 'population_type',
+                 'grade_id', 'sede_id', 'is_advanced', 'populate_class_id',
+                 'date_from', 'date_to')
     def _compute_eligible_student_ids(self):
         for wizard in self:
+            # Sesión 12-nov-2026: solo reciben certificado los estudiantes con
+            # resultado Aprobado y pago completo, y nunca los del examen de
+            # clasificación.
             if wizard.is_advanced:
-                wizard.eligible_student_ids = (
-                    wizard.populate_class_id.enrolled_student_ids)
+                klass = wizard.populate_class_id
+                if (klass.is_classification_exam_class
+                        or not wizard._wk_class_in_dates(klass)):
+                    wizard.eligible_student_ids = False
+                    continue
+                wizard.eligible_student_ids = klass.student_ids.filtered(
+                    lambda s: s.enrollment_id.academic_result == 'approved'
+                    and s.enrollment_id.fee_status == 'fully').student_id
                 continue
             if not (wizard.program_type_id and wizard.population_type
                     and wizard.grade_id and wizard.sede_id):
@@ -94,13 +133,30 @@ class WkSchoolColomboCertificateWizard(models.TransientModel):
             # nunca a la Inscripción (ver wizard/enroll_wizard.py::
             # _wk_copy_application_fields_to_student)-, así que el Programa
             # se filtra a través del Estudiante.
-            enrollments = self.env['student.enrollment'].search([
+            domain = [
                 ('student_id.program_type_id', '=', wizard.program_type_id.id),
                 ('population_type', '=', wizard.population_type),
                 ('grade_id', '=', wizard.grade_id.id),
                 ('sede_id', '=', wizard.sede_id.id),
                 ('academic_result', '=', 'approved'),
-            ])
+                ('fee_status', '=', 'fully'),
+            ]
+            if wizard.modality_id:
+                domain.append(('modality_id', '=', wizard.modality_id.id))
+            enrollments = self.env['student.enrollment'].search(domain)
+            exam_subjects = self.env['wk.school.class'].search(
+                [('is_classification_exam_class', '=', True)]).student_ids
+            enrollments = enrollments.filtered(
+                lambda e: not (e.student_subject_ids
+                               and e.student_subject_ids <= exam_subjects))
+            if wizard.date_from or wizard.date_to:
+                # Solo inscripciones con alguna clase cuyas fechas se cruzan
+                # con el rango pedido.
+                Klass = self.env['wk.school.class']
+                enrollments = enrollments.filtered(lambda e: any(
+                    wizard._wk_class_in_dates(k)
+                    for k in Klass.search(
+                        [('student_ids', 'in', e.student_subject_ids.ids)])))
             wizard.eligible_student_ids = enrollments.student_id
 
     @api.onchange('sede_id')
@@ -172,7 +228,7 @@ class WkSchoolColomboCertificateWizard(models.TransientModel):
                     missing_libro_folio.append(student.name)
             if missing_libro_folio:
                 raise UserError(_(
-                    "Falta Libro, Folio o Consecutivo para: %s"
+                    "Falta Libro, Folio o Acta para: %s"
                 ) % ', '.join(missing_libro_folio))
 
         vals_list = []
@@ -183,6 +239,12 @@ class WkSchoolColomboCertificateWizard(models.TransientModel):
             vals_list.append({
                 'student_id': student.id,
                 'program_type_id': self.program_type_id.id,
+                'modality_id': self.modality_id.id,
+                'course_name': (
+                    self.populate_class_id.name if self.is_advanced
+                    else self.grade_id.name),
+                'texto_adicional': (
+                    self.texto_adicional if self.is_advanced else False),
                 'grade_id': self.grade_id.id if not self.is_advanced else False,
                 'sede_id': self.sede_id.id,
                 'population_type': (
@@ -239,11 +301,11 @@ class WkSchoolColomboCertificateWizard(models.TransientModel):
 
 
 class WkSchoolColomboCertificateWizardLine(models.TransientModel):
-    """Libro/Folio/Consecutivo individual por estudiante (2.15): solo se usa
+    """Libro/Folio/Acta individual por estudiante (2.15): solo se usa
     cuando, en una generación grupal, esos valores varían por estudiante."""
 
     _name = 'wk.school.colombo.certificate.wizard.line'
-    _description = 'Libro/Folio/Consecutivo por estudiante (Certificados)'
+    _description = 'Libro/Folio/Acta por estudiante (Certificados)'
 
     wizard_id = fields.Many2one(
         'wk.school.colombo.certificate.wizard', required=True, ondelete='cascade')
@@ -251,4 +313,4 @@ class WkSchoolColomboCertificateWizardLine(models.TransientModel):
         'student.student', string="Estudiante", required=True)
     libro = fields.Char(string="Libro")
     folio = fields.Char(string="Folio")
-    consecutivo = fields.Char(string="Consecutivo")
+    consecutivo = fields.Char(string="Acta")

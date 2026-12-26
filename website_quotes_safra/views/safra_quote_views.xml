@@ -79,10 +79,21 @@
                         <!-- Revisión 17-sep: «Colores» es impreciso — son
                              atributos/variables (perfiles, sesgos, etc.). -->
                         <page string="Atributos / Variables">
-                            <!-- Los archivados se muestran en gris para poder
-                                 reactivarlos con «Activo». -->
-                            <field name="color_todos_ids">
+                            <!-- 12-nov (Safra): solo las líneas activas. 25-nov (hallazgo
+                                 R-028): con «Ver archivadas» se ven también las quitadas del
+                                 portal, en gris y sin «Activo», para su trazabilidad. Se
+                                 ordenan arrastrándolas (orden del portal, R-032/R-033). -->
+                            <div class="d-flex align-items-center gap-2 mb-2">
+                                <field name="ver_archivadas" widget="boolean_toggle" nolabel="1"/>
+                                <label for="ver_archivadas"/>
+                            </div>
+                            <field name="color_ids" invisible="ver_archivadas">
                                 <list editable="bottom" decoration-muted="not active">
+                                    <field name="sequence" widget="handle"/>
+                                    <!-- 19-nov: el portal guarda como «ref-<id>» las líneas que
+                                         el código del artículo no distingue (mismo artículo,
+                                         rieles, controles). -->
+                                    <field name="codigo_linea" optional="show"/>
                                     <!-- Pendientes 24-sep (10.1): lo que se
                                          asocia es el PRODUCTO del maestro. -->
                                     <field name="product_tmpl_id" string="Producto"/>
@@ -92,6 +103,8 @@
                                     <field name="image" widget="image" options="{'size': [0, 40]}" optional="show"/>
                                     <field name="u_color_id"/>
                                     <field name="etiqueta" optional="show"/>
+                                    <field name="no_estampable" optional="show" column_invisible="not parent.is_printable"/>
+                                    <field name="no_texturizable" optional="show" column_invisible="not parent.is_texturable"/>
                                     <field name="archivado_por" optional="show"/>
                                     <field name="system_ids" widget="many2many_tags" optional="show"
                                            options="{'no_create': True}"/>
@@ -105,6 +118,8 @@
                                            column_invisible="not parent.es_control"
                                            options="{'no_create': True}"/>
                                     <field name="canales" column_invisible="not parent.es_control and not parent.es_riel"/>
+                                    <!-- Hallazgo R-077: la opción de control que da el descuento del motor sin control. -->
+                                    <field name="con_descuento_sin_control" column_invisible="not parent.es_control"/>
                                     <!-- Sprint 1.5 (fila 99): rieles — vías y Riel Velcrado. -->
                                     <field name="velcrado" column_invisible="not parent.es_riel"/>
                                     <!-- Sprint 1.2 (pendiente 13-oct): motores — módulo RF y
@@ -115,6 +130,68 @@
                                     <field name="requiere_cargador" column_invisible="not parent.es_motor"/>
                                     <field name="cargador_item_id" column_invisible="not parent.es_motor"
                                            invisible="not requiere_cargador" options="{'no_create': True}"/>
+                                    <field name="control_defecto_id" column_invisible="not parent.es_motor"
+                                           options="{'no_create': True}" placeholder="Ninguno"/>
+                                    <!-- Hallazgo R-034: la línea solo con lo elegido en otros campos
+                                         (p. ej. la felpa según el Perfil); se editan con el embudo. -->
+                                    <field name="condiciones_resumen" optional="show"/>
+                                    <button name="action_condiciones" type="object" icon="fa-filter"
+                                            title="Se activa con (condiciones de la línea)"/>
+                                    <field name="code" readonly="product_tmpl_id"/>
+                                    <field name="name" column_invisible="1"/>
+                                    <field name="active"/>
+                                </list>
+                            </field>
+                            <field name="linea_todas_ids" invisible="not ver_archivadas">
+                                <list editable="bottom" decoration-muted="not active">
+                                    <field name="sequence" widget="handle"/>
+                                    <!-- 19-nov: el portal guarda como «ref-<id>» las líneas que
+                                         el código del artículo no distingue (mismo artículo,
+                                         rieles, controles). -->
+                                    <field name="codigo_linea" optional="show"/>
+                                    <!-- Pendientes 24-sep (10.1): lo que se
+                                         asocia es el PRODUCTO del maestro. -->
+                                    <field name="product_tmpl_id" string="Producto"/>
+                                    <!-- Reunión 28-sep (fila 50): la imagen de cada opción
+                                         (perfiles, cabezales, motores…) se carga aquí y el
+                                         portal la muestra según la presentación del campo. -->
+                                    <field name="image" widget="image" options="{'size': [0, 40]}" optional="show"/>
+                                    <field name="u_color_id"/>
+                                    <field name="etiqueta" optional="show"/>
+                                    <field name="no_estampable" optional="show" column_invisible="not parent.is_printable"/>
+                                    <field name="no_texturizable" optional="show" column_invisible="not parent.is_texturable"/>
+                                    <field name="archivado_por" optional="show"/>
+                                    <field name="system_ids" widget="many2many_tags" optional="show"
+                                           options="{'no_create': True}"/>
+                                    <!-- Reunión 28-oct (fila 50): telas con las que la línea no sirve. -->
+                                    <field name="tela_excluida_ids" widget="many2many_tags" optional="show"
+                                           column_invisible="parent.es_tela"
+                                           options="{'no_create': True}" placeholder="Sirve con todas"/>
+                                    <!-- Reunión 13-oct (filas 56-57): controles —
+                                         motores compatibles y canales por línea. -->
+                                    <field name="motor_ids" widget="many2many_tags"
+                                           column_invisible="not parent.es_control"
+                                           options="{'no_create': True}"/>
+                                    <field name="canales" column_invisible="not parent.es_control and not parent.es_riel"/>
+                                    <!-- Hallazgo R-077: la opción de control que da el descuento del motor sin control. -->
+                                    <field name="con_descuento_sin_control" column_invisible="not parent.es_control"/>
+                                    <!-- Sprint 1.5 (fila 99): rieles — vías y Riel Velcrado. -->
+                                    <field name="velcrado" column_invisible="not parent.es_riel"/>
+                                    <!-- Sprint 1.2 (pendiente 13-oct): motores — módulo RF y
+                                         cargador, antes en el maestro. -->
+                                    <field name="requiere_rf" column_invisible="not parent.es_motor"/>
+                                    <field name="rf_item_id" column_invisible="not parent.es_motor"
+                                           invisible="not requiere_rf" options="{'no_create': True}"/>
+                                    <field name="requiere_cargador" column_invisible="not parent.es_motor"/>
+                                    <field name="cargador_item_id" column_invisible="not parent.es_motor"
+                                           invisible="not requiere_cargador" options="{'no_create': True}"/>
+                                    <field name="control_defecto_id" column_invisible="not parent.es_motor"
+                                           options="{'no_create': True}" placeholder="Ninguno"/>
+                                    <!-- Hallazgo R-034: la línea solo con lo elegido en otros campos
+                                         (p. ej. la felpa según el Perfil); se editan con el embudo. -->
+                                    <field name="condiciones_resumen" optional="show"/>
+                                    <button name="action_condiciones" type="object" icon="fa-filter"
+                                            title="Se activa con (condiciones de la línea)"/>
                                     <field name="code" readonly="product_tmpl_id"/>
                                     <field name="name" column_invisible="1"/>
                                     <field name="active"/>
@@ -270,6 +347,7 @@
                 <field name="user_id"/>
                 <field name="date"/>
                 <field name="orden_compra" optional="show"/>
+                <field name="cliente_final" optional="show"/>
                 <field name="amount_total" widget="monetary" options="{'currency_field': 'currency_id'}"/>
                 <field name="safra_express" optional="show"/>
                 <field name="es_exportacion" optional="show"/>
@@ -292,6 +370,13 @@
                     <button name="action_cancel" string="Cancelar" type="object"
                             invisible="state not in ('draft', 'blocked', 'pending_production', 'pending_design', 'design_approved', 'production_approved', 'confirmed')"/>
                     <button name="action_draft" string="Restablecer borrador" type="object" invisible="state not in ('cancelled', 'blocked')"/>
+                    <!-- Sprint 2 de precios (matriz, fila 3): Gerencia comercial -->
+                    <button name="action_aprobar_comercial" string="Aprobar descuento de exhibición" type="object"
+                            class="btn-primary" groups="website_quotes_safra.group_safra_aprobacion_comercial"
+                            invisible="aprobacion_comercial != 'pendiente'"/>
+                    <button name="action_rechazar_comercial" string="Rechazar descuento de exhibición" type="object"
+                            groups="website_quotes_safra.group_safra_aprobacion_comercial"
+                            invisible="aprobacion_comercial != 'pendiente'"/>
                     <field name="state" widget="statusbar"
                            statusbar_visible="draft,pending_design,design_approved,confirmed"/>
                     <!-- Reunión 15-oct (fila 74): los estados de producción se
@@ -333,8 +418,11 @@
                             <field name="name"/>
                             <field name="partner_id"/>
                             <field name="user_id"/>
+                            <field name="origen_id" invisible="not origen_id"/>
+                            <field name="copia_ids" widget="many2many_tags" invisible="not copia_ids"/>
                             <!-- Ajustes Sprint 1.6 (26-oct, filas 182 y 127) -->
                             <field name="orden_compra"/>
+                            <field name="cliente_final"/>
                             <field name="embalaje_ids" widget="many2many_tags"
                                    domain="[('fabric_id.category_id.name', '=ilike', 'embalaje'), ('product_tmpl_id', '!=', False)]"
                                    options="{'no_create': True}"/>
@@ -358,6 +446,11 @@
                             <field name="amount_total" widget="monetary" options="{'currency_field': 'currency_id'}"/>
                             <field name="currency_id" invisible="1"/>
                         </group>
+                    </group>
+                    <group string="Aprobación comercial (exhibición)" invisible="not aprobacion_comercial">
+                        <field name="aprobacion_comercial"/>
+                        <field name="aprobacion_comercial_resumen" style="white-space: pre-line"/>
+                        <field name="aprobacion_comercial_motivo" invisible="aprobacion_comercial != 'rechazada'"/>
                     </group>
                     <group string="Verificación de fabricación" invisible="not requiere_verificacion">
                         <field name="verificacion_observaciones"/>
@@ -388,7 +481,10 @@
                                     <field name="has_motor"/>
                                     <field name="cenefa_type"/>
                                     <field name="safra_express" readonly="1"/>
+                                    <field name="precio_lista" optional="hide"/>
+                                    <field name="descuento_pct" optional="hide"/>
                                     <field name="price_unit"/>
+                                    <field name="precio_detalle" optional="hide"/>
                                     <field name="price_total"/>
                                 </list>
                                 <form string="Persiana">
@@ -466,6 +562,7 @@
                                     <group string="Diseño de Impresión">
                                         <field name="design_print"/>
                                         <field name="custom_design"/>
+                                        <field name="design_code_123rf" invisible="custom_design != '123RF'"/>
                                         <field name="design_exterior"/>
                                         <field name="print_m2"/>
                                     </group>
@@ -492,15 +589,33 @@
                                         <field name="attributes_display" nolabel="1" colspan="2"/>
                                     </group>
                                     <group string="Precio">
+                                        <field name="precio_lista"/>
+                                        <field name="descuento_pct"/>
+                                        <field name="descuento_origen"/>
                                         <field name="price_unit"/>
+                                        <field name="precio_detalle"/>
                                         <field name="price_total"/>
+                                        <field name="exhibicion_descuento" invisible="not exhibition"/>
+                                        <field name="exhibicion_descuento_motor" invisible="not exhibition"/>
                                     </group>
+                                    <field name="precio_desglose_html" nolabel="1" colspan="2" invisible="not precio_desglose_html"/>
                                     <field name="description" placeholder="Comentarios…"/>
                                 </form>
                             </field>
                         </page>
                         <page string="Notas">
                             <field name="note" placeholder="Notas internas…"/>
+                        </page>
+                        <!-- Safra (14-dic): quién cambió qué desde el portal. -->
+                        <page string="Cambios desde el portal" invisible="not cambio_ids">
+                            <field name="cambio_ids" readonly="1">
+                                <list create="0" delete="0">
+                                    <field name="fecha"/>
+                                    <field name="user_id"/>
+                                    <field name="de_otro" optional="show"/>
+                                    <field name="detalle"/>
+                                </list>
+                            </field>
                         </page>
                     </notebook>
                 </sheet>
@@ -518,6 +633,7 @@
                 <field name="partner_id"/>
                 <field name="user_id"/>
                 <field name="orden_compra"/>
+                <field name="cliente_final"/>
                 <filter string="Borrador" name="draft" domain="[('state','=','draft')]"/>
                 <filter string="Sin finalizar (borrador del portal)" name="borrador_portal" domain="[('borrador_portal','=',True)]"/>
                 <filter string="Confirmadas" name="confirmed" domain="[('state','=','confirmed')]"/>
@@ -547,6 +663,65 @@
 
     <!-- Sprint 1.6 (fila 127): informe de las persianas que salieron con
          Safra Express (por sistema, cliente o mes). -->
+    <!-- Safra (21-dic): formulario de la persiana cuando se abre fuera de la
+         cotización (pestaña Despacho, Persianas con Safra Express, Persianas
+         de exhibición). Sin él, Odoo armaba uno automático con todos los
+         campos, incluidos los internos en JSON (Desglose del precio, Cálculo
+         guardado). -->
+    <record id="view_safra_quote_line_form" model="ir.ui.view">
+        <field name="name">safra.quote.line.form</field>
+        <field name="model">safra.quote.line</field>
+        <field name="arch" type="xml">
+            <form string="Persiana" create="0" edit="0">
+                <sheet>
+                    <group>
+                        <group string="Persiana">
+                            <field name="quote_id"/>
+                            <field name="system_id"/>
+                            <field name="location"/>
+                            <field name="quantity"/>
+                            <field name="width"/>
+                            <field name="height"/>
+                            <field name="exhibition"/>
+                            <field name="safra_express"/>
+                        </group>
+                        <group string="Tela">
+                            <field name="fabric_id"/>
+                            <field name="color_id"/>
+                            <field name="fabric_id_2" invisible="not fabric_id_2"/>
+                            <field name="color_id_2" invisible="not fabric_id_2"/>
+                            <field name="has_motor"/>
+                            <field name="motor" invisible="not has_motor"/>
+                            <field name="cenefa_type"/>
+                        </group>
+                    </group>
+                    <group>
+                        <group string="Despacho">
+                            <field name="despacho_dias"/>
+                            <field name="despacho_fecha"/>
+                            <field name="empaque_sugerido"/>
+                            <field name="despacho_detalle"/>
+                        </group>
+                        <group string="Precio">
+                            <field name="precio_lista"/>
+                            <field name="descuento_pct"/>
+                            <field name="descuento_origen"/>
+                            <field name="price_unit"/>
+                            <field name="price_total"/>
+                            <field name="exhibicion_descuento" invisible="not exhibition"/>
+                            <field name="exhibicion_descuento_motor" invisible="not exhibition"/>
+                        </group>
+                    </group>
+                    <field name="precio_desglose_html" nolabel="1" invisible="not precio_desglose_html"/>
+                    <group string="Atributos del portal" invisible="not attributes_display">
+                        <field name="attributes_display" nolabel="1" colspan="2"/>
+                    </group>
+                    <field name="description" readonly="1" invisible="not description"/>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
     <record id="view_safra_quote_line_express_list" model="ir.ui.view">
         <field name="name">safra.quote.line.express.list</field>
         <field name="model">safra.quote.line</field>
@@ -575,6 +750,7 @@
                 <field name="system_id"/>
                 <field name="fabric_id"/>
                 <filter string="Safra Express" name="safra_express" domain="[('safra_express','=',True)]"/>
+                <filter string="Exhibición" name="exhibicion" domain="[('exhibition','=',True)]"/>
                 <filter string="Confirmadas" name="confirmadas" domain="[('quote_state','=','confirmed')]"/>
                 <group>
                     <filter string="Sistema" name="g_system" context="{'group_by': 'system_id'}"/>
@@ -594,6 +770,41 @@
         <field name="context">{'search_default_safra_express': 1, 'search_default_g_system': 1}</field>
     </record>
 
+    <!-- Matriz, fila 3 (Informes): persianas de exhibición con el descuento
+         que digitó el asesor y el que quedó aplicado. -->
+    <record id="view_safra_quote_line_exhibicion_list" model="ir.ui.view">
+        <field name="name">safra.quote.line.exhibicion.list</field>
+        <field name="model">safra.quote.line</field>
+        <field name="arch" type="xml">
+            <list string="Persianas de exhibición" create="0" edit="0">
+                <field name="quote_id"/>
+                <field name="quote_partner_id"/>
+                <field name="quote_date"/>
+                <field name="quote_state" widget="badge"/>
+                <field name="aprobacion_comercial" widget="badge"/>
+                <field name="system_id"/>
+                <field name="fabric_id"/>
+                <field name="color_id"/>
+                <field name="width"/>
+                <field name="height"/>
+                <field name="quantity" sum="Total"/>
+                <field name="exhibicion_descuento"/>
+                <field name="exhibicion_descuento_motor"/>
+                <field name="descuento_pct" optional="show"/>
+                <field name="precio_lista" sum="Total" optional="show"/>
+                <field name="price_total" sum="Total"/>
+            </list>
+        </field>
+    </record>
+    <record id="action_safra_quote_line_exhibicion" model="ir.actions.act_window">
+        <field name="name">Persianas de exhibición</field>
+        <field name="res_model">safra.quote.line</field>
+        <field name="view_mode">list,pivot</field>
+        <field name="view_id" ref="view_safra_quote_line_exhibicion_list"/>
+        <field name="search_view_id" ref="view_safra_quote_line_express_search"/>
+        <field name="context">{'search_default_exhibicion': 1, 'search_default_g_system': 1}</field>
+    </record>
+
     <!-- ======================== MENÚ ======================== -->
 
     <menuitem id="menu_safra_root" name="Cotizador Safra" sequence="90"
@@ -601,6 +812,8 @@
     <menuitem id="menu_safra_quotes" name="Cotizaciones" parent="menu_safra_root" action="action_safra_quote" sequence="10"/>
     <menuitem id="menu_safra_quote_line_express" name="Persianas con Safra Express" parent="menu_safra_root"
               action="action_safra_quote_line_express" sequence="15"/>
+    <menuitem id="menu_safra_quote_line_exhibicion" name="Persianas de exhibición" parent="menu_safra_root"
+              action="action_safra_quote_line_exhibicion" sequence="16"/>
     <menuitem id="menu_safra_fabrics" name="Referencias / Telas" parent="menu_safra_root" action="action_safra_fabric" sequence="20"/>
     <menuitem id="menu_safra_fabric_sesgos" name="Sesgos" parent="menu_safra_root" action="action_safra_fabric_sesgo" sequence="25"/>
     <menuitem id="menu_safra_systems" name="Sistemas" parent="menu_safra_root" action="action_safra_system" sequence="30"/>
@@ -637,5 +850,31 @@
         <field name="binding_view_types">list,form</field>
         <field name="state">code</field>
         <field name="code">action = records.action_revisar_vigencia()</field>
+    </record>
+
+    <!-- Hallazgo R-034: condiciones «Se activa con» de una línea de Referencias. -->
+    <record id="view_safra_fabric_color_condiciones_form" model="ir.ui.view">
+        <field name="name">safra.fabric.color.condiciones.form</field>
+        <field name="model">safra.fabric.color</field>
+        <field name="priority">90</field>
+        <field name="arch" type="xml">
+            <form string="Se activa con">
+                <group>
+                    <field name="fabric_id" readonly="1"/>
+                    <field name="product_tmpl_id" string="Producto" readonly="1"/>
+                    <field name="etiqueta" readonly="1"/>
+                </group>
+                <p class="text-muted">La línea solo se ofrece en el portal cuando se cumplen todas
+                    estas condiciones. Si otra línea con la misma etiqueta sí las cumple, el pedido
+                    guarda esa. Sin condiciones: se ofrece con cualquier valor.</p>
+                <field name="condicion_ids">
+                    <list editable="bottom">
+                        <field name="sequence" widget="handle"/>
+                        <field name="field_id" options="{'no_create': True}"/>
+                        <field name="valores" placeholder="Ej: eti:Perfil Estandar o 1,2 o !5"/>
+                    </list>
+                </field>
+            </form>
+        </field>
     </record>
 </odoo>

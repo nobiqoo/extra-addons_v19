@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Actividad que reciben los aprobadores cuando el empleado envía un anticipo a aprobación -->
+    <record id="mail_activity_type_advance_approval" model="mail.activity.type">
+        <field name="name">Aprobar anticipo</field>
+        <field name="summary">Aprobar anticipo</field>
+        <field name="res_model">hr.expense.advance</field>
+        <field name="icon">fa-money</field>
+        <field name="delay_count">0</field>
+        <field name="sequence">50</field>
+    </record>
+
+    <!-- Correo a los aprobadores (reemplaza a mail_template_advance_notification, que está en noupdate) -->
+    <record id="mail_template_advance_approval_request" model="mail.template">
+        <field name="name">Anticipo: solicitud de aprobación</field>
+        <field name="model_id" ref="model_hr_expense_advance"/>
+        <field name="subject">Anticipo {{ object.name }} de {{ object.employee_id.name }} pendiente de aprobación</field>
+        <field name="email_from">{{ (user.email_formatted or object.company_id.email_formatted) }}</field>
+        <!-- Se conservan en Ajustes › Técnico › Correos electrónicos, enviados o con error -->
+        <field name="auto_delete" eval="False"/>
+        <field name="body_html" type="html">
+            <div style="font-family: Arial, sans-serif; font-size: 14px;">
+                <p>Hola,</p>
+                <p><t t-out="object.employee_id.name or ''"/> envió un anticipo para su aprobación:</p>
+                <ul>
+                    <li><strong>Anticipo:</strong> <t t-out="object.name or ''"/></li>
+                    <li><strong>Empleado:</strong> <t t-out="object.employee_id.name or ''"/></li>
+                    <li><strong>Valor:</strong> <t t-out="format_amount(object.amount, object.currency_id)"/></li>
+                    <li><strong>Fecha de solicitud:</strong> <t t-out="format_date(object.request_date)"/></li>
+                    <li t-if="object.description"><strong>Motivo:</strong> <t t-out="object.description"/></li>
+                </ul>
+                <p>Puede aprobarlo o rechazarlo desde Odoo, en Gastos › Mis gastos › Anticipos.</p>
+                <p>Saludos,<br/><t t-out="object.company_id.name or ''"/></p>
+            </div>
+        </field>
+    </record>
+</odoo>

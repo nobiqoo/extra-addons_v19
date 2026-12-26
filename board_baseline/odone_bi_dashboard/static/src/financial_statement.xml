@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="odone_bi_dashboard.FinancialStatement">
+        <div class="o_bi_financial_statement" t-att-class="{'o_bi_financial_comparison': props.widget.finance_columns.length > 1}">
+            <div class="o_bi_financial_company" t-esc="props.widget.finance_company"/>
+            <div class="o_bi_financial_scroll">
+                <table class="o_bi_financial_table">
+                    <thead><tr><th>Concepto</th><th t-foreach="props.widget.finance_columns" t-as="column" t-key="column.key"><strong t-esc="column.label"/><small t-esc="column.period"/><span>Saldo</span></th></tr></thead>
+                    <tbody>
+                        <tr t-foreach="rows" t-as="row" t-key="row.key" t-att-class="'o_bi_financial_' + row.kind">
+                            <td><button t-att-class="'o_bi_financial_label ' + (row.expandable ? 'expandable' : '')" t-att-style="'padding-left:' + (12 + row.depth * 18) + 'px'" t-on-click="() => this.toggle(row)" t-att-aria-expanded="row.expandable ? (row.expanded ? 'true' : 'false') : undefined">
+                                <i t-if="row.expandable" aria-hidden="true" t-att-class="'fa ' + (row.expanded ? 'fa-caret-down' : 'fa-caret-right')"/>
+                                <span t-esc="row.label"/>
+                            </button></td>
+                            <td t-foreach="props.widget.finance_columns" t-as="column" t-key="column.key" t-att-class="(row.values?.[column_index] &lt; 0 ? 'negative' : '') + (row.values?.[column_index] === 0 ? ' zero' : '')">
+                                <button t-if="row.values" t-att-disabled="(!row.domain?.length and !row.drillable) || !props.onDetail" t-att-title="row.domain?.length || row.drillable ? 'Consultar datos del período' : ''" t-on-click="() => this.detail(row, column)" t-esc="props.formatValue(row.values[column_index], false, props.widget)"/>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <small class="o_bi_financial_note" t-esc="props.widget.finance_note"/>
+        </div>
+    </t>
+</templates>

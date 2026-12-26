@@ -5,7 +5,7 @@ import re
 from odoo import api, fields, models
 
 # Sufijo WebFlor de la etiqueta de la cuenta por cobrar, ej. "(N°124645 WF)"
-WEBFLOR_LABEL_RE = re.compile(r'\s*\(N°[^()]*WF\)$')
+WEBFLOR_LABEL_RE = re.compile(r'(?:\s*\(N°[^()]*WF\))?(?:\s*\(Fecha WF: [^()]*\))$|\s*\(N°[^()]*WF\)$')
 
 
 class AccountMoveLine(models.Model):
@@ -36,7 +36,8 @@ class AccountMoveLine(models.Model):
                 values = [value for value in dict.fromkeys(line.sale_line_ids.mapped(fname)) if value]
                 line[fname] = ', '.join(values) if line.sale_line_ids else line[fname]
 
-    @api.depends('move_id.webflor_invoice_number')
+    @api.depends('move_id.webflor_invoice_number', 'move_id.webflor_invoice_date',
+                 'move_id.reversed_entry_id', 'move_id.invoice_line_ids.sale_line_ids')
     def _compute_name(self):
         """Agrega el N° Invoice WebFlor a la etiqueta de la cuenta por cobrar de las facturas de venta."""
         super()._compute_name()
@@ -50,7 +51,7 @@ class AccountMoveLine(models.Model):
                 continue
             base = WEBFLOR_LABEL_RE.sub('', line.name or '')
             label = move._get_webflor_receivable_label()
-            name = ' '.join(part for part in (base, label) if part)
+            name = move._get_webflor_credit_origin_label() or ' '.join(part for part in (base, label) if part)
             if name != (line.name or ''):
                 line.name = name or False
 

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <record id="view_order_form_field_force" model="ir.ui.view">
+        <field name="name">sale.order.form.field.force</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_order_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='payment_term_id']" position="after">
+                <field name="ff_origin" invisible="not ff_origin"/>
+                <field name="ff_replenishment_id" invisible="not ff_replenishment_id"/>
+                <field name="ff_visit_id" invisible="not ff_visit_id"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_sales_order_filter_field_force" model="ir.ui.view">
+        <field name="name">sale.order.search.field.force</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_sales_order_filter"/>
+        <field name="arch" type="xml">
+            <xpath expr="//filter[@name='my_sale_orders_filter']" position="after">
+                <filter name="ff_replenishment" string="Pedidos sugeridos por surtido"
+                        domain="[('ff_origin', '=', 'replenishment')]"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

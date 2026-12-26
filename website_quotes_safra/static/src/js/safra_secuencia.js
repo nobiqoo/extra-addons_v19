@@ -92,9 +92,27 @@
         return total;
     }
 
+    // La persiana que en el formulario tiene motor
+    // («Con motor» o un Motor elegido) lleva el Motor en uno de sus soportes
+    // y no admite el Mando.
+    function tieneMotor(p) {
+        var card = seqCards[p];
+        if (!card) return false;
+        var motor = cardValue(card, 'motor');
+        return cardValue(card, 'has_motor') === '1' || !!(motor && motor !== '0' && motor !== 'sin');
+    }
+
     function validarColocacion(index, value) {
         if (!value) return { valido: true, resultado: sequence.slice() };
         var clone = sequence.slice();
+        var persiana = getPersianaIndex(index);
+        if (value === 'MANDO' && tieneMotor(persiana)) {
+            return { valido: false, mensaje: 'La persiana ' + (persiana + 1) + ' tiene motor: coloque el Motor en uno de sus soportes, no el Mando.' };
+        }
+        var otro = clone[getOtroSoportePropio(index)];
+        if (tieneMotor(persiana) && otro !== '' && value !== 'MOTOR' && otro !== 'MOTOR') {
+            return { valido: false, mensaje: 'La persiana ' + (persiana + 1) + ' tiene motor: uno de sus dos soportes debe ser el Motor.' };
+        }
 
         if (esExtremo(index) && (value === 'DEP' || value === 'INDEP')) {
             return { valido: false, mensaje: 'La secuencia no puede iniciar ni terminar con un soporte dependiente/independiente.' };
@@ -124,6 +142,16 @@
             var grupo = cadenas[i];
             var mandos = contarMandosEnGrupo(clone, grupo);
             var nombres = grupo.map(function (p) { return 'Persiana ' + (p + 1); }).join(', ');
+            // Hallazgo R-085 (guía): las persianas unidas por soportes
+            // dependientes se mueven con un solo motor; si dos tienen «Con
+            // Motor», el soporte dependiente no se deja poner (antes se ponía
+            // y después ninguna pieza servía).
+            var motorizadas = grupo.filter(tieneMotor);
+            if (motorizadas.length > 1) {
+                return { valido: false, mensaje: motorizadas.map(function (p) { return 'Persiana ' + (p + 1); }).join(' y ') +
+                    ' tienen Con Motor: un soporte dependiente las une y entre las dos llevan un solo motor. ' +
+                    'Quite «Con Motor» en una de ellas o use un soporte independiente.' };
+            }
             if (mandos > 1) {
                 return { valido: false, mensaje: 'Conflicto de tracción: ' + nombres + ' quedarían unidas por soportes dependientes y no pueden tener más de un mando entre todas.' };
             }
@@ -201,10 +229,37 @@
         }
         canvas.innerHTML = html;
         // Paleta habilitada solo si queda un soporte por llenar
-        var done = getPrimerIndiceVacio() === -1;
-        document.querySelectorAll('.seq-pieza').forEach(function (b) { b.disabled = done; });
+        var activo = getPrimerIndiceVacio();
+        var done = activo === -1;
+        // Las piezas que no
+        // se pueden poner en el soporte que sigue salen en gris y no se pueden
+        // escoger (el motivo, al pasar el mouse); si solo una sirve, se
+        // resalta. Incluye la persiana con motor: Mando apagado y, en su
+        // último soporte libre, solo el Motor.
+        var validas = [];
+        document.querySelectorAll('.seq-pieza').forEach(function (b) {
+            var v = b.getAttribute('data-value');
+            if (b.dataset.titulo === undefined) b.dataset.titulo = b.title || '';
+            var r = done ? { valido: false } : validarColocacion(activo, v);
+            b.disabled = !r.valido;
+            b.title = r.valido || done ? b.dataset.titulo : (r.mensaje || b.dataset.titulo);
+            b.classList.remove('seq-unica');
+            if (r.valido) validas.push(b);
+        });
+        if (validas.length === 1) validas[0].classList.add('seq-unica');
         var msg = document.getElementById('seq-msg');
         if (msg && done) { msg.textContent = 'Secuencia completa. Pulse «Aplicar» para guardarla en el pedido.'; msg.className = 'seq-msg ok'; }
+        // Ninguna pieza sirve en el soporte que sigue: se dice por qué y
+        // cómo salir, en vez de dejar todas en gris.
+        if (msg && !done && !validas.length) {
+            var motivo = '';
+            document.querySelectorAll('.seq-pieza').forEach(function (b) {
+                if (!motivo && b.title && b.title !== b.dataset.titulo) motivo = b.title;
+            });
+            msg.textContent = 'Ninguna pieza sirve en el soporte que sigue (persiana ' + (getPersianaIndex(activo) + 1) + '). ' +
+                (motivo ? motivo + ' ' : '') + 'Pulse «Deshacer último paso» o «Borrar todo».';
+            msg.className = 'seq-msg bad';
+        }
     }
 
     function setMsg(text, bad) {
@@ -254,7 +309,7 @@
         var unaSola = cards.length < 2;
         var btn = document.getElementById('seq-apply');
         if (btn) btn.disabled = unaSola;
-        document.querySelectorAll('.seq-pieza').forEach(function (b) { b.disabled = unaSola; });
+        if (unaSola) document.querySelectorAll('.seq-pieza').forEach(function (b) { b.disabled = true; });
         if (unaSola) {
             setMsg('Esta secuencia tiene una sola persiana. Una secuencia necesita al menos dos: ' +
                 'agregue otra persiana con el mismo Nombre de secuencia o desmarque «Mismo cabezal».', true);
@@ -371,6 +426,8 @@
             var izq = sequence[p * 3], der = sequence[p * 3 + 2];
             ensureHidden(card, 'soporte_izq').value = izq;
             ensureHidden(card, 'soporte_der').value = der;
+            // 03-dic: Posición del mando muestra el lado que le dio la secuencia.
+            if (window.safraSyncSameHeader) window.safraSyncSameHeader(card);
             // Coherencia con «Con Motor»: si la secuencia le asigna motor,
             // el check de la persiana se activa solo. Reunión 30-oct (fila
             // 53): y si se lo quita, se desactiva (la persiana que mueve el
@@ -392,7 +449,7 @@
             var op = planoSel.options[planoSel.selectedIndex];
             var total = parseInt((op && op.getAttribute('data-seg')) || '0', 10);
             var seg = plano && segSel ? segSel.value : '';
-            if (plano && total && !seg) {
+            if (plano && (total || segmentoExtras(plano).length) && !seg) {
                 setMsg('Con Tipo de Plano ' + plano + ' elija el Segmento de esta secuencia.', true);
                 return;
             }
@@ -418,6 +475,9 @@
         // (DEP = una sola persiana), así que la Unificación Mando se
         // recalcula ya y no solo al guardar.
         if (window.safraSyncUnificacion) window.safraSyncUnificacion();
+        // Hallazgo R-085 (Safra): los soportes cobran (soporte dependiente):
+        // el precio de cada persiana se recalcula ya.
+        if (window.safraFetchPriceSoon) seqCards.forEach(window.safraFetchPriceSoon);
         overlay().classList.remove('open');
     }
 
@@ -437,6 +497,12 @@
             if (seg) tomados[seg] = true;
         });
         return tomados;
+    }
+
+    // Opciones del Segmento que no son números y aplican con el plano (p. ej.
+    // Izquierda y Derecha con CASA), según el catálogo del campo.
+    function segmentoExtras(plano) {
+        return window.safraSegmentoExtras && seqCards[0] ? window.safraSegmentoExtras(seqCards[0], plano) : [];
     }
 
     function renderExtra(ov) {
@@ -497,7 +563,8 @@
         var img = extra.querySelector('#seq-plano-img');
         img.style.display = imgSrc ? '' : 'none';
         if (imgSrc) img.src = imgSrc;
-        extra.querySelector('#seq-segs').style.display = planoSel.value && total ? '' : 'none';
+        var extras = planoSel.value ? segmentoExtras(planoSel.value) : [];
+        extra.querySelector('#seq-segs').style.display = planoSel.value && (total || extras.length) ? '' : 'none';
         var sel = extra.querySelector('#seq-segmento');
         // En el primer render se rescata el segmento ya guardado.
         var cur = initial && seqCards[0] ? cardValue(seqCards[0], 'num_segmento') : sel.value;
@@ -507,6 +574,10 @@
             if (tomados[i] && String(i) !== cur) continue;
             html += '<option value="' + i + '"' + (String(i) === cur ? ' selected' : '') + '>' + i + '</option>';
         }
+        extras.forEach(function (o) {
+            if (tomados[o.value] && o.value !== cur) return;
+            html += '<option value="' + esc(o.value) + '"' + (o.value === cur ? ' selected' : '') + '>' + esc(o.label) + '</option>';
+        });
         sel.innerHTML = html;
     }
 
@@ -566,6 +637,8 @@
     function init() {
         var btn = document.getElementById('btn-secuencia');
         if (btn) btn.addEventListener('click', open);
+        // R-074: el resumen del pedido abre el configurador desde su botón.
+        window.safraAbrirSecuencia = open;
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
     else init();

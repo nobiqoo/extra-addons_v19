@@ -43,9 +43,14 @@ class WkSchoolColomboObservation(models.Model):
     school_class_id = fields.Many2one(
         'wk.school.class', string="Clase", ondelete='set null', tracking=True,
         domain="[('is_active_class', '=', True)]")
+    # Sesión 3 Colombo, punto 5: la factura se elige entre las de esta
+    # inscripción (recibos de cobro del estudiante) y es la que el Reporte de
+    # consecutivos trae como observación.
     move_id = fields.Many2one(
         'account.move', string="Factura", ondelete='set null',
-        domain="[('move_type', 'in', ('out_invoice', 'out_refund'))]",
+        domain="enrollment_id and [('move_type', 'in', ('out_invoice', 'out_refund')),"
+               " ('fee_slip_id.enrollment_id', '=', enrollment_id)]"
+               " or [('move_type', 'in', ('out_invoice', 'out_refund'))]",
         tracking=True)
     origin = fields.Selection([
         ('enrollment', 'Inscripción'),
@@ -95,6 +100,13 @@ class WkSchoolColomboObservation(models.Model):
         'student.student', string="Estudiante",
         compute='_compute_pick_student_id', inverse='_inverse_pick_student_id',
         store=False)
+
+    @api.onchange('move_id')
+    def _onchange_move_id_set_billing(self):
+        """Al ligar una factura la observación pasa a ser de Facturación."""
+        if self.move_id:
+            self.origin = 'billing'
+            self.observation_type = 'billing'
 
     @api.depends('enrollment_id.student_id')
     def _compute_pick_student_id(self):

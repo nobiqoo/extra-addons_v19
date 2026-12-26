@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="demand_planning_peak_view_form" model="ir.ui.view">
+        <field name="name">demand.planning.peak.form.ai</field>
+        <field name="model">demand.planning.peak</field>
+        <field name="inherit_id" ref="mrp_demand_planning.demand_planning_peak_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header/field[@name='state']" position="before">
+                <button name="action_ai_investigate" type="object" string="Investigar con IA" icon="fa-magic"
+                        invisible="state != 'pending'" groups="mrp_demand_planning.group_demand_planner"/>
+            </xpath>
+            <xpath expr="//sheet" position="inside">
+                <group string="Agente de planeación" invisible="not ai_state">
+                    <div class="alert alert-danger" role="alert" colspan="2" invisible="ai_state != 'error'">
+                        <field name="ai_error"/>
+                    </div>
+                    <group invisible="ai_state != 'done'">
+                        <field name="ai_cause"/>
+                        <field name="ai_treatment"/>
+                        <field name="ai_proposed_qty"/>
+                        <field name="ai_confidence" widget="percentage"/>
+                    </group>
+                    <group invisible="ai_state != 'done'">
+                        <field name="ai_on"/>
+                        <field name="ai_evidence"/>
+                        <field name="ai_agreed" invisible="state == 'pending'"/>
+                        <field name="ai_escalated" invisible="not ai_escalated"/>
+                        <field name="ai_state" invisible="1"/>
+                    </group>
+                    <field name="ai_explanation" colspan="2" invisible="ai_state != 'done'"/>
+                    <field name="ai_impact" colspan="2" invisible="ai_state != 'done'"/>
+                </group>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="demand_planning_peak_view_list" model="ir.ui.view">
+        <field name="name">demand.planning.peak.list.ai</field>
+        <field name="model">demand.planning.peak</field>
+        <field name="inherit_id" ref="mrp_demand_planning.demand_planning_peak_view_list"/>
+        <field name="arch" type="xml">
+            <field name="proposed_qty" position="after">
+                <field name="ai_cause" optional="show"/>
+                <field name="ai_treatment" optional="show"/>
+                <field name="ai_confidence" widget="percentage" optional="hide"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="action_demand_planning_peak_ai_investigate" model="ir.actions.server">
+        <field name="name">Investigar con IA</field>
+        <field name="model_id" ref="mrp_demand_planning.model_demand_planning_peak"/>
+        <field name="binding_model_id" ref="mrp_demand_planning.model_demand_planning_peak"/>
+        <field name="binding_view_types">list,form</field>
+        <field name="group_ids" eval="[(4, ref('mrp_demand_planning.group_demand_planner'))]"/>
+        <field name="state">code</field>
+        <field name="code">records.filtered(lambda p: p.state == 'pending').action_ai_investigate()</field>
+    </record>
+
+</odoo>

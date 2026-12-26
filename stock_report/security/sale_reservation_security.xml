@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="module_category_reservation_report" model="ir.module.category">
+        <field name="name">Informe de reservas</field>
+        <field name="sequence">106</field>
+    </record>
+
+    <record id="privilege_reservation_report" model="res.groups.privilege">
+        <field name="name">Informe de reservas</field>
+        <field name="category_id" ref="module_category_reservation_report"/>
+    </record>
+
+    <!-- Permiso propio: no depende de los niveles de Ventas o Inventario -->
+    <record id="group_reservation_report_all" model="res.groups">
+        <field name="name">Ver todas las reservas</field>
+        <field name="privilege_id" ref="privilege_reservation_report"/>
+        <field name="comment">Ve el informe de reservas de todos los clientes. Sin este permiso, cada usuario solo ve las reservas de sus clientes y de sus pedidos.</field>
+        <field name="user_ids" eval="[(4, ref('base.user_root')), (4, ref('base.user_admin'))]"/>
+    </record>
+
+    <record id="sale_reservation_report_comp_rule" model="ir.rule">
+        <field name="name">Informe de reservas: multicompañía</field>
+        <field name="model_id" ref="model_sale_reservation_report"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+
+    <!-- Regla global (se aplica a todos, también a los administradores de Ventas o Inventario):
+         sin el permiso "Ver todas las reservas" solo se ven los clientes propios (comercial o vendedor
+         asignado) y los pedidos donde el usuario es el asesor -->
+    <record id="sale_reservation_report_own_rule" model="ir.rule">
+        <field name="name">Informe de reservas: clientes y pedidos propios</field>
+        <field name="model_id" ref="model_sale_reservation_report"/>
+        <field name="domain_force">[] if user.has_group('stock_report.group_reservation_report_all') else ['|', ('seller_user_ids', 'in', [user.id]), ('user_id', '=', user.id)]</field>
+    </record>
+</odoo>

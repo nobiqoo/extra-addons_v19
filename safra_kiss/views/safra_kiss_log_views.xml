@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- La bitácora es de solo lectura: registro de auditoría de la integración. -->
+    <record id="view_safra_kiss_log_list" model="ir.ui.view">
+        <field name="name">safra.kiss.log.list</field>
+        <field name="model">safra.kiss.log</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" delete="0" decoration-danger="estado == 'error'"
+                  decoration-warning="estado == 'pendiente'">
+                <field name="create_date" string="Fecha" options="{'numeric': True, 'show_seconds': True}"
+                       width="150px"/>
+                <field name="direccion" widget="badge" decoration-info="direccion == 'entrada'"
+                       decoration-primary="direccion == 'salida'" width="115px"/>
+                <field name="metodo" width="170px"/>
+                <field name="request_id" width="190px"/>
+                <field name="documento" optional="hide"/>
+                <field name="estado" widget="badge" decoration-success="estado == 'ok'"
+                       decoration-danger="estado == 'error'" decoration-warning="estado == 'pendiente'"
+                       width="95px"/>
+                <field name="intentos" optional="hide"/>
+                <field name="error_resumen" optional="show"/>
+                <field name="usuario_id" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_safra_kiss_log_form" model="ir.ui.view">
+        <field name="name">safra.kiss.log.form</field>
+        <field name="model">safra.kiss.log</field>
+        <field name="arch" type="xml">
+            <form create="0" edit="0" delete="0" duplicate="0">
+                <header>
+                    <button name="action_reintentar" type="object" string="Reintentar aviso" class="btn-primary"
+                            groups="safra_kiss.group_safra_kiss_admin"
+                            invisible="direccion != 'salida' or estado == 'ok'"/>
+                </header>
+                <sheet>
+                    <widget name="web_ribbon" title="OK" bg_color="text-bg-success" invisible="estado != 'ok'"/>
+                    <widget name="web_ribbon" title="Error" bg_color="text-bg-danger" invisible="estado != 'error'"/>
+                    <widget name="web_ribbon" title="Pendiente" bg_color="text-bg-warning"
+                            invisible="estado != 'pendiente'"/>
+                    <div class="oe_title">
+                        <h1><field name="metodo"/></h1>
+                        <div class="d-flex flex-wrap gap-2">
+                            <field name="direccion" widget="badge" decoration-info="direccion == 'entrada'"
+                                   decoration-primary="direccion == 'salida'"/>
+                            <field name="estado" widget="badge" decoration-success="estado == 'ok'"
+                                   decoration-danger="estado == 'error'" decoration-warning="estado == 'pendiente'"/>
+                        </div>
+                    </div>
+                    <group>
+                        <group string="Llamada">
+                            <field name="create_date" string="Fecha"
+                                   options="{'numeric': True, 'show_seconds': True}"/>
+                            <field name="request_id"/>
+                            <field name="usuario_id"/>
+                            <field name="documento" invisible="not documento"/>
+                        </group>
+                        <group string="Envío a KISS" invisible="direccion != 'salida'">
+                            <field name="intentos"/>
+                            <field name="proximo_intento" invisible="not proximo_intento"
+                                   options="{'numeric': True, 'show_seconds': True}"/>
+                        </group>
+                    </group>
+                    <div class="alert alert-danger mb-3" role="alert" invisible="not error">
+                        <strong><field name="error_resumen"/></strong>
+                        <field name="error" class="d-block mt-1 font-monospace small" invisible="error == error_resumen"/>
+                    </div>
+                    <separator string="Petición"/>
+                    <field name="payload_legible" widget="code" options="{'mode': 'javascript'}" nolabel="1"/>
+                    <separator string="Respuesta" invisible="not respuesta_legible"/>
+                    <field name="respuesta_legible" widget="code" options="{'mode': 'javascript'}" nolabel="1"
+                           invisible="not respuesta_legible"/>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_safra_kiss_log_search" model="ir.ui.view">
+        <field name="name">safra.kiss.log.search</field>
+        <field name="model">safra.kiss.log</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="metodo"/>
+                <field name="request_id"/>
+                <field name="payload" string="Petición"/>
+                <field name="error"/>
+                <field name="usuario_id"/>
+                <filter name="ok" string="OK" domain="[('estado', '=', 'ok')]"/>
+                <filter name="errores" string="Errores" domain="[('estado', '=', 'error')]"/>
+                <filter name="pendientes" string="Pendientes" domain="[('estado', '=', 'pendiente')]"/>
+                <separator/>
+                <filter name="entrada" string="KISS → Odoo" domain="[('direccion', '=', 'entrada')]"/>
+                <filter name="salida" string="Odoo → KISS" domain="[('direccion', '=', 'salida')]"/>
+                <separator/>
+                <filter name="fecha" string="Fecha" date="create_date"/>
+                <group>
+                    <filter name="por_metodo" string="Método" context="{'group_by': 'metodo'}"/>
+                    <filter name="por_estado" string="Estado" context="{'group_by': 'estado'}"/>
+                    <filter name="por_direccion" string="Dirección" context="{'group_by': 'direccion'}"/>
+                    <filter name="por_dia" string="Día" context="{'group_by': 'create_date:day'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_safra_kiss_log" model="ir.actions.act_window">
+        <field name="name">Bitácora KISS</field>
+        <field name="res_model">safra.kiss.log</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_errores': 0}</field>
+    </record>
+
+    <menuitem id="menu_safra_kiss_root" name="Integración KISS" parent="mrp.menu_mrp_root" sequence="90"
+              groups="safra_kiss.group_safra_kiss_admin,mrp.group_mrp_manager"/>
+    <menuitem id="menu_safra_kiss_log" name="Bitácora" parent="menu_safra_kiss_root" action="action_safra_kiss_log" sequence="10"/>
+</odoo>

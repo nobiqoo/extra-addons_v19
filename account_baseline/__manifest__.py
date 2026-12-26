@@ -23,6 +23,7 @@
     ],
     'data': [
         'security/ir.model.access.csv',
+        'security/account_baseline_security.xml',
         'views/account_move_views.xml',
         'views/product_category_views.xml',
         'views/product_template_views.xml',

@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_purchase_import_form_transit" model="ir.ui.view">
+        <field name="name">purchase.import.form.transit</field>
+        <field name="model">purchase.import</field>
+        <field name="inherit_id" ref="purchase_import.view_purchase_import_form" />
+        <field name="arch" type="xml">
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <button name="action_view_transit_moves" type="object"
+                    class="oe_stat_button" icon="fa-book"
+                    invisible="transit_move_count == 0">
+                    <field name="transit_move_count" widget="statinfo" string="Asientos tránsito" />
+                </button>
+            </xpath>
+            <xpath expr="//div[hasclass('oe_title')]" position="after">
+                <div invisible="not transit_control or transit_state == 'none'" class="mb-2">
+                    <field name="transit_state" widget="badge"
+                        decoration-info="transit_state == 'transit'"
+                        decoration-warning="transit_state == 'partial'"
+                        decoration-success="transit_state == 'released'" />
+                    <span class="ms-2">Saldo en tránsito:</span>
+                    <field name="transit_amount_pending" class="fw-bold ms-1"
+                        widget="monetary" options="{'currency_field': 'company_currency_id'}" />
+                </div>
+            </xpath>
+            <xpath expr="//field[@name='import_type']" position="after">
+                <field name="type_id" readonly="state in ('done', 'cancel')"
+                    invisible="not purchase_import_advanced and not type_id"
+                    required="purchase_import_advanced and state not in ('done', 'cancel')"
+                    options="{'no_create': True}" />
+                <field name="arrival_mode" invisible="not transit_control"
+                    readonly="state in ('done', 'cancel')" />
+                <field name="transit_control" invisible="1" />
+                <field name="company_currency_id" invisible="1" />
+            </xpath>
+            <xpath expr="//notebook" position="inside">
+                <page string="Costos Zona Franca" name="zf_costs"
+                    invisible="not transit_control or arrival_mode != 'free_zone'">
+                    <div class="d-flex gap-2 mb-2">
+                        <button name="action_new_zf_transfer" type="object" string="Nuevo traslado"
+                            class="btn-primary" invisible="state in ('done', 'cancel')" />
+                        <button name="action_zf_sync_products" type="object" string="Actualizar cantidades"
+                            class="btn-secondary" />
+                    </div>
+                    <separator string="Mercancía en Zona Franca" />
+                    <field name="zf_product_ids"
+                        context="{'list_view_ref': 'purchase_import.view_import_zf_product_list'}" />
+                    <separator string="Traslados parciales" />
+                    <field name="zf_transfer_ids" readonly="1"
+                        context="{'list_view_ref': 'purchase_import.view_import_zf_transfer_list'}" />
+                    <group string="En Zona Franca">
+                        <group>
+                            <field name="zf_qty_total" />
+                            <field name="zf_qty_to_transfer" />
+                            <field name="zf_qty_remaining" />
+                        </group>
+                        <group>
+                            <field name="zf_value_remaining" />
+                            <field name="transit_cost_common_pending" string="Gastos comunes pendientes" />
+                            <field name="transit_cost_specific_pending" string="Gastos específicos pendientes" />
+                        </group>
+                    </group>
+                </page>
+                <page string="Facturas Zona Franca" name="zf_invoices"
+                    invisible="not transit_control or arrival_mode != 'free_zone'">
+                    <button name="action_view_zf_invoices" type="object" string="Ver agrupadas por traslado"
+                        class="btn-link" icon="fa-list" />
+                    <field name="zf_cost_line_ids" readonly="1"
+                        context="{'list_view_ref': 'purchase_import.view_import_zf_invoice_line_list'}" />
+                </page>
+                <page string="Tránsito" name="transit" invisible="not transit_control">
+                    <group>
+                        <group string="Mercancía">
+                            <field name="transit_amount" />
+                            <field name="transit_amount_released" />
+                            <field name="transit_amount_pending" />
+                            <field name="transit_received_amount_pending"
+                                invisible="not transit_received_amount_pending" />
+                        </group>
+                        <group string="Gastos de importación">
+                            <field name="transit_cost_amount" />
+                            <field name="transit_cost_amount_released" />
+                            <field name="transit_cost_amount_pending" />
+                            <field name="transit_cost_common_pending"
+                                invisible="arrival_mode != 'free_zone'" />
+                            <field name="transit_cost_specific_pending"
+                                invisible="arrival_mode != 'free_zone'" />
+                        </group>
+                    </group>
+                    <separator string="Mercancía en tránsito" />
+                    <field name="transit_line_ids" readonly="1"
+                        context="{'list_view_ref': 'purchase_import.view_purchase_import_transit_line_list'}" />
+                    <separator string="Recibido sin factura" invisible="not transit_received_line_ids" />
+                    <field name="transit_received_line_ids" readonly="1" invisible="not transit_received_line_ids">
+                        <list decoration-success="state == 'released'" decoration-warning="state == 'partial'">
+                            <field name="company_currency_id" column_invisible="1" />
+                            <field name="purchase_id" />
+                            <field name="product_id" />
+                            <field name="picking_id" />
+                            <field name="quantity" sum="1" string="Cant. recibida" />
+                            <field name="price_unit" optional="hide" />
+                            <field name="amount" sum="1" string="Valor recibido" />
+                            <field name="qty_released" sum="1" string="Cant. facturada" />
+                            <field name="qty_pending" sum="1" string="Cant. por facturar" />
+                            <field name="amount_pending" sum="1" string="Saldo por facturar" />
+                            <field name="state" widget="badge" />
+                            <button name="action_open_move" type="object" icon="fa-book"
+                                title="Asiento" invisible="not move_id" />
+                            <field name="move_id" column_invisible="1" />
+                        </list>
+                    </field>
+                    <separator string="Gastos en tránsito" />
+                    <field name="transit_cost_line_ids" readonly="1">
+                        <list decoration-success="state == 'released'" decoration-warning="state == 'partial'">
+                            <field name="company_currency_id" column_invisible="1" />
+                            <field name="cost_type" />
+                            <field name="cost_scope" optional="show" />
+                            <field name="zf_transfer_id" optional="show" />
+                            <field name="product_id" />
+                            <field name="invoice_id" />
+                            <field name="partner_id" />
+                            <field name="transit_account_id" />
+                            <field name="amount" sum="1" string="Facturado" />
+                            <field name="amount_released" sum="1" />
+                            <field name="amount_pending" sum="1" />
+                            <field name="state" widget="badge" />
+                            <button name="action_open_releases" type="object" icon="fa-truck"
+                                title="Liberaciones" invisible="not release_ids" />
+                            <field name="release_ids" column_invisible="1" />
+                        </list>
+                    </field>
+                    <separator string="Liberaciones" />
+                    <field name="transit_release_ids" readonly="1"
+                        context="{'list_view_ref': 'purchase_import.view_purchase_import_transit_release_list'}" />
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_purchase_import_tree_transit" model="ir.ui.view">
+        <field name="name">purchase.import.tree.transit</field>
+        <field name="model">purchase.import</field>
+        <field name="inherit_id" ref="purchase_import.view_purchase_import_tree" />
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='state']" position="before">
+                <field name="receipt_progress" widget="progressbar" optional="show" />
+                <field name="type_id" optional="show" />
+                <field name="company_currency_id" column_invisible="1" />
+                <field name="transit_amount_pending" optional="show" sum="1" />
+                <field name="transit_state" optional="show" widget="badge"
+                    decoration-info="transit_state == 'transit'"
+                    decoration-warning="transit_state == 'partial'"
+                    decoration-success="transit_state == 'released'" />
+            </xpath>
+        </field>
+    </record>
+</odoo>

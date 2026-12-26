@@ -113,6 +113,9 @@ class HrConceptWizardReport(models.TransientModel):
             overtime,
             overtime_type,
 
+            hour_leave,
+            hour_leave_type,
+
             bank_id,
             bank_account,
             concept_id,
@@ -151,6 +154,7 @@ class HrConceptWizardReport(models.TransientModel):
                     WHEN HPL.novelty_id IS NOT NULL THEN HNT.category
                     WHEN HPL.leave_id IS NOT NULL THEN HLT.category
                     WHEN HPL.overtime_id IS NOT NULL THEN HOT.category
+                    WHEN HPL.hour_leave_id IS NOT NULL THEN HHLT.category
                     WHEN HPL.category IS NOT NULL THEN HPL.category
                     ELSE 'no_category'
                 END AS "Categoría de concepto",
@@ -172,6 +176,9 @@ class HrConceptWizardReport(models.TransientModel):
 
                 HO.name AS "Hora extra",
                 HOT.name AS "Categoría de hora extra",
+
+                HHL.name AS "Ausencia por horas",
+                HHLT.name AS "Categoría de ausencia por horas",
                 RPB.bank_id AS "Banco",
                 RPB.acc_number AS "Número de cuenta bancaria",
                 HCP.id AS "Concepto",
@@ -193,10 +200,12 @@ class HrConceptWizardReport(models.TransientModel):
             LEFT JOIN hr_leave AS HL    ON HL.id = HPL.leave_id
             LEFT JOIN hr_leave_code_cie10_table AS HCC ON HCC.id = HL.code_cie10_id
             LEFT JOIN hr_overtime AS HO ON HO.id = HPL.overtime_id
+            LEFT JOIN hr_hour_leave AS HHL ON HHL.id = HPL.hour_leave_id
 
             LEFT JOIN hr_novelty_type AS HNT  ON HNT.id = HN.novelty_type_id
             LEFT JOIN hr_leave_type AS HLT    ON HLT.id = HL.leave_type_id
             LEFT JOIN hr_overtime_type AS HOT ON HOT.id = HO.overtime_type_id
+            LEFT JOIN hr_hour_leave_type AS HHLT ON HHLT.id = HHL.hour_leave_type_id
 
             LEFT JOIN hr_concept AS HCP ON HCP.id = HPL.concept_id
             LEFT JOIN res_partner_bank AS RPB ON RPB.id = RP.main_bank_id

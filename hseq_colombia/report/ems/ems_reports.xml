@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="action_report_ems_aspect_matrix" model="ir.actions.report">
+        <field name="name">Matriz de aspectos e impactos</field>
+        <field name="model">ems.aspect</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">hseq_colombia.report_ems_aspect_matrix</field>
+        <field name="report_file">hseq_colombia.report_ems_aspect_matrix</field>
+        <field name="print_report_name">'Matriz de aspectos e impactos'</field>
+        <field name="binding_model_id" ref="model_ems_aspect"/>
+        <field name="binding_type">report</field>
+        <field name="paperformat_id" ref="base.paperformat_euro"/>
+    </record>
+
+    <template id="report_ems_aspect_matrix">
+        <t t-call="web.html_container">
+            <t t-call="web.external_layout">
+                <div class="page">
+                    <h3>Matriz de identificación de aspectos y valoración de impactos ambientales</h3>
+                    <p>ISO 14001:2015, numeral 6.1.2. Puntaje = frecuencia × severidad × alcance.</p>
+                    <table class="table table-sm table-bordered" style="font-size: 9px;">
+                        <thead>
+                            <tr><th>Proceso</th><th>Actividad</th><th>Ciclo de vida</th><th>Condición</th><th>Aspecto</th>
+                                <th>Impacto</th><th>F</th><th>S</th><th>A</th><th>Puntaje</th><th>Legal</th>
+                                <th>Significativo</th><th>Control operacional</th></tr>
+                        </thead>
+                        <tbody>
+                            <tr t-foreach="docs" t-as="a" t-att-style="'background-color: #fde2e2;' if a.significant else ''">
+                                <td><span t-field="a.process_id"/></td><td><span t-field="a.activity"/></td>
+                                <td><span t-field="a.life_cycle_stage"/></td><td><span t-field="a.condition"/></td>
+                                <td><span t-field="a.name"/></td><td><span t-field="a.impact_type"/></td>
+                                <td><span t-field="a.frequency"/></td><td><span t-field="a.severity"/></td>
+                                <td><t t-esc="a.extent"/></td><td><span t-field="a.score"/></td>
+                                <td><t t-esc="'Sí' if a.legal_requirement else 'No'"/></td>
+                                <td><t t-esc="'Sí' if a.significant else 'No'"/></td>
+                                <td><span t-field="a.operational_control"/></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </t>
+        </t>
+    </template>
+</odoo>

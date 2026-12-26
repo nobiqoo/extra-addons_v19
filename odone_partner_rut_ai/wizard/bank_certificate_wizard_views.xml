@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="rut_bank_certificate_wizard_view_form" model="ir.ui.view">
+        <field name="name">rut.bank.certificate.wizard.form</field>
+        <field name="model">rut.bank.certificate.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Cuenta bancaria desde el certificado">
+                <field name="state" invisible="1"/>
+                <field name="blocking" invisible="1"/>
+                <field name="company_id" invisible="1"/>
+                <group invisible="state != 'upload'">
+                    <field name="partner_id" options="{'no_create': True}"/>
+                    <field name="file" filename="file_name" required="state == 'upload'"/>
+                    <field name="file_name" invisible="1"/>
+                    <div class="text-muted" colspan="2">
+                        Certificación bancaria en PDF, JPG o PNG. El PDF con texto se lee sin IA; los escaneados y las
+                        fotos los lee la IA configurada para el RUT.
+                    </div>
+                </group>
+                <div invisible="state != 'review'">
+                    <div class="alert alert-warning" role="status" invisible="not ai_error">
+                        <field name="ai_error" readonly="1"/>
+                    </div>
+                    <field name="check_html" nolabel="1"/>
+                    <group>
+                        <group>
+                            <field name="partner_id" readonly="1"/>
+                            <field name="bank_id" options="{'no_create': True}" placeholder="Elija el banco…"/>
+                            <field name="account_type" placeholder="Ahorros o corriente…"/>
+                            <field name="acc_number" placeholder="Solo dígitos…"/>
+                        </group>
+                        <group>
+                            <field name="holder_name"/>
+                            <field name="holder_id" placeholder="NIT o cédula, sin DV…"/>
+                            <field name="certificate_date"/>
+                            <field name="ai_used" readonly="1" invisible="not ai_used"/>
+                        </group>
+                    </group>
+                    <div class="text-muted small">
+                        La cuenta queda sin confianza: no se le puede pagar hasta que un usuario autorizado la valide
+                        (Contactos › tercero › Facturación › Cuentas bancarias).
+                    </div>
+                </div>
+                <footer>
+                    <button name="action_read" type="object" string="Leer certificado" class="btn-primary"
+                            invisible="state != 'upload'"/>
+                    <button name="action_create_account" type="object" string="Crear cuenta bancaria" class="btn-primary"
+                            invisible="state != 'review' or blocking"/>
+                    <span class="text-danger align-self-center" invisible="state != 'review' or not blocking">
+                        Corrija los datos en rojo para continuar.
+                    </span>
+                    <button string="Cancelar" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+</odoo>

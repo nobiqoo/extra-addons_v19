@@ -3,7 +3,7 @@ import odoo
 from ast import literal_eval
 
 from odoo import _, api, fields, models
-from odoo.exceptions import ValidationError
+from odoo.exceptions import UserError, ValidationError
 
 COST_LIST = [
     ("equal", "Equal"),
@@ -47,6 +47,7 @@ class PurchaseImport(models.Model):
     company_currency_id = fields.Many2one(
         related="company_id.currency_id", string="Company currency", readonly=True
     )
+    purchase_import_advanced = fields.Boolean(related="company_id.purchase_import_advanced")
 
     country_id = fields.Many2one(comodel_name="res.country", required=True)
 
@@ -179,6 +180,39 @@ class PurchaseImport(models.Model):
         currency_field="company_currency_id",
     )
     price_total = fields.Monetary(string="Subtotal", compute="_compute_price_total")
+    vat_theoretical = fields.Monetary(
+        string="IVA teórico",
+        currency_field="company_currency_id",
+        compute="_compute_vat_control",
+        help="(CIF + arancel) × tarifa de IVA de compra de cada producto.",
+    )
+    vat_invoiced = fields.Monetary(
+        string="IVA facturado",
+        currency_field="company_currency_id",
+        compute="_compute_vat_control",
+    )
+    vat_difference = fields.Monetary(
+        string="Diferencia de IVA",
+        currency_field="company_currency_id",
+        compute="_compute_vat_control",
+    )
+    vat_deductible = fields.Boolean(
+        string="IVA de importación descontable",
+        compute="_compute_vat_deductible",
+        help="El IVA de importación es informativo: no suma al costo de los productos.",
+    )
+    tariff_theoretical = fields.Monetary(
+        string="Arancel teórico",
+        currency_field="company_currency_id",
+        compute="_compute_tariff_difference",
+        help="CIF de cada producto × su porcentaje de arancel para el país de la importación.",
+    )
+    tariff_difference = fields.Monetary(
+        string="Diferencia de arancel",
+        currency_field="company_currency_id",
+        compute="_compute_tariff_difference",
+        help="Arancel facturado menos arancel teórico; se reparte en la misma proporción.",
+    )
 
     purchases_ids = fields.Many2many(comodel_name="purchase.order", copy=False)
 
@@ -204,6 +238,7 @@ class PurchaseImport(models.Model):
         selection=[
             ("draft", "Draft"),
             ("confirm", "Confirm"),
+            ("partial", "Recepción parcial"),
             ("done", "Done"),
             ("cancel", "Cancel"),
         ],
@@ -212,6 +247,16 @@ class PurchaseImport(models.Model):
         default="draft",
         tracking=True,
     )
+    receipt_qty_expected = fields.Float(
+        string="Cantidad esperada", digits="Product Unit", compute="_compute_receipt_qty",
+    )
+    receipt_qty_received = fields.Float(
+        string="Cantidad recibida", digits="Product Unit", compute="_compute_receipt_qty",
+    )
+    receipt_qty_pending = fields.Float(
+        string="Pendiente por recibir", digits="Product Unit", compute="_compute_receipt_qty",
+    )
+    receipt_progress = fields.Float(string="% recibido", compute="_compute_receipt_qty")
 
     # Other information
     purchase_names = fields.Char(
@@ -273,12 +318,11 @@ class PurchaseImport(models.Model):
             amount_freight = 0.0
             amount_insurance = 0.0
 
-            for invoice in record.invoices_ids:
-                price_cost = sum(invoice.imports_ids.mapped("price_cost"))
-                percentage = record.price_cost / (price_cost or record.price_cost or 1)
-                landed_lines = invoice.line_ids.filtered(
+            for invoice in record._import_cost_invoices():
+                percentage = record._import_cost_share(invoice)
+                landed_lines = record._import_cost_lines(invoice.line_ids.filtered(
                     lambda l: l.is_landed_costs_line and l.import_type
-                )
+                ))
                 if landed_lines:
                     freight_lines = landed_lines.filtered(lambda l: l.import_type == "freight")
                     insurance_lines = landed_lines.filtered(lambda l: l.import_type == "insurance")
@@ -336,12 +380,11 @@ class PurchaseImport(models.Model):
             invoice_field = record.company_id.purchase_import_type
             amount_untaxed = 0.0
 
-            for invoice in record.invoices_ids:
-                price_cost = sum(invoice.imports_ids.mapped("price_cost"))
-                percentage = record.price_cost / (price_cost or record.price_cost or 1)
-                landed_lines = invoice.line_ids.filtered(
+            for invoice in record._import_cost_invoices():
+                percentage = record._import_cost_share(invoice)
+                landed_lines = record._import_cost_lines(invoice.line_ids.filtered(
                     lambda l: l.is_landed_costs_line and l.import_type
-                )
+                ))
                 if landed_lines:
                     expense_lines = landed_lines.filtered(lambda l: l.import_type == "expense")
                     amount_untaxed += percentage * abs(sum(expense_lines.mapped("balance")))
@@ -377,13 +420,18 @@ class PurchaseImport(models.Model):
             invoice_field = record.company_id.purchase_import_type
             amount_untaxed = 0.0
 
-            for invoice in record.invoices_ids:
-                price_cost = sum(invoice.imports_ids.mapped("price_cost"))
-                percentage = record.price_cost / (price_cost or record.price_cost or 1)
-                landed_lines = invoice.line_ids.filtered(
+            for invoice in record._import_cost_invoices():
+                percentage = record._import_cost_share(invoice)
+                landed_lines = record._import_cost_lines(invoice.line_ids.filtered(
                     lambda l: l.is_landed_costs_line and l.import_type
+                ))
+                # HU-07.2: el producto de IVA no es costo en destino; se toma por su tipo de costo.
+                vat_lines = record.purchase_import_advanced and record._import_cost_lines(
+                    invoice.invoice_line_ids.filtered(lambda l: l.import_type == "tax")
                 )
-                if landed_lines:
+                if vat_lines:
+                    amount_untaxed += percentage * abs(sum(vat_lines.mapped("balance")))
+                elif landed_lines:
                     tax_lines = landed_lines.filtered(lambda l: l.import_type == "tax")
                     amount_untaxed += percentage * abs(sum(tax_lines.mapped("balance")))
                 elif invoice.import_type == "tax":
@@ -450,6 +498,51 @@ class PurchaseImport(models.Model):
                 "price_tariff": price_tariff,
                 "price_tariff_currency": price_tariff_currency,
             })
+
+    def _import_vat_deductible(self):
+        """Con las funciones avanzadas el IVA de importación es descontable (informativo) salvo que
+        el tipo de importación diga lo contrario; sin ellas suma al costo, como siempre."""
+        self.ensure_one()
+        return self.purchase_import_advanced
+
+    def _compute_vat_deductible(self):
+        for record in self:
+            record.vat_deductible = record._import_vat_deductible()
+
+    @api.depends("line_ids.price_tax", "line_ids.price_cif_currency",
+                 "line_ids.price_tariff_currency", "price_taxes_currency")
+    def _compute_vat_control(self):
+        for record in self:
+            if not record.purchase_import_advanced:
+                record.vat_theoretical = record.vat_invoiced = record.vat_difference = 0.0
+                continue
+            # (CIF + arancel) en moneda de la compañía × tarifa de IVA de cada producto.
+            theoretical = 0.0
+            for line in record.line_ids:
+                tariff = line.price_tariff_currency or line.price_tariff_theoretical_currency
+                taxes = line.taxes_ids.compute_all(
+                    line.price_cif_currency + tariff,
+                    currency=record.company_currency_id, quantity=1,
+                    product=line.product_id, partner=line.partner_id,
+                )
+                theoretical += taxes["total_included"] - taxes["total_excluded"]
+            invoiced = record.price_taxes_currency
+            record.vat_theoretical = theoretical
+            record.vat_invoiced = invoiced
+            record.vat_difference = invoiced - theoretical if invoiced else 0.0
+
+    @api.depends("line_ids.price_tariff_theoretical", "invoices_ids", "invoices_ids.state")
+    def _compute_tariff_difference(self):
+        for record in self:
+            if not record.purchase_import_advanced:
+                record.tariff_theoretical = record.tariff_difference = 0.0
+                continue
+            theoretical = record.action_currency_convert(
+                sum(record.line_ids.mapped("price_tariff_theoretical"))
+            )
+            invoiced = abs(record._get_tariff_invoice_amount())
+            record.tariff_theoretical = theoretical
+            record.tariff_difference = invoiced - theoretical if invoiced and theoretical else 0.0
 
     @api.depends("line_ids.price_subtotal")
     def _compute_price_total(self):
@@ -522,13 +615,30 @@ class PurchaseImport(models.Model):
         for record in self:
             record.purchase_names = ",".join(record.purchases_ids.mapped("name"))
 
+    @api.depends("moves_ids.state", "moves_ids.quantity", "moves_ids.product_uom_qty")
+    def _compute_receipt_qty(self):
+        for record in self:
+            moves = record.moves_ids.filtered(lambda m: m.state != "cancel")
+            done = moves.filtered(lambda m: m.state == "done")
+            received = sum(done.mapped("quantity"))
+            pending = sum((moves - done).mapped("product_uom_qty"))
+            expected = received + pending
+            record.receipt_qty_expected = expected
+            record.receipt_qty_received = received
+            record.receipt_qty_pending = pending
+            record.receipt_progress = expected and received / expected * 100.0 or 0.0
+
     def action_draft(self):
-        return self.write({"state": "draft"})
+        return self.filtered(lambda r: r.state != "partial").write({"state": "draft"})
 
     def action_confirm(self):
         return self.write({"state": "confirm"})
 
     def action_validate(self):
+        self.ensure_one()
+        if self.company_id._purchase_import_flow() == "picking":
+            return self._action_validate_picking_flow()
+
         def fix_account_date():
             date_to_update = {"date": fields.Date.today()}
             moves_ids = self.mapped(
@@ -550,6 +660,67 @@ class PurchaseImport(models.Model):
         res = self.pickings_ids.button_validate()
         fix_account_date()
         return res
+
+    def _action_validate_picking_flow(self):
+        """Flujo por recepción: la mercancía ya se ingresó desde Inventario/Compras y «Hecho»
+        solo cierra la importación."""
+        self.ensure_one()
+        self.action_moves()
+        self.action_lines()
+
+        pending = self.pickings_ids.filtered(
+            lambda p: p.state not in ("done", "cancel")
+        )
+        if pending and self.company_id.purchase_import_close_partial:
+            if not self.moves_ids.filtered(lambda m: m.state == "done"):
+                raise UserError(_(
+                    "Aún no se ha recibido mercancía de la importación %s."
+                ) % self.name)
+            # Se cierra con lo recibido: action_done libera los movimientos pendientes.
+            return self._finalize_validate(allow_pending=True)
+        if pending:
+            raise UserError(_(
+                "Aún no se ha realizado el ingreso de la mercancía, "
+                "comuníquese con inventarios para la recepción de la "
+                "mercancía: %s"
+            ) % ", ".join(pending.mapped("name")))
+
+        return self._finalize_validate()
+
+    def _finalize_validate(self, allow_pending=False):
+        for record in self.filtered(lambda r: r.state in ("confirm", "partial")):
+            pending = record.pickings_ids.filtered(
+                lambda p: p.state not in ("done", "cancel")
+            )
+            if pending and not allow_pending:
+                continue
+
+            moves_ids = record.pickings_ids.move_ids.account_move_id
+            moves_ids.write({"state": "draft"})
+            moves_ids.write({"date": fields.Date.today()})
+            for move in moves_ids:
+                move.action_post()
+
+            record.action_done()
+
+    def _update_receipt_state(self):
+        """Tras validar una recepción: la importación conserva sus backorders y solo pasa a
+        «Hecho» cuando ya no queda nada pendiente por recibir."""
+        for record in self.filtered(lambda r: r.state in ("confirm", "partial")):
+            if record.import_type == "picking":
+                backorders = self.env["stock.picking"].search([
+                    ("backorder_id", "in", record.pickings_ids.ids),
+                    ("state", "not in", ("done", "cancel")),
+                ])
+                if backorders:
+                    record.pickings_ids |= backorders
+            record.action_moves()
+            record.action_lines()
+            moves = record.moves_ids.filtered(lambda m: m.state != "cancel")
+            if moves and all(m.state == "done" for m in moves):
+                record._finalize_validate()
+            elif moves.filtered(lambda m: m.state == "done"):
+                record.state = "partial"
 
     def _compute_landed_costs_count(self):
         for record in self:
@@ -586,6 +757,10 @@ class PurchaseImport(models.Model):
                     "move_lines_ids": [(6, 0, remaining.move_line_ids.ids)],
                     "pickings_ids": [(6, 0, remaining.picking_id.ids)],
                 })
+        # La factura borrador del proveedor (y la de impuestos) se genera al
+        # cerrar la importación. Se omiten las ya cerradas para no duplicarla.
+        for record in self.filtered(lambda r: r.state != "done"):
+            record.action_invoice()
         return self.write({"state": "done"})
 
     def action_cancel(self):
@@ -640,6 +815,17 @@ class PurchaseImport(models.Model):
                     "pickings_ids": [(6, 0, moves_ids.picking_id.ids)],
                 }
             )
+
+    def action_open_lot_import(self):
+        """Abre el cargue masivo de lotes o números de serie de todas las órdenes de la importación."""
+        self.ensure_one()
+        wizard = self.env["purchase.import.lot.import"].create({"import_id": self.id})
+        if not wizard._open_moves():
+            raise UserError(_(
+                "La importación no tiene recepciones pendientes de productos con lote o número de serie. "
+                "Revise que haya cargado los productos con el botón \"Products\"."
+            ))
+        return wizard._reopen()
 
     def action_lines(self):
         self = self.with_company(self.company_id)
@@ -696,16 +882,65 @@ class PurchaseImport(models.Model):
 
         return line_ids
 
+    def _import_units(self):
+        """Unidades físicas de la importación: base para repartir una factura entre importaciones."""
+        self.ensure_one()
+        qty = sum(self.line_ids.mapped("product_qty"))
+        if not qty:
+            qty = sum(self.moves_ids.filtered(lambda m: m.state != "cancel").mapped("product_uom_qty"))
+        if not qty:
+            if self.import_type == "purchase":
+                qty = sum(self.purchases_ids.order_line.filtered(
+                    lambda l: l.product_id.type == "consu").mapped("product_qty"))
+            else:
+                qty = sum(self.pickings_ids.move_ids.filtered(
+                    lambda m: m.state != "cancel").mapped("product_uom_qty"))
+        return qty
+
+    def _import_cost_share(self, invoice):
+        """Porción de una factura de gastos que le toca a esta importación.
+
+        Si la factura está en varias importaciones se reparte según las unidades de cada una
+        (funciones avanzadas) o, sin ellas, según el costo de cada importación.
+        """
+        self.ensure_one()
+        imports = invoice.imports_ids
+        if not self.purchase_import_advanced:
+            price_cost = sum(imports.mapped("price_cost"))
+            return self.price_cost / (price_cost or self.price_cost or 1)
+        if len(imports) <= 1 or self not in imports:
+            return 1.0
+        units = {imp: imp._import_units() for imp in imports}
+        total = sum(units.values())
+        if total:
+            return units[self] / total
+        price_cost = sum(imports.mapped("price_cost"))
+        return self.price_cost / (price_cost or self.price_cost or 1)
+
+    def _import_cost_line_share(self, invoice):
+        """Porción de una factura de gastos que entra al costo en destino de la importación. Sin
+        las funciones avanzadas la factura entra completa, como siempre."""
+        self.ensure_one()
+        return self._import_cost_share(invoice) if self.purchase_import_advanced else 1.0
+
+    def _import_cost_invoices(self):
+        """Facturas que alimentan la pestaña Costos de la importación."""
+        self.ensure_one()
+        return self.invoices_ids
+
+    def _import_cost_lines(self, lines):
+        """Líneas de factura que alimentan la pestaña Costos de la importación."""
+        return lines
+
     def _get_tariff_invoice_amount(self):
         self.ensure_one()
         invoice_field = self.company_id.purchase_import_type
         invoice_amount = 0.0
-        for invoice in self.invoices_ids:
-            price_cost = sum(invoice.imports_ids.mapped("price_cost"))
-            percentage = self.price_cost / (price_cost or self.price_cost or 1)
-            landed_lines = invoice.line_ids.filtered(
+        for invoice in self._import_cost_invoices():
+            percentage = self._import_cost_share(invoice)
+            landed_lines = self._import_cost_lines(invoice.line_ids.filtered(
                 lambda l: l.is_landed_costs_line and l.import_type
-            )
+            ))
             if landed_lines:
                 tariff_lines = landed_lines.filtered(lambda l: l.import_type == "tariff")
                 invoice_amount += percentage * abs(sum(tariff_lines.mapped("balance")))
@@ -729,6 +964,11 @@ class PurchaseImport(models.Model):
 
     def action_line_ids(self):
         self.ensure_one()
+        if not self.line_ids:
+            raise UserError(_(
+                "Debe agregar productos para costear la importación. Use el botón «Productos» para "
+                "traerlos de las órdenes y revise que las recepciones tengan cantidades."
+            ))
         ratio = self._compute_delivery_ratio()
         self.action_line_price(ratio)
         self.action_line_tariff(ratio)
@@ -766,6 +1006,7 @@ class PurchaseImport(models.Model):
                     "price_cif": price_cif,
                     "tariffes_ids": [(6, 0, tariffes_ids.ids)],
                     "price_tariff": price_tariff,
+                    "price_tariff_theoretical": price_tariff,
                 }
             )
 
@@ -776,7 +1017,16 @@ class PurchaseImport(models.Model):
             return
         total_tariff = self.action_currency_company_convert(abs(invoice_amount)) * delivery_ratio
         total_tariff_currency = abs(invoice_amount) * delivery_ratio
-        lines_sum, line_field = self.prepare_percentage()
+        # El arancel facturado se reparte en proporción al arancel teórico de cada producto
+        # (CIF × % de arancel del país): los productos sin arancel no reciben nada.
+        # Sin las funciones avanzadas se reparte con el método de costo de la importación.
+        theoretical = 0.0
+        if self.purchase_import_advanced:
+            theoretical = sum(self.line_ids.mapped("price_tariff_theoretical"))
+        if theoretical:
+            lines_sum, line_field = theoretical, "price_tariff_theoretical"
+        else:
+            lines_sum, line_field = self.prepare_percentage()
         for line in self.line_ids:
             percentage = sum(line.mapped(line_field)) / lines_sum
             line.write(
@@ -786,28 +1036,52 @@ class PurchaseImport(models.Model):
                 }
             )
 
+    def _import_line_vat_taxes(self, line):
+        """Impuestos para el IVA teórico de la declaración: los de compra del producto.
+
+        El IVA se paga en aduana, no al proveedor: la posición fiscal del proveedor del exterior
+        (que suele dejarlo en 0 %) no aplica, ni las retenciones. Sin las funciones avanzadas se
+        conserva el cálculo anterior.
+        """
+        taxes = line.product_id.product_tmpl_id.supplier_taxes_id
+        if not self.purchase_import_advanced:
+            return line.partner_id.property_account_position_id.map_tax(taxes)
+        return taxes._filter_taxes_by_company(self.company_id).filtered(lambda t: t.amount >= 0)
+
     # Total
     def action_line_total(self, delivery_ratio=1.0):
         lines_sum, line_field = self.prepare_percentage()
         total_expenses = self.price_expenses * delivery_ratio
         total_expenses_currency = self.price_expenses_currency * delivery_ratio
         total_taxes = self.price_taxes * delivery_ratio
+        advanced = self.purchase_import_advanced
+        vat_deductible = self._import_vat_deductible()
+        # Sin las funciones avanzadas el IVA facturado se reparte con el método de costo de la
+        # importación (no hay pesos por IVA teórico) y su base es el arancel ya repartido.
+        vat_weights = {}
+        for line in (self.line_ids if advanced else self.line_ids.browse()):
+            taxes_ids = self._import_line_vat_taxes(line)
+            vat = taxes_ids.compute_all(
+                line.price_cif + (line.price_tariff or line.price_tariff_theoretical),
+                currency=self.currency_id, quantity=1,
+                product=line.product_id, partner=line.partner_id,
+            )
+            vat_weights[line] = vat["total_included"] - vat["total_excluded"]
+        vat_total = sum(vat_weights.values())
         for line in self.line_ids:
-            product_tmpl = line.product_id.product_tmpl_id
-
             percentage = sum(line.mapped(line_field)) / lines_sum
 
             price_insurance = line.price_insurance
             price_freight = line.price_freight
             price_cif = line.price_cif
             price_tariff = line.price_tariff
+            tax_tariff = price_tariff
+            if advanced and not tax_tariff:
+                tax_tariff = line.price_tariff_theoretical
 
-            supplier_taxes_id = product_tmpl.supplier_taxes_id
-            taxes_ids = line.partner_id.property_account_position_id.map_tax(
-                supplier_taxes_id
-            )
+            taxes_ids = self._import_line_vat_taxes(line)
             taxes = taxes_ids.compute_all(
-                price_cif + price_tariff,
+                price_cif + tax_tariff,
                 currency=self.currency_id,
                 quantity=1,
                 product=line.product_id,
@@ -818,11 +1092,14 @@ class PurchaseImport(models.Model):
 
             price_expense = total_expenses * percentage
             price_expenses_currency = total_expenses_currency * percentage
-            price_import_tax = total_taxes * percentage
+            # El IVA facturado se reparte según el IVA teórico de cada producto (HU-07.2).
+            vat_share = vat_weights[line] / vat_total if vat_total else percentage
+            price_import_tax = total_taxes * vat_share
 
-            price_subtotal = (
-                price_insurance + price_freight + price_tariff + price_expense + price_import_tax
-            )
+            # Descontable: el IVA es informativo y no suma al costo.
+            price_subtotal = price_insurance + price_freight + price_tariff + price_expense
+            if not vat_deductible:
+                price_subtotal += price_import_tax
             price_total = price_subtotal + line.price_cost
             price_total_unit = price_total / line.product_qty
 
@@ -898,6 +1175,7 @@ class PurchaseImport(models.Model):
                         inv_amount = abs(getattr(invoice, invoice_field))
                     else:
                         continue
+                    inv_amount *= self._import_cost_line_share(invoice)
                     partner_amounts[invoice.partner_id] = (
                         partner_amounts.get(invoice.partner_id, 0.0) + inv_amount
                     )
@@ -921,6 +1199,7 @@ class PurchaseImport(models.Model):
                         inv_amount = abs(getattr(invoice, invoice_field))
                     else:
                         continue
+                    inv_amount *= self._import_cost_line_share(invoice)
                     partner_amounts[invoice.partner_id] = (
                         partner_amounts.get(invoice.partner_id, 0.0) + inv_amount
                     )
@@ -960,6 +1239,7 @@ class PurchaseImport(models.Model):
                     inv_amount = abs(getattr(invoice, invoice_field))
                 else:
                     continue
+                inv_amount *= self._import_cost_line_share(invoice)
                 partner_amounts[invoice.partner_id] = (
                     partner_amounts.get(invoice.partner_id, 0.0) + inv_amount
                 )
@@ -1153,10 +1433,19 @@ class PurchaseImportLine(models.Model):
         currency_field="company_currency_id",
     )
     price_tariff = fields.Monetary("Tariff")
+    price_tariff_theoretical = fields.Monetary(
+        "Arancel teórico", help="CIF × porcentaje de arancel del producto para el país."
+    )
     price_tariff_currency = fields.Monetary(
         string="Currency Tariff",
         compute="_compute_price_currency",
         currency_field="company_currency_id",
+    )
+    price_tariff_theoretical_currency = fields.Monetary(
+        string="Arancel teórico en moneda",
+        compute="_compute_price_currency",
+        currency_field="company_currency_id",
+        help="Arancel teórico en la moneda de la compañía, a la tasa de la importación.",
     )
     price_tax = fields.Monetary("Tax")
     price_tax_currency = fields.Monetary(
@@ -1228,6 +1517,7 @@ class PurchaseImportLine(models.Model):
         "import_id.expense_insurance_currency",
         "import_id.expense_freight_currency",
         "price_subtotal",
+        "price_tariff_theoretical",
     )
     def _compute_price_currency(self):
         for line in self:
@@ -1258,9 +1548,9 @@ class PurchaseImportLine(models.Model):
             # foreign-currency total (which can use a different implied rate and
             # silently drift from the real invoiced amounts).
             price_cif = price_cost + price_insurance + price_freight
-            price_subtotal = (
-                price_insurance + price_freight + price_tariff + price_import_tax + price_expense
-            )
+            price_subtotal = price_insurance + price_freight + price_tariff + price_expense
+            if not line.import_id._import_vat_deductible():
+                price_subtotal += price_import_tax
             price_total = price_subtotal + price_cost
             price_total_unit = price_total / line.product_qty
 
@@ -1271,6 +1561,7 @@ class PurchaseImportLine(models.Model):
             line.price_freight_currency = price_freight
             line.price_cif_currency = price_cif
             line.price_tariff_currency = price_tariff
+            line.price_tariff_theoretical_currency = line.action_currency_convert(line.price_tariff_theoretical)
             line.price_tax_currency = price_tax
             line.price_expense_currency = price_expense
             line.price_subtotal_currency = price_subtotal

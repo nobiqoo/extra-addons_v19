@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+  <template id="report_picking_custom_internal_fix" inherit_id="stock.report_picking">
+
+      <!-- v19 core dropped the company letterhead from this report on purpose:
+           it calls web.report_layout directly (bare <html>/<main> shell, no
+           header/footer) instead of wrapping each document in
+           web.external_layout like v17 did. Restore that same per-document
+           wrapping: create a placeholder right after each page, then (in a
+           separate xpath, mirroring the pattern base_vat/res_partner_views.xml
+           uses to relocate the vat field) replace that placeholder by moving
+           the original page div into it. Doing the move in the same xpath
+           that creates the wrapper does not work reliably in this engine. -->
+      <xpath expr="//div[@class='article o_report_layout_standard']/t[@t-foreach='docs']/div[@class='page']" position="after">
+        <t t-call="web.external_layout">
+          <div name="_picking_letterhead_target"/>
+        </t>
+      </xpath>
+
+      <xpath expr="//div[@name='_picking_letterhead_target']" position="replace">
+        <xpath expr="//div[@class='article o_report_layout_standard']/t[@t-foreach='docs']/div[@class='page']" position="move"/>
+      </xpath>
+
+      <!-- Core's own hardcoded "article o_report_layout_standard" div (the
+           page-container substitute it used instead of calling
+           external_layout) is still wrapping everything at this point, now
+           with web.external_layout's own "article ..." div nested inside
+           it. _prepare_html() matches ANY div carrying the "article" class
+           token, so both would get picked up as separate, overlapping
+           report bodies (literally duplicating all the content, and
+           stacking two conflicting layout styles visually). Strip this
+           outer div's class so external_layout's own "article" div, styled
+           per the company's actual configured document layout, is the only
+           one left. -->
+      <xpath expr="//div[@class='article o_report_layout_standard']" position="attributes">
+        <attribute name="class"></attribute>
+      </xpath>
+
+      <xpath expr="//div[@name='div_warehouse']" position="replace">
+        <div name="div_warehouse">
+          <strong>Almacén:</strong>
+          <div t-if="o.picking_type_id.warehouse_id.partner_id"
+              t-out="o.picking_type_id.warehouse_id.partner_id"
+              t-options='{"widget": "contact", "fields": ["address", "name", "phone"], "no_marker": True, "phone_icons": True}'/>
+          <div t-else="" t-out="o.picking_type_id.warehouse_id.name"/>
+        </div>
+      </xpath>
+
+  </template>
+</odoo>

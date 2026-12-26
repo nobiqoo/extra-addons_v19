@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <record id="board_ems" model="safety.dashboard.board">
+            <field name="name">Ambiental ISO 14001</field>
+            <field name="sequence">60</field>
+            <field name="management_system">environment</field>
+            <field name="description">Aspectos, residuos, consumos, monitoreos y acciones</field>
+        </record>
+        <record id="chart_ems_significant" model="safety.dashboard.chart">
+            <field name="name">Aspectos significativos</field>
+            <field name="board_id" ref="board_ems"/>
+            <field name="sequence">10</field>
+            <field name="chart_type">kpi</field>
+            <field name="size">sm</field>
+            <field name="model_name">ems.aspect</field>
+            <field name="aggregator">count</field>
+            <field name="months_back">0</field>
+            <field name="decimals">0</field>
+            <field name="domain">[('significant', '=', True)]</field>
+        </record>
+        <record id="chart_ems_open_actions" model="safety.dashboard.chart">
+            <field name="name">Acciones ambientales abiertas</field>
+            <field name="board_id" ref="board_ems"/>
+            <field name="sequence">20</field>
+            <field name="chart_type">kpi</field>
+            <field name="size">sm</field>
+            <field name="model_name">safety.action</field>
+            <field name="aggregator">count</field>
+            <field name="months_back">0</field>
+            <field name="decimals">0</field>
+            <field name="domain">[('state', 'in', ('draft', 'in_progress')), ('management_system', 'in', ('environment', 'integrated'))]</field>
+        </record>
+        <record id="chart_ems_respel_stored" model="safety.dashboard.chart">
+            <field name="name">RESPEL en almacenamiento (kg)</field>
+            <field name="board_id" ref="board_ems"/>
+            <field name="sequence">30</field>
+            <field name="chart_type">kpi</field>
+            <field name="size">sm</field>
+            <field name="model_name">ems.waste.record</field>
+            <field name="aggregator">sum</field>
+            <field name="measure_field_id" ref="field_ems_waste_record__quantity_kg"/>
+            <field name="months_back">0</field>
+            <field name="decimals">0</field>
+            <field name="domain">[('hazardous', '=', True), ('state', '=', 'stored')]</field>
+        </record>
+        <record id="chart_ems_waste_month" model="safety.dashboard.chart">
+            <field name="name">Residuos generados por mes (kg)</field>
+            <field name="board_id" ref="board_ems"/>
+            <field name="sequence">40</field>
+            <field name="chart_type">bar</field>
+            <field name="size">lg</field>
+            <field name="model_name">ems.waste.record</field>
+            <field name="aggregator">sum</field>
+            <field name="measure_field_id" ref="field_ems_waste_record__quantity_kg"/>
+            <field name="groupby_field_id" ref="field_ems_waste_record__date"/>
+            <field name="interval">month</field>
+            <field name="series_field_id" ref="field_ems_waste_record__hazardous"/>
+            <field name="date_field_id" ref="field_ems_waste_record__date"/>
+            <field name="months_back">12</field>
+            <field name="decimals">0</field>
+            <field name="domain">[]</field>
+        </record>
+        <record id="chart_ems_energy" model="safety.dashboard.chart">
+            <field name="name">Consumo de energía (kWh)</field>
+            <field name="board_id" ref="board_ems"/>
+            <field name="sequence">50</field>
+            <field name="chart_type">line</field>
+            <field name="size">md</field>
+            <field name="model_name">ems.consumption</field>
+            <field name="aggregator">sum</field>
+            <field name="measure_field_id" ref="field_ems_consumption__quantity"/>
+            <field name="groupby_field_id" ref="field_ems_consumption__date"/>
+            <field name="interval">month</field>
+            <field name="date_field_id" ref="field_ems_consumption__date"/>
+            <field name="months_back">12</field>
+            <field name="decimals">0</field>
+            <field name="domain">[('resource', '=', 'energy')]</field>
+        </record>
+        <record id="chart_ems_water" model="safety.dashboard.chart">
+            <field name="name">Consumo de agua (m³)</field>
+            <field name="board_id" ref="board_ems"/>
+            <field name="sequence">60</field>
+            <field name="chart_type">line</field>
+            <field name="size">md</field>
+            <field name="model_name">ems.consumption</field>
+            <field name="aggregator">sum</field>
+            <field name="measure_field_id" ref="field_ems_consumption__quantity"/>
+            <field name="groupby_field_id" ref="field_ems_consumption__date"/>
+            <field name="interval">month</field>
+            <field name="date_field_id" ref="field_ems_consumption__date"/>
+            <field name="months_back">12</field>
+            <field name="decimals">0</field>
+            <field name="domain">[('resource', '=', 'water')]</field>
+        </record>
+        <record id="chart_ems_aspects_impact" model="safety.dashboard.chart">
+            <field name="name">Aspectos significativos por impacto</field>
+            <field name="board_id" ref="board_ems"/>
+            <field name="sequence">70</field>
+            <field name="chart_type">doughnut</field>
+            <field name="size">md</field>
+            <field name="model_name">ems.aspect</field>
+            <field name="aggregator">count</field>
+            <field name="groupby_field_id" ref="field_ems_aspect__impact_type"/>
+            <field name="months_back">0</field>
+            <field name="decimals">0</field>
+            <field name="domain">[('significant', '=', True)]</field>
+        </record>
+        <record id="chart_ems_monitoring" model="safety.dashboard.chart">
+            <field name="name">Monitoreos por resultado</field>
+            <field name="board_id" ref="board_ems"/>
+            <field name="sequence">80</field>
+            <field name="chart_type">pie</field>
+            <field name="size">md</field>
+            <field name="model_name">ems.monitoring</field>
+            <field name="aggregator">count</field>
+            <field name="groupby_field_id" ref="field_ems_monitoring__compliant"/>
+            <field name="date_field_id" ref="field_ems_monitoring__date"/>
+            <field name="months_back">12</field>
+            <field name="decimals">0</field>
+            <field name="domain">[]</field>
+        </record>
+    </data>
+</odoo>

@@ -61,8 +61,22 @@ class ProductTemplate(models.Model):
         records._sync_fabric_colors()
         return records
 
+    def unlink(self):
+        # 13-nov (Safra): eliminar el producto en Inventario quita su línea de
+        # Referencias / Telas (antes quedaba sin producto y seguía saliendo).
+        self.env['safra.fabric.color']._quitar_por_producto_eliminado(self)
+        return super().unlink()
+
     def write(self, vals):
+        # 24-nov (hallazgo R-029): referencias que se vuelven a asociar.
+        antes = {p.id: (p.safra_u_referencia_ids, p.safra_is_color) for p in self} \
+            if ('safra_u_referencia_ids' in vals or vals.get('safra_is_color')) else None
         res = super().write(vals)
+        # 24-nov (hallazgo R-030): desmarcar «¿Es un atributo del cotizador?»
+        # lo saca de Referencias.
+        if 'safra_is_color' in vals and not vals['safra_is_color'] \
+                and not self.env.context.get('safra_desmarcando'):
+            self.env['safra.fabric.color']._quitar_por_no_atributo(self)
         # 9-nov: archivar el producto en Inventario archiva sus líneas en
         # Referencias (dejan de salir en el portal y en el backoffice se ven
         # en gris); desarchivarlo reactiva solo las que se archivaron por eso.
@@ -83,6 +97,21 @@ class ProductTemplate(models.Model):
         # alimenta el cotizador sin pasos adicionales.
         if vals.get('safra_is_color') or vals.get('safra_u_referencia_ids'):
             self._sync_fabric_colors()
+        if antes is not None and not self.env.context.get('safra_desde_linea'):
+            Color = self.env['safra.fabric.color']
+            # 25-nov (hallazgos R-029/R-030): la referencia que se quita del
+            # U_Referencia archiva la línea del producto en esa referencia.
+            for product in self.filtered('safra_is_color'):
+                refs_antes, era_atributo = antes.get(product.id, (product.safra_u_referencia_ids, True))
+                if era_atributo:
+                    Color._quitar_por_u_referencia(product, refs_antes - product.safra_u_referencia_ids)
+            for product in self.filtered('safra_is_color'):
+                refs_antes, era_atributo = antes.get(product.id, (product.safra_u_referencia_ids, True))
+                # Recién marcado como atributo: todas sus referencias; si ya lo
+                # era, solo las que se le agregaron.
+                nuevas = product.safra_u_referencia_ids if not era_atributo \
+                    else product.safra_u_referencia_ids - refs_antes
+                Color._reactivar_por_referencia(product, nuevas)
         return res
 
     # Sprint 1.2: el maestro de SAP trae «0» (y a veces el texto «False»)

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="view_order_form" model="ir.ui.view">
+        <field name="name">sale.order.form.business.line</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_order_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='order_line']/form//field[@name='analytic_distribution']" position="attributes">
+                <attribute name="readonly">not analytic_edit_allowed</attribute>
+            </xpath>
+            <xpath expr="//field[@name='order_line']/form//field[@name='analytic_distribution']" position="after">
+                <field name="analytic_edit_allowed" invisible="1"/>
+                <field name="business_line_id" invisible="not business_line_id" groups="analytic.group_analytic_accounting"/>
+                <field name="analytic_assignment_case" invisible="not analytic_assignment_case" groups="analytic.group_analytic_accounting"/>
+                <field name="analytic_review_reason" invisible="not analytic_review_reason" decoration-warning="analytic_review_reason" groups="analytic.group_analytic_accounting"/>
+            </xpath>
+            <xpath expr="//field[@name='order_line']/list/field[@name='analytic_distribution']" position="attributes">
+                <attribute name="readonly">not analytic_edit_allowed</attribute>
+            </xpath>
+            <xpath expr="//field[@name='order_line']/list/field[@name='analytic_distribution']" position="after">
+                <field name="analytic_edit_allowed" column_invisible="True"/>
+                <field name="business_line_id" optional="hide" groups="analytic.group_analytic_accounting"/>
+                <field name="analytic_assignment_case" optional="hide" groups="analytic.group_analytic_accounting"/>
+                <field name="analytic_review_required" optional="hide" widget="boolean_toggle" readonly="1" groups="analytic.group_analytic_accounting"/>
+            </xpath>
+        </field>
+    </record>
+
+</odoo>

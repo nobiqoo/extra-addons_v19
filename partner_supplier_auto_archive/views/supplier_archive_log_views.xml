@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <!-- Detalle por contacto -->
+    <record id="view_supplier_archive_log_line_list" model="ir.ui.view">
+        <field name="name">supplier.archive.log.line.list</field>
+        <field name="model">supplier.archive.log.line</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" delete="0"
+                  decoration-success="state == 'archived'"
+                  decoration-danger="state == 'error'"
+                  decoration-info="state == 'candidate'">
+                <field name="partner_id"/>
+                <field name="partner_vat" optional="show"/>
+                <field name="last_bill_id" optional="show"/>
+                <field name="last_bill_date"/>
+                <field name="partner_create_date" optional="hide"/>
+                <field name="child_count" optional="show"/>
+                <field name="state" widget="badge"
+                       decoration-success="state == 'archived'"
+                       decoration-danger="state == 'error'"
+                       decoration-info="state == 'candidate'"/>
+                <field name="message" optional="show"/>
+                <field name="log_id" optional="hide"/>
+                <field name="company_id" groups="base.group_multi_company" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_supplier_archive_log_line_search" model="ir.ui.view">
+        <field name="name">supplier.archive.log.line.search</field>
+        <field name="model">supplier.archive.log.line</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="partner_id"/>
+                <field name="log_id"/>
+                <filter name="candidate" string="Candidatos" domain="[('state', '=', 'candidate')]"/>
+                <filter name="archived" string="Archivados" domain="[('state', '=', 'archived')]"/>
+                <filter name="error" string="Con error" domain="[('state', '=', 'error')]"/>
+                <separator/>
+                <filter name="no_bill" string="Sin facturas históricas" domain="[('last_bill_id', '=', False)]"/>
+                <group>
+                    <filter name="group_state" string="Estado" context="{'group_by': 'state'}"/>
+                    <filter name="group_log" string="Ejecución" context="{'group_by': 'log_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <!-- Ejecuciones -->
+    <record id="view_supplier_archive_log_list" model="ir.ui.view">
+        <field name="name">supplier.archive.log.list</field>
+        <field name="model">supplier.archive.log</field>
+        <field name="arch" type="xml">
+            <list create="0" decoration-danger="error_count &gt; 0" decoration-muted="mode == 'simulation'">
+                <field name="date"/>
+                <field name="mode" widget="badge" decoration-info="mode == 'simulation'" decoration-success="mode == 'real'"/>
+                <field name="trigger"/>
+                <field name="user_id" optional="hide"/>
+                <field name="company_id" groups="base.group_multi_company"/>
+                <field name="period_label"/>
+                <field name="period_start" optional="show"/>
+                <field name="evaluated_count" sum="Total"/>
+                <field name="candidate_count" sum="Total"/>
+                <field name="archived_count" sum="Total"/>
+                <field name="archived_child_count" optional="hide" sum="Total"/>
+                <field name="error_count" sum="Total"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_supplier_archive_log_form" model="ir.ui.view">
+        <field name="name">supplier.archive.log.form</field>
+        <field name="model">supplier.archive.log</field>
+        <field name="arch" type="xml">
+            <form create="0" edit="0">
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_lines" type="object" class="oe_stat_button" icon="fa-users">
+                            <field name="candidate_count" widget="statinfo" string="Contactos"/>
+                        </button>
+                    </div>
+                    <div class="oe_title">
+                        <h1><field name="name"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="date"/>
+                            <field name="mode"/>
+                            <field name="trigger"/>
+                            <field name="user_id"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                        <group>
+                            <field name="period_label"/>
+                            <field name="period_start"/>
+                            <field name="evaluated_count"/>
+                            <field name="candidate_count"/>
+                            <field name="archived_count"/>
+                            <field name="archived_child_count"/>
+                            <field name="error_count"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Detalle" name="lines">
+                            <field name="line_ids" context="{'active_test': False}">
+                                <list decoration-success="state == 'archived'" decoration-danger="state == 'error'">
+                                    <field name="partner_id"/>
+                                    <field name="partner_vat" optional="show"/>
+                                    <field name="last_bill_id" optional="show"/>
+                                    <field name="last_bill_date"/>
+                                    <field name="child_count" optional="show"/>
+                                    <field name="state" widget="badge"
+                                           decoration-success="state == 'archived'"
+                                           decoration-danger="state == 'error'"
+                                           decoration-info="state == 'candidate'"/>
+                                    <field name="message" optional="show"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Errores" name="errors" invisible="not error_count">
+                            <field name="error_message"/>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_supplier_archive_log_search" model="ir.ui.view">
+        <field name="name">supplier.archive.log.search</field>
+        <field name="model">supplier.archive.log</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="company_id"/>
+                <filter name="real" string="Archivado" domain="[('mode', '=', 'real')]"/>
+                <filter name="simulation" string="Simulación" domain="[('mode', '=', 'simulation')]"/>
+                <separator/>
+                <filter name="with_errors" string="Con errores" domain="[('error_count', '&gt;', 0)]"/>
+                <separator/>
+                <filter name="date" string="Fecha" date="date"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_supplier_archive_log" model="ir.actions.act_window">
+        <field name="name">Ejecuciones de archivado de proveedores</field>
+        <field name="res_model">supplier.archive.log</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Aún no hay ejecuciones</p>
+            <p>Las ejecuciones se crean con la acción planificada diaria o con los botones
+               "Ejecutar ahora" / "Ver candidatos" en Contabilidad › Configuración › Ajustes.</p>
+        </field>
+    </record>
+</odoo>

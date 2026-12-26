@@ -1,0 +1,331 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <record id="view_ff_app_release_list" model="ir.ui.view">
+        <field name="name">ff.app.release.list</field>
+        <field name="model">ff.app.release</field>
+        <field name="arch" type="xml">
+            <list decoration-muted="not published" decoration-success="is_current">
+                <field name="platform"/>
+                <field name="name"/>
+                <field name="version_code"/>
+                <field name="file_size_label"/>
+                <field name="create_date" string="Subida el"/>
+                <field name="create_uid" string="Subida por" optional="show"/>
+                <field name="published" widget="boolean_toggle"/>
+                <field name="is_current"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_ff_app_release_form" model="ir.ui.view">
+        <field name="name">ff.app.release.form</field>
+        <field name="model">ff.app.release</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_open_download_page" type="object" string="Abrir página de descarga"
+                            class="oe_highlight" icon="fa-download"/>
+                </header>
+                <sheet>
+                    <widget name="web_ribbon" title="Se descarga" bg_color="text-bg-success" invisible="not is_current"/>
+                    <field name="is_current" invisible="1"/>
+                    <div class="alert alert-info" role="alert" invisible="id">
+                        Suba el archivo <strong>.apk</strong> (Android) o <strong>.ipa</strong> (iPhone): la
+                        plataforma, la versión, el número de versión y el identificador se leen solos del archivo.
+                    </div>
+                    <group>
+                        <group string="Archivo">
+                            <field name="apk" filename="apk_filename"/>
+                            <field name="apk_filename" invisible="1"/>
+                            <field name="platform"/>
+                            <field name="file_size_label"/>
+                            <field name="package_name"/>
+                        </group>
+                        <group string="Versión">
+                            <field name="name" placeholder="Se lee del archivo"/>
+                            <field name="version_code"/>
+                            <field name="published"/>
+                            <field name="download_url" widget="url"/>
+                        </group>
+                    </group>
+                    <group string="Novedades">
+                        <field name="notes" nolabel="1" colspan="2"
+                               placeholder="Qué cambia en esta versión. Se muestra en la página de descarga."/>
+                    </group>
+                    <div class="text-muted">
+                        La página de descarga entrega, de cada plataforma, la versión publicada con el número
+                        de versión más alto.
+                        <br/><strong>Android:</strong> los teléfonos que tengan una versión anterior verán el aviso
+                        para actualizar la próxima vez que sincronicen. Todas las versiones deben ir firmadas con
+                        la misma llave: si cambia, Android obliga a desinstalar la app antes de instalar la nueva.
+                        <br/><strong>iPhone:</strong> el archivo .ipa va sin firmar y es para pruebas. Se descarga
+                        en un computador y se firma al instalarlo en el iPhone por cable; instalada así, la app
+                        vence a los 7 días.
+                    </div>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_ff_app_release" model="ir.actions.act_window">
+        <field name="name">Versiones de la app</field>
+        <field name="res_model">ff.app.release</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Suba la primera versión de la app</p>
+            <p>Cree un registro, adjunte el archivo .apk (Android) o .ipa (iPhone) y guarde. Quedará
+               disponible en la página de descarga.</p>
+        </field>
+    </record>
+
+    <record id="action_ff_android_download_page" model="ir.actions.act_url">
+        <field name="name">Descargar la app</field>
+        <field name="url">/ff/app/android</field>
+        <field name="target">new</field>
+    </record>
+
+    <!-- Página de descarga. No es pública: con sesión de Odoo se muestra completa; sin ella
+         solo trae el formulario de documento y PIN, y la versión y el enlace se piden a la
+         API después de identificarse. -->
+    <template id="android_download_page" name="Fuerza de campo: descarga de la app">&lt;!DOCTYPE html&gt;
+<html lang="es">
+<head>
+    <meta charset="utf-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <meta name="robots" content="noindex, nofollow"/>
+    <title>Descargar Fuerza de campo</title>
+    <link rel="icon" href="/odone_field_force/static/app/icons/icon-192.png"/>
+    <style>
+        :root { --brand: #0f5c4c; --brand-dark: #0a4135; --bg: #f4f6f5; --text: #1c2523; --muted: #66736f; --line: #dfe5e3; --danger: #8f271c; }
+        * { box-sizing: border-box; }
+        [hidden] { display: none !important; }
+        body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+        main { max-width: 760px; margin: 0 auto; padding: 32px 18px 48px; display: flex; flex-direction: column; gap: 20px; }
+        header { display: flex; align-items: center; gap: 16px; }
+        header img { border-radius: 18px; }
+        h1 { margin: 0; font-size: 1.6rem; line-height: 1.2; }
+        h2 { margin: 0 0 8px; font-size: 1.05rem; }
+        p { margin: 0; }
+        .muted { color: var(--muted); }
+        .small { font-size: 0.85rem; }
+        .card { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
+        .download { display: flex; align-items: center; justify-content: center; gap: 14px; min-height: 64px; padding: 14px 22px;
+                    border-radius: 14px; background: var(--brand); color: #fff; text-decoration: none; font-weight: 700; font-size: 1.15rem; }
+        .download:active { background: var(--brand-dark); }
+        .download small { display: block; font-weight: 400; font-size: 0.82rem; opacity: 0.85; }
+        .download svg { flex: none; }
+        .download.alt { background: #fff; color: var(--brand); border: 2px solid var(--brand); min-height: 56px; font-size: 1.05rem; }
+        .download.alt:active { background: #eef2ef; }
+        .stack { display: flex; flex-direction: column; gap: 14px; }
+        ol { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 8px; }
+        .server { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 8px; }
+        code { background: #eef2ef; border-radius: 8px; padding: 6px 10px; font-size: 0.95rem; word-break: break-all; }
+        button { font: inherit; font-weight: 600; padding: 6px 14px; border-radius: 10px; border: 1px solid var(--line); background: #fff; color: var(--text); cursor: pointer; }
+        form { display: flex; flex-direction: column; gap: 14px; }
+        label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: 0.9rem; }
+        input { font: inherit; min-height: 48px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; }
+        input:focus { outline: 2px solid var(--brand); outline-offset: 1px; }
+        button.primary { min-height: 48px; background: var(--brand); border-color: var(--brand); color: #fff; }
+        button.primary:disabled { opacity: 0.5; }
+        .error { background: #fbeae8; color: var(--danger); border-radius: 12px; padding: 10px 12px; }
+        .grid { display: grid; grid-template-columns: minmax(0, 1fr) 236px; gap: 20px; align-items: start; }
+        .qr { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+        .qr img { display: block; width: 180px; height: 180px; }
+        .qr p { font-size: 0.88rem; }
+        .notes { white-space: pre-line; }
+        a { color: var(--brand); }
+        @media (max-width: 640px) { .grid { grid-template-columns: minmax(0, 1fr); } .qr { display: none; } }
+    </style>
+</head>
+<body>
+<main>
+    <header>
+        <img src="/odone_field_force/static/app/icons/icon-192.png" alt="" width="72" height="72"/>
+        <div>
+            <h1>Descargar Fuerza de campo</h1>
+            <p class="muted" t-out="company_name"/>
+        </div>
+    </header>
+
+    <!-- Sin sesión de Odoo: identificarse con documento y PIN -->
+    <section class="card" id="login" t-if="not authorized">
+        <h2>Ingrese para descargar la app</h2>
+        <form id="login-form" autocomplete="on">
+            <p class="muted">Use el mismo documento y PIN con los que entra a la app.</p>
+            <label>Documento
+                <input type="text" inputmode="numeric" name="document" id="document" autocomplete="username" required="required"/>
+            </label>
+            <label>PIN
+                <input type="password" inputmode="numeric" name="pin" id="pin" maxlength="8" autocomplete="current-password" required="required"/>
+            </label>
+            <p class="error" id="login-error" hidden="hidden"/>
+            <button type="submit" class="primary" id="login-button">Continuar</button>
+            <p class="muted small">¿Tiene usuario de Odoo? <a href="/web/login?redirect=/ff/app/android">Inicie sesión en Odoo</a>.</p>
+        </form>
+    </section>
+
+    <!-- Con sesión de Odoo y sin versión publicada -->
+    <section class="card" t-if="authorized and not release and not ios_release">
+        <h2>Todavía no hay una versión publicada</h2>
+        <p>Suba el archivo de la app en Odoo: Fuerza de campo › Configuración › Versiones de la app.</p>
+    </section>
+    <section class="card" id="no-release" hidden="hidden">
+        <h2>Todavía no hay una versión publicada</h2>
+        <p>Avise a su supervisor o a Mercadeo.</p>
+    </section>
+
+    <!-- Descarga e instrucciones: visibles con sesión de Odoo; con documento y PIN las muestra el script -->
+    <div id="content" t-att-hidden="None if (authorized and release) else 'hidden'" style="display: contents">
+        <a class="download" id="download" t-att-href="download_url if (authorized and release) else '#'">
+            <svg viewBox="0 0 24 24" width="36" height="36" aria-hidden="true"><path fill="currentColor" d="M6 18c0 .55.45 1 1 1h1v3.5a1.5 1.5 0 0 0 3 0V19h2v3.5a1.5 1.5 0 0 0 3 0V19h1c.55 0 1-.45 1-1V8H6v10zM3.5 8A1.5 1.5 0 0 0 2 9.5v7a1.5 1.5 0 0 0 3 0v-7A1.5 1.5 0 0 0 3.5 8zm17 0A1.5 1.5 0 0 0 19 9.5v7a1.5 1.5 0 0 0 3 0v-7A1.5 1.5 0 0 0 20.5 8zm-4.97-5.84 1.3-1.3a.5.5 0 0 0-.7-.7l-1.48 1.48A5.84 5.84 0 0 0 12 1c-.96 0-1.86.23-2.66.63L7.85.15a.5.5 0 0 0-.7.7l1.31 1.31A5.98 5.98 0 0 0 6 7h12a5.98 5.98 0 0 0-2.47-4.84zM10 5H9V4h1v1zm5 0h-1V4h1v1z"/></svg>
+            <span>Descargar para Android
+                <small id="download-detail"><t t-if="authorized and release">Versión <t t-out="release.name"/><t t-if="release.file_size_label"> · <t t-out="release.file_size_label"/></t></t></small>
+            </span>
+        </a>
+        <p class="muted small" id="expires" hidden="hidden">Por seguridad, este enlace sirve durante 10 minutos. Si vence, vuelva a ingresar.</p>
+
+        <div class="grid">
+            <section class="card">
+                <h2>Cómo instalarla</h2>
+                <ol>
+                    <li>Toque <strong>Descargar para Android</strong> desde el teléfono.</li>
+                    <li>Abra el archivo descargado. Si el teléfono pregunta, permita instalar aplicaciones
+                        desde este navegador y continúe.</li>
+                    <li>Abra la app <strong>Fuerza de campo</strong>. Si pide el servidor, escriba esta dirección:
+                        <div class="server">
+                            <code id="server" t-out="base_url"/>
+                            <button type="button" id="copy">Copiar</button>
+                        </div>
+                    </li>
+                    <li>Ingrese con su número de documento y su PIN.</li>
+                    <li>Acepte los permisos de ubicación y de cámara cuando la app los pida.</li>
+                </ol>
+            </section>
+            <section class="card qr" t-if="authorized">
+                <img t-att-src="qr_url" alt="Código QR de esta página" width="180" height="180"/>
+                <p class="muted">Escanee el código con el teléfono para abrir esta página. Allí se pide documento y PIN.</p>
+            </section>
+        </div>
+
+        <section class="card" id="notes-card" t-att-hidden="None if (authorized and release and release.notes) else 'hidden'">
+            <h2>Novedades de esta versión</h2>
+            <p class="notes" id="notes"><t t-if="authorized and release" t-out="release.notes"/></p>
+        </section>
+
+        <section class="card">
+            <h2>Si ya la tiene instalada</h2>
+            <p>Descargue e instale encima: no hay que desinstalar la anterior y no se pierde lo que tenga
+               pendiente por sincronizar.</p>
+        </section>
+    </div>
+
+    <!-- iPhone: archivo de pruebas sin firmar. Mismo criterio de acceso que el de Android. -->
+    <div id="ios" t-att-hidden="None if (authorized and ios_release) else 'hidden'" style="display: contents">
+        <section class="card stack">
+            <h2>iPhone (versión de pruebas)</h2>
+            <p>Un iPhone no instala una app bajada de una página. Este archivo se descarga
+               <strong>en un computador</strong> y se instala en el iPhone por cable. Instalada así,
+               la app vence a los 7 días y hay que repetir la instalación.</p>
+            <a class="download alt" id="ios-download" t-att-href="ios_download_url if (authorized and ios_release) else '#'">
+                <span>Descargar para iPhone (.ipa)
+                    <small id="ios-detail"><t t-if="authorized and ios_release">Versión <t t-out="ios_release.name"/><t t-if="ios_release.file_size_label"> · <t t-out="ios_release.file_size_label"/></t></t></small>
+                </span>
+            </a>
+            <p class="muted small" id="ios-expires" hidden="hidden">Por seguridad, este enlace sirve durante 10 minutos. Si vence, vuelva a ingresar.</p>
+            <ol>
+                <li>En un computador con Windows instale iTunes e iCloud descargados de apple.com
+                    (no los de Microsoft Store) y el programa Sideloadly.</li>
+                <li>Descargue el archivo con el botón <strong>Descargar para iPhone</strong>.</li>
+                <li>Conecte el iPhone por cable, desbloquéelo y acepte «Confiar en este computador».</li>
+                <li>Abra Sideloadly, arrastre el archivo descargado, escriba un Apple ID y toque <strong>Start</strong>.
+                    Conviene usar un Apple ID distinto del personal.</li>
+                <li>En el iPhone: Ajustes › General › VPN y gestión de dispositivos, toque el Apple ID y
+                    luego <strong>Confiar</strong>.</li>
+                <li>Si el iPhone lo pide: Ajustes › Privacidad y seguridad › Modo de desarrollador,
+                    actívelo y reinicie.</li>
+                <li>Abra la app <strong>Fuerza de campo</strong>. Si pide el servidor, escriba
+                    <code t-out="base_url"/> e ingrese con su documento y su PIN.</li>
+            </ol>
+        </section>
+    </div>
+
+    <p class="muted">¿Tiene iPhone y no quiere instalar nada? Abra la <a href="/ff/app">versión web</a> en Safari y agréguela a la pantalla de inicio.</p>
+</main>
+<script>
+    (function () {
+        var copy = document.getElementById('copy');
+        copy.addEventListener('click', function () {
+            if (navigator.clipboard) {
+                navigator.clipboard.writeText(document.getElementById('server').textContent)
+                    .then(function () { copy.textContent = 'Copiado'; }, function () {});
+            }
+        });
+
+        var form = document.getElementById('login-form');
+        if (!form) { return; }
+        var API = '/ff/api/v1';
+        var errorBox = document.getElementById('login-error');
+        var button = document.getElementById('login-button');
+        function post(path, body, token) {
+            var headers = { 'Content-Type': 'application/json' };
+            if (token) { headers.Authorization = 'Bearer ' + token; }
+            return fetch(API + path, { method: 'POST', headers: headers, body: JSON.stringify(body || {}), credentials: 'omit' })
+                .then(function (response) {
+                    return response.json().catch(function () { return {}; }).then(function (data) {
+                        if (!response.ok) { throw new Error(data.message || 'No se pudo completar la solicitud.'); }
+                        return data;
+                    });
+                });
+        }
+        function megabytes(bytes) {
+            return bytes ? ' · ' + (bytes / 1048576).toFixed(1) + ' MB' : '';
+        }
+        form.addEventListener('submit', function (event) {
+            event.preventDefault();
+            errorBox.hidden = true;
+            button.disabled = true;
+            var token;
+            post('/auth/login', {
+                document: document.getElementById('document').value.trim(),
+                pin: document.getElementById('pin').value,
+                device: 'Página de descarga',
+            }).then(function (session) {
+                token = session.token;
+                return post('/app/ticket', {}, token);
+            }).then(function (data) {
+                // La sesión solo se necesitaba para pedir el enlace: se cierra enseguida.
+                post('/auth/logout', {}, token).catch(function () {});
+                document.getElementById('login').hidden = true;
+                if (!data.android &amp;&amp; !data.ios) {
+                    document.getElementById('no-release').hidden = false;
+                    return;
+                }
+                if (data.android) {
+                    document.getElementById('download').href = data.android.download;
+                    document.getElementById('download-detail').textContent = 'Versión ' + data.android.version + megabytes(data.android.size);
+                    document.getElementById('expires').hidden = false;
+                    if (data.android.notes) {
+                        document.getElementById('notes').textContent = data.android.notes;
+                        document.getElementById('notes-card').hidden = false;
+                    }
+                    document.getElementById('content').hidden = false;
+                }
+                if (data.ios) {
+                    document.getElementById('ios-download').href = data.ios.download;
+                    document.getElementById('ios-detail').textContent = 'Versión ' + data.ios.version + megabytes(data.ios.size);
+                    document.getElementById('ios-expires').hidden = false;
+                    document.getElementById('ios').hidden = false;
+                }
+            }).catch(function (error) {
+                errorBox.textContent = error.message === 'Failed to fetch' ? 'No hay conexión con el servidor.' : error.message;
+                errorBox.hidden = false;
+            }).then(function () {
+                button.disabled = false;
+            });
+        });
+    })();
+</script>
+</body>
+</html>
+    </template>
+</odoo>

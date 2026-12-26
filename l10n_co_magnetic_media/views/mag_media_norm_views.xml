@@ -1,0 +1,332 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <!-- Resoluciones -->
+    <record id="mag_media_resolution_view_form" model="ir.ui.view">
+        <field name="name">mag.media.resolution.form</field>
+        <field name="model">mag.media.resolution</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_compare" type="object" string="Comparar con la configuración" class="oe_highlight"
+                            invisible="state in ('cancel', 'applied') or spec_count == 0"/>
+                    <button name="action_cancel" type="object" string="Cancelar" invisible="state == 'cancel'"/>
+                    <button name="action_draft" type="object" string="Volver a borrador" invisible="state != 'cancel'"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,analyzed,applied"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_open_specs" type="object" class="oe_stat_button" icon="fa-list-alt">
+                            <field name="spec_count" widget="statinfo" string="Especificaciones"/>
+                        </button>
+                        <button name="action_open_changes" type="object" class="oe_stat_button" icon="fa-exchange">
+                            <field name="pending_change_count" widget="statinfo" string="Por decidir"/>
+                        </button>
+                    </div>
+                    <div class="alert alert-warning" role="alert" invisible="not pending_check">
+                        Hay datos de esta resolución por confirmar contra el documento oficial. Revíselos antes de aceptar cambios.
+                    </div>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1><field name="name" placeholder="Resolución 000233 de 2025"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="number"/>
+                            <field name="date"/>
+                            <field name="issuer"/>
+                            <field name="entity"/>
+                            <field name="city" invisible="issuer not in ('municipal', 'shd', 'other')"/>
+                            <field name="modifies_id"/>
+                        </group>
+                        <group>
+                            <field name="year_from" options="{'enable_formatting': false}"/>
+                            <field name="year_to" options="{'enable_formatting': false}"/>
+                            <field name="pending_check"/>
+                            <field name="format_codes" placeholder="1001,1003,1007"/>
+                            <field name="url" widget="url"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Documentos" name="documents">
+                            <group>
+                                <field name="attachment_ids" widget="many2many_binary"/>
+                                <field name="xsd_attachment_ids" widget="many2many_binary"/>
+                            </group>
+                            <field name="text" placeholder="Si no tiene el PDF, pegue aquí el texto de la resolución o del anexo."/>
+                        </page>
+                        <page string="Resumen" name="summary">
+                            <field name="summary"/>
+                        </page>
+                        <page string="Obligados y plazos" name="obligations">
+                            <group>
+                                <field name="obligated"/>
+                                <field name="deadlines"/>
+                            </group>
+                        </page>
+                        <page string="Cambios propuestos" name="changes">
+                            <field name="change_ids" readonly="1">
+                                <list decoration-muted="state == 'rejected'" decoration-success="state == 'applied'">
+                                    <field name="format_code"/>
+                                    <field name="change_type"/>
+                                    <field name="summary"/>
+                                    <field name="article"/>
+                                    <field name="tax_year" options="{'enable_formatting': false}"/>
+                                    <field name="state" widget="badge"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Modificada por" name="modified" invisible="not modified_by_ids">
+                            <field name="modified_by_ids" readonly="1"/>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="mag_media_resolution_view_list" model="ir.ui.view">
+        <field name="name">mag.media.resolution.list</field>
+        <field name="model">mag.media.resolution</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="date"/>
+                <field name="issuer"/>
+                <field name="city" optional="show"/>
+                <field name="year_from" options="{'enable_formatting': false}"/>
+                <field name="year_to" options="{'enable_formatting': false}" optional="show"/>
+                <field name="modifies_id" optional="show"/>
+                <field name="pending_check" optional="show"/>
+                <field name="pending_change_count"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="mag_media_resolution_view_search" model="ir.ui.view">
+        <field name="name">mag.media.resolution.search</field>
+        <field name="model">mag.media.resolution</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="number"/>
+                <field name="city"/>
+                <filter name="current" string="Vigentes" domain="[('year_to', '=', False)]"/>
+                <filter name="national" string="Nacionales" domain="[('issuer', '=', 'dian')]"/>
+                <filter name="territorial" string="Distritales y municipales" domain="[('issuer', 'in', ('shd', 'municipal'))]"/>
+                <filter name="to_check" string="Por confirmar" domain="[('pending_check', '=', True)]"/>
+                <group>
+                    <filter name="group_issuer" string="Ámbito" context="{'group_by': 'issuer'}"/>
+                    <filter name="group_city" string="Municipio" context="{'group_by': 'city'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="mag_media_resolution_action" model="ir.actions.act_window">
+        <field name="name">Resoluciones</field>
+        <field name="res_model">mag.media.resolution</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Registre la resolución de exógena</p>
+            <p>Cargue el PDF, los anexos o el texto. El asistente arma la especificación de cada formato y el sistema la compara con la configuración del año gravable.</p>
+        </field>
+    </record>
+
+    <!-- Especificaciones -->
+    <record id="mag_media_spec_view_form" model="ir.ui.view">
+        <field name="name">mag.media.spec.form</field>
+        <field name="model">mag.media.spec</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_compare" type="object" string="Comparar" class="oe_highlight"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="resolution_id"/>
+                            <field name="tax_year" options="{'enable_formatting': false}"/>
+                            <field name="format_code"/>
+                            <field name="format_name"/>
+                            <field name="version_label"/>
+                            <field name="article"/>
+                        </group>
+                        <group>
+                            <field name="has_threshold"/>
+                            <field name="threshold_amount" invisible="not has_threshold"/>
+                            <field name="threshold_unit" invisible="not has_threshold"/>
+                            <field name="threshold_article" invisible="not has_threshold"/>
+                            <field name="concepts_complete"/>
+                            <field name="columns_complete"/>
+                            <field name="source"/>
+                            <field name="config_id"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Conceptos">
+                            <field name="concept_ids">
+                                <list editable="bottom">
+                                    <field name="code"/>
+                                    <field name="name"/>
+                                    <field name="replaces" optional="show"/>
+                                    <field name="action"/>
+                                    <field name="article"/>
+                                    <field name="quote" optional="hide"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Columnas">
+                            <field name="column_ids">
+                                <list editable="bottom">
+                                    <field name="sequence" widget="handle"/>
+                                    <field name="name"/>
+                                    <field name="col_type"/>
+                                    <field name="size"/>
+                                    <field name="required"/>
+                                    <field name="action"/>
+                                    <field name="article" optional="show"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Reglas">
+                            <field name="rule_ids">
+                                <list editable="bottom">
+                                    <field name="description"/>
+                                    <field name="article"/>
+                                    <field name="quote" optional="hide"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Cambios">
+                            <field name="change_ids" readonly="1"/>
+                        </page>
+                        <page string="Respuesta original" groups="base.group_no_one">
+                            <field name="raw_json"/>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="mag_media_spec_view_list" model="ir.ui.view">
+        <field name="name">mag.media.spec.list</field>
+        <field name="model">mag.media.spec</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="tax_year" options="{'enable_formatting': false}"/>
+                <field name="format_code"/>
+                <field name="format_name"/>
+                <field name="version_label"/>
+                <field name="resolution_id"/>
+                <field name="source"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="mag_media_spec_action" model="ir.actions.act_window">
+        <field name="name">Especificaciones por año</field>
+        <field name="res_model">mag.media.spec</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- Cambios -->
+    <record id="mag_media_change_view_list" model="ir.ui.view">
+        <field name="name">mag.media.change.list</field>
+        <field name="model">mag.media.change</field>
+        <field name="arch" type="xml">
+            <list create="0" decoration-muted="state == 'rejected'" decoration-success="state == 'applied'">
+                <field name="tax_year" options="{'enable_formatting': false}"/>
+                <field name="format_code"/>
+                <field name="change_type"/>
+                <field name="summary"/>
+                <field name="article"/>
+                <field name="affected" optional="show"/>
+                <field name="decided_by_id" optional="show"/>
+                <field name="decided_on" optional="hide"/>
+                <field name="state" widget="badge" decoration-info="state == 'proposed'" decoration-success="state == 'applied'"/>
+                <button name="action_accept" type="object" string="Aceptar" icon="fa-check" invisible="state != 'proposed'"/>
+                <button name="action_reject" type="object" string="Rechazar" icon="fa-times" invisible="state != 'proposed'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="mag_media_change_view_form" model="ir.ui.view">
+        <field name="name">mag.media.change.form</field>
+        <field name="model">mag.media.change</field>
+        <field name="arch" type="xml">
+            <form create="0">
+                <header>
+                    <button name="action_accept" type="object" string="Aceptar y aplicar" class="oe_highlight" invisible="state != 'proposed'"/>
+                    <button name="action_reject" type="object" string="Rechazar" invisible="state != 'proposed'"/>
+                    <button name="action_reset" type="object" string="Volver a decidir" invisible="state != 'rejected'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="resolution_id" readonly="1"/>
+                            <field name="tax_year" readonly="1" options="{'enable_formatting': false}"/>
+                            <field name="format_code" readonly="1"/>
+                            <field name="change_type" readonly="1"/>
+                            <field name="target" readonly="1"/>
+                        </group>
+                        <group>
+                            <field name="old_value" readonly="1"/>
+                            <field name="new_value" readonly="1"/>
+                            <field name="decided_by_id"/>
+                            <field name="decided_on"/>
+                            <field name="applied_format_id"/>
+                        </group>
+                    </group>
+                    <group>
+                        <field name="summary" readonly="1"/>
+                        <field name="article" readonly="1"/>
+                        <field name="quote" readonly="1"/>
+                        <field name="affected" readonly="1"/>
+                        <field name="note"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="mag_media_change_view_search" model="ir.ui.view">
+        <field name="name">mag.media.change.search</field>
+        <field name="model">mag.media.change</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="format_code"/>
+                <field name="resolution_id"/>
+                <field name="summary"/>
+                <filter name="proposed" string="Por decidir" domain="[('state', '=', 'proposed')]"/>
+                <filter name="applied" string="Aplicados" domain="[('state', '=', 'applied')]"/>
+                <filter name="rejected" string="Rechazados" domain="[('state', '=', 'rejected')]"/>
+                <group>
+                    <filter name="group_format" string="Formato" context="{'group_by': 'format_code'}"/>
+                    <filter name="group_type" string="Tipo de cambio" context="{'group_by': 'change_type'}"/>
+                    <filter name="group_year" string="Año gravable" context="{'group_by': 'tax_year'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="mag_media_change_action" model="ir.actions.act_window">
+        <field name="name">Cambios normativos</field>
+        <field name="res_model">mag.media.change</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_proposed': 1}</field>
+    </record>
+
+    <menuitem id="mag_media_norm_menu" sequence="30" name="Norma" parent="magnetic_media_cat"/>
+    <menuitem id="mag_media_resolution_menu" sequence="10" name="Resoluciones"
+              parent="mag_media_norm_menu" action="mag_media_resolution_action"/>
+    <menuitem id="mag_media_change_menu" sequence="20" name="Cambios normativos"
+              parent="mag_media_norm_menu" action="mag_media_change_action"/>
+    <menuitem id="mag_media_spec_menu" sequence="30" name="Especificaciones por año"
+              parent="mag_media_norm_menu" action="mag_media_spec_action"/>
+</odoo>

@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_hse_work_center_list" model="ir.ui.view">
+        <field name="name">hse.work.center.list</field>
+        <field name="model">hse.work.center</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="code"/>
+                <field name="risk_class"/>
+                <field name="arl_id"/>
+                <field name="economic_activity_code" optional="show"/>
+                <field name="employee_count"/>
+                <field name="company_id" groups="base.group_multi_company" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_hse_work_center_form" model="ir.ui.view">
+        <field name="name">hse.work.center.form</field>
+        <field name="model">hse.work.center</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="code"/>
+                            <field name="risk_class"/>
+                            <field name="economic_activity_code"/>
+                        </group>
+                        <group>
+                            <field name="arl_id" context="{'default_hse_is_arl': True, 'default_is_company': True}"/>
+                            <field name="partner_id"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="active" invisible="1"/>
+                        </group>
+                    </group>
+                    <field name="employee_ids" readonly="1">
+                        <list><field name="name"/><field name="job_id"/><field name="department_id"/></list>
+                    </field>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_hse_work_center" model="ir.actions.act_window">
+        <field name="name">Centros de trabajo</field>
+        <field name="res_model">hse.work.center</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <record id="view_hse_certification_type_list" model="ir.ui.view">
+        <field name="name">hse.certification.type.list</field>
+        <field name="model">hse.certification.type</field>
+        <field name="arch" type="xml">
+            <list editable="bottom">
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="code" optional="hide"/>
+                <field name="validity_months"/>
+                <field name="renewal_type_id"/>
+                <field name="permit_work_type"/>
+                <field name="permit_role" required="permit_work_type"/>
+                <field name="legal_reference"/>
+                <field name="active" widget="boolean_toggle"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="action_hse_certification_type" model="ir.actions.act_window">
+        <field name="name">Tipos de certificación</field>
+        <field name="res_model">hse.certification.type</field>
+        <field name="view_mode">list</field>
+    </record>
+
+    <record id="view_partner_form_hse" model="ir.ui.view">
+        <field name="name">res.partner.form.hse</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_partner_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='vat']" position="after">
+                <field name="hse_is_arl" invisible="not is_company"/>
+                <field name="hse_is_ips" invisible="not is_company"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_safety_location_form_hse" model="ir.ui.view">
+        <field name="name">safety.location.form.hse</field>
+        <field name="model">safety.location</field>
+        <field name="inherit_id" ref="hseq_colombia.view_safety_location_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='responsible_id']" position="after">
+                <field name="hse_work_center_id"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

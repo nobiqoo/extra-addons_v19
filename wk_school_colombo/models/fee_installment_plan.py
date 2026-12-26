@@ -114,6 +114,21 @@ class FeeInstallmentLine(models.Model):
     saldo = fields.Monetary(
         string='Saldo', compute='_compute_estado_pago', store=True,
         currency_field='currency_id')
+    # Sesión 12-nov-2026: número(s) de autorización de los pagos conciliados
+    # con esta cuota (cada abono tiene el suyo).
+    authorization_number = fields.Char(
+        string='Número de autorización', compute='_compute_authorization_number')
+
+    @api.depends('valor_pagado', 'move_line_id.matched_credit_ids',
+                 'move_line_id.matched_debit_ids')
+    def _compute_authorization_number(self):
+        for line in self:
+            payments = (
+                line.move_line_id.sudo().matched_credit_ids.credit_move_id
+                + line.move_line_id.sudo().matched_debit_ids.debit_move_id
+            ).payment_id
+            line.authorization_number = ', '.join(dict.fromkeys(filter(None, [
+                p.authorization_number for p in payments])))                 if payments and 'authorization_number' in payments._fields else False
     estado = fields.Selection([
         ('pendiente', 'Pendiente'),
         ('parcial', 'Pago parcial'),
@@ -187,7 +202,10 @@ class FeeInstallmentLine(models.Model):
         trazabilidad (2.9).
         """
         self.ensure_one()
-        if self.estado != 'pagado':
+        # Sesión 12-nov-2026: también se imprime la tirilla de un abono
+        # parcial (la cuota queda "Pago parcial" o "En mora" con algo
+        # pagado); antes solo se permitía con la cuota pagada por completo.
+        if not self.valor_pagado:
             raise UserError(_(
                 "Esta cuota todavía no tiene un pago registrado."))
         return self.env.ref(

@@ -44,6 +44,13 @@
                 <attribute name="string">Assistant Teacher / Docente asistente</attribute>
             </xpath>
 
+            <!-- Ajustes nov-2026: el Docente se puede cambiar en cualquier
+                 estado (reemplazos puntuales de una clase). El cambio queda
+                 en el chatter por el tracking de teacher_id. -->
+            <xpath expr="//field[@name='teacher_id']" position="attributes">
+                <attribute name="readonly">0</attribute>
+            </xpath>
+
             <!-- Ronda de ajustes post-prueba: "Sede" deja de ser company_id
                  -que traía implicaciones de multi-compañía que no aplican
                  aquí- y pasa a ser un catálogo configurable propio
@@ -225,7 +232,8 @@
                  búsqueda propios (con autocompletar), no solo agrupables. -->
             <xpath expr="//field[@name='teacher_ids']" position="after">
                 <field name="sede_id"/>
-                <field name="program_type_id"/>
+                <field name="modality_id" string="Programa"/>
+                <field name="program_type_id" string="Tipo de programa"/>
                 <field name="weekly_schedule_summary" string="Horario"/>
             </xpath>
 
@@ -239,13 +247,19 @@
             <!-- Agrupaciones adicionales (requerimiento 2.4): Modalidad,
                  Clase activa/inactiva, Sede, Programa y Periodo académico. -->
             <xpath expr="//filter[@name='group_by_teacher']" position="after">
-                <filter name="group_by_modality" string="Modalidad" domain="[]" context="{'group_by':'modality_id'}"/>
+                <filter name="group_by_modality" string="Programa" domain="[]" context="{'group_by':'modality_id'}"/>
                 <filter name="group_by_active" string="Clase activa" domain="[]" context="{'group_by':'is_active_class'}"/>
                 <filter name="group_by_company" string="Sede" domain="[]" context="{'group_by':'sede_id'}"/>
-                <filter name="group_by_program" string="Programa" domain="[]" context="{'group_by':'program_type_id'}"/>
+                <filter name="group_by_program" string="Tipo de programa" domain="[]" context="{'group_by':'program_type_id'}"/>
                 <filter name="group_by_academic_year" string="Periodo académico" domain="[]" context="{'group_by':'academic_year_id'}"/>
             </xpath>
         </field>
+    </record>
+
+    <!-- Ajustes nov-2026: al entrar a Clases ofertadas se muestran solo las
+         clases activas (filtro "Activas" de arriba) por defecto. -->
+    <record id="wk_school_management.wk_school_class_action" model="ir.actions.act_window">
+        <field name="context">{'search_default_colombo_active': 1}</field>
     </record>
 
     <record id="wk_school_class_tree_colombo" model="ir.ui.view">

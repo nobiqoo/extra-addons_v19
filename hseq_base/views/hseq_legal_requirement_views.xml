@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="hseq_legal_requirement_view_list" model="ir.ui.view">
+        <field name="name">hseq.legal.requirement.list</field>
+        <field name="model">hseq.legal.requirement</field>
+        <field name="arch" type="xml">
+            <list decoration-danger="compliance == 'non_compliant'" decoration-warning="compliance == 'partial' or norm_state == 'derogated'">
+                <field name="norm_id"/>
+                <field name="norm_state" column_invisible="True"/>
+                <field name="article"/>
+                <field name="requirement"/>
+                <field name="process_ids" widget="many2many_tags" optional="show"/>
+                <field name="responsible_id" widget="many2one_avatar_user"/>
+                <field name="compliance" widget="badge"
+                       decoration-success="compliance == 'compliant'"
+                       decoration-warning="compliance == 'partial'"
+                       decoration-danger="compliance == 'non_compliant'"/>
+                <field name="evaluation_date" optional="show"/>
+                <field name="next_evaluation_date" optional="show"/>
+                <field name="company_id" groups="base.group_multi_company" optional="hide"/>
+                <field name="activity_ids" widget="list_activity" optional="show"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="hseq_legal_requirement_view_form" model="ir.ui.view">
+        <field name="name">hseq.legal.requirement.form</field>
+        <field name="model">hseq.legal.requirement</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_create_action" type="object" string="Crear acción"
+                            class="btn-primary" invisible="compliance not in ('partial', 'non_compliant')"
+                            groups="hseq_base.group_hseq_manager"/>
+                    <field name="compliance" widget="statusbar" options="{'clickable': '1'}"
+                           statusbar_visible="pending,compliant,partial,non_compliant"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_actions" type="object" class="oe_stat_button" icon="fa-tasks">
+                            <field name="action_count" widget="statinfo" string="Acciones"/>
+                        </button>
+                    </div>
+                    <widget name="web_ribbon" title="Norma derogada" bg_color="text-bg-warning" invisible="norm_state != 'derogated'"/>
+                    <group>
+                        <group>
+                            <field name="norm_id"/>
+                            <field name="norm_state" invisible="1"/>
+                            <field name="clause_id"/>
+                            <field name="article"/>
+                        </group>
+                        <group>
+                            <field name="responsible_id" widget="many2one_avatar_user"/>
+                            <field name="process_ids" widget="many2many_tags"/>
+                            <field name="work_center_ids" widget="many2many_tags"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <group string="Requisito">
+                        <field name="requirement" nolabel="1" colspan="2" placeholder="Qué exige la norma a la empresa"/>
+                    </group>
+                    <group>
+                        <group string="Evaluación">
+                            <field name="evaluation_date"/>
+                            <field name="evaluation_frequency"/>
+                            <field name="next_evaluation_date"/>
+                        </group>
+                        <group string="Evidencia">
+                            <field name="evidence" nolabel="1" colspan="2"
+                                   placeholder="Documento, registro o actividad que demuestra el cumplimiento. Adjunte los soportes en el chatter."/>
+                        </group>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="hseq_legal_requirement_view_search" model="ir.ui.view">
+        <field name="name">hseq.legal.requirement.search</field>
+        <field name="model">hseq.legal.requirement</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="requirement"/>
+                <field name="norm_id"/>
+                <field name="responsible_id"/>
+                <field name="process_ids"/>
+                <filter name="my" string="Mis requisitos" domain="[('responsible_id', '=', uid)]"/>
+                <separator/>
+                <filter name="non_compliant" string="No cumple" domain="[('compliance', '=', 'non_compliant')]"/>
+                <filter name="partial" string="Cumple parcialmente" domain="[('compliance', '=', 'partial')]"/>
+                <filter name="pending" string="Sin evaluar" domain="[('compliance', '=', 'pending')]"/>
+                <separator/>
+                <filter name="to_evaluate" string="Evaluación vencida"
+                        domain="[('next_evaluation_date', '&lt;', context_today().strftime('%Y-%m-%d'))]"/>
+                <filter name="norm_derogated" string="Norma derogada" domain="[('norm_id.state', '=', 'derogated')]"/>
+                <group>
+                    <filter name="group_norm" string="Norma" context="{'group_by': 'norm_id'}"/>
+                    <filter name="group_compliance" string="Cumplimiento" context="{'group_by': 'compliance'}"/>
+                    <filter name="group_responsible" string="Responsable" context="{'group_by': 'responsible_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="hseq_legal_requirement_view_pivot" model="ir.ui.view">
+        <field name="name">hseq.legal.requirement.pivot</field>
+        <field name="model">hseq.legal.requirement</field>
+        <field name="arch" type="xml">
+            <pivot string="Matriz legal">
+                <field name="norm_id" type="row"/>
+                <field name="compliance" type="col"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="hseq_legal_requirement_action" model="ir.actions.act_window">
+        <field name="name">Matriz legal</field>
+        <field name="res_model">hseq.legal.requirement</field>
+        <field name="view_mode">list,form,pivot</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Cargue los requisitos legales que aplican a la empresa</p>
+            <p>Cada requisito se vincula a su norma, responsable y evidencia. Si la norma se deroga, el responsable recibe un aviso.</p>
+        </field>
+    </record>
+
+    <menuitem id="menu_hseq_legal_requirement" action="hseq_legal_requirement_action"
+              parent="menu_hseq_planning" sequence="10"/>
+</odoo>

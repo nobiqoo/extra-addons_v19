@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_import_zf_transfer_lot_import_form" model="ir.ui.view">
+        <field name="name">import.zf.transfer.lot.import.form</field>
+        <field name="model">import.zf.transfer.lot.import</field>
+        <field name="arch" type="xml">
+            <form string="Importar números de serie o lote">
+                <field name="transfer_id" invisible="1" />
+                <field name="previewed" invisible="1" />
+                <div class="alert alert-info" role="status">
+                    Descargue la plantilla: trae los productos del traslado con la cantidad a trasladar.
+                    Si la importación ya tiene lotes cargados, los trae: deje solo los que entran en este traslado.
+                    Agregue una fila por lote con su cantidad (metros o unidades) y, opcionalmente, comentario
+                    de trazabilidad y DIM. Solo aplica a productos con lote o serie.
+                </div>
+                <group>
+                    <group>
+                        <field name="import_file" filename="import_file_name" />
+                        <field name="import_file_name" invisible="1" />
+                        <field name="keep_lines" />
+                        <field name="adjust_quantity" invisible="not less_count" />
+                    </group>
+                    <group>
+                        <button name="action_download_template" type="object" class="btn-link"
+                            icon="fa-download" string="Descargar plantilla" />
+                    </group>
+                </group>
+                <field name="lot_text" nolabel="1"
+                    placeholder="O pegue aquí las filas copiadas de la plantilla: Traslado, Orden de compra, Referencia, Producto, Lote / Serie, Cantidad, Comentario, DIM" />
+                <div invisible="not previewed" class="d-flex gap-3 my-2">
+                    <span class="badge text-bg-success">Filas correctas: <field name="valid_count" class="d-inline" /></span>
+                    <span class="badge text-bg-danger" invisible="not error_count">
+                        Rechazadas: <field name="error_count" class="d-inline" /></span>
+                    <span class="badge text-bg-warning" invisible="not less_count">
+                        Productos con menos que el traslado: <field name="less_count" class="d-inline" /></span>
+                    <span class="badge text-bg-danger" invisible="not more_count">
+                        Productos con más que el traslado: <field name="more_count" class="d-inline" /></span>
+                </div>
+                <div class="alert alert-warning" role="alert" invisible="not less_count">
+                    Los lotes de algún producto suman menos que la cantidad del traslado. Al aplicar, el
+                    traslado queda con lo cargado y el resto sigue en Zona Franca.
+                </div>
+                <div class="alert alert-danger" role="alert" invisible="not more_count">
+                    Los lotes de algún producto suman más que la cantidad del traslado: no se puede aplicar.
+                </div>
+                <field name="summary_ids" invisible="not previewed" readonly="1">
+                    <list create="0" delete="0"
+                        decoration-success="status == 'ok'" decoration-warning="status == 'less'"
+                        decoration-danger="status == 'more'">
+                        <field name="purchase_id" />
+                        <field name="product_id" />
+                        <field name="qty_transfer" />
+                        <field name="qty_loaded" />
+                        <field name="product_uom_id" />
+                        <field name="roll_count" />
+                        <field name="status" widget="badge" decoration-success="status == 'ok'"
+                            decoration-warning="status == 'less'" decoration-danger="status == 'more'" />
+                    </list>
+                </field>
+                <field name="line_ids" invisible="not previewed" readonly="1">
+                    <list create="0" delete="0" decoration-danger="status == 'error'">
+                        <field name="row" />
+                        <field name="purchase_name" optional="show" />
+                        <field name="code" />
+                        <field name="product_id" optional="hide" />
+                        <field name="lot_name" />
+                        <field name="quantity" />
+                        <field name="comment" optional="show" />
+                        <field name="dim" />
+                        <field name="status" widget="badge" decoration-success="status == 'valid'"
+                            decoration-danger="status == 'error'" />
+                        <field name="reason" />
+                    </list>
+                </field>
+                <footer>
+                    <button name="action_preview" type="object" string="Vista previa" class="btn-primary"
+                        invisible="previewed" />
+                    <button name="action_preview" type="object" string="Volver a revisar" class="btn-secondary"
+                        invisible="not previewed" />
+                    <button name="action_import" type="object" string="Aplicar" class="btn-primary"
+                        invisible="not previewed or not valid_count or more_count" />
+                    <button string="Cancelar" class="btn-secondary" special="cancel" />
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>

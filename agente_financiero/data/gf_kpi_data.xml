@@ -1,0 +1,732 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <record id="kpi_razon_corriente" model="gf.kpi">
+            <field name="code">razon_corriente</field>
+            <field name="name">Razón corriente</field>
+            <field name="sequence">10</field>
+            <field name="category">liquidez</field>
+            <field name="compute_type">formula</field>
+            <field name="formula">activo_corriente / pasivo_corriente</field>
+            <field name="formula_text">Activo corriente / Pasivo corriente</field>
+            <field name="unit">ratio</field>
+            <field name="direction">higher</field>
+            <field name="green_threshold">1.5</field>
+            <field name="red_threshold">1.0</field>
+            <field name="chart_type">line</field>
+            <field name="simple_text">¿Cuántos pesos tengo para cada peso que debo pagar este año?</field>
+            <field name="action_text">Convierte deuda de corto plazo en largo plazo, acelera la cobranza o reduce inventario lento.</field>
+            <field name="in_health_score" eval="True"/>
+            <field name="is_predefined" eval="True"/>
+        </record>
+        <record id="kpi_prueba_acida" model="gf.kpi">
+            <field name="code">prueba_acida</field>
+            <field name="name">Prueba ácida</field>
+            <field name="sequence">20</field>
+            <field name="category">liquidez</field>
+            <field name="compute_type">formula</field>
+            <field name="formula">(activo_corriente - inventarios) / pasivo_corriente</field>
+            <field name="formula_text">(Activo corriente − Inventarios) / Pasivo corriente</field>
+            <field name="unit">ratio</field>
+            <field name="direction">higher</field>
+            <field name="green_threshold">1.0</field>
+            <field name="red_threshold">0.7</field>
+            <field name="chart_type">gauge</field>
+            <field name="simple_text">¿Puedo pagar lo de corto plazo sin tener que vender inventario?</field>
+            <field name="action_text">Cobra la cartera vencida, reduce compras de inventario y refinancia deuda a largo plazo.</field>
+            <field name="in_health_score" eval="True"/>
+            <field name="is_predefined" eval="True"/>
+        </record>
+        <record id="kpi_capital_trabajo" model="gf.kpi">
+            <field name="code">capital_trabajo</field>
+            <field name="name">Capital de trabajo</field>
+            <field name="sequence">30</field>
+            <field name="category">liquidez</field>
+            <field name="compute_type">formula</field>
+            <field name="formula">activo_corriente - pasivo_corriente</field>
+            <field name="formula_text">Activo corriente − Pasivo corriente</field>
+            <field name="unit">currency</field>
+            <field name="direction">higher</field>
+            <field name="green_threshold">0.0</field>
+            <field name="red_threshold">0.0</field>
+            <field name="chart_type">bar</field>
+            <field name="simple_text">La plata que queda para operar después de pagar lo de corto plazo.</field>
+            <field name="action_text">Si es negativo, la empresa financia su operación con proveedores o bancos de corto plazo: revisa plazos y refinancia.</field>
+            <field name="in_health_score" eval="True"/>
+            <field name="is_predefined" eval="True"/>
+            <field name="alert_enabled" eval="True"/>
+        </record>
+        <record id="kpi_dias_caja" model="gf.kpi">
+            <field name="code">dias_caja</field>
+            <field name="name">Caja en días de gasto</field>
+            <field name="sequence">40</field>
+            <field name="category">liquidez</field>
+            <field name="compute_type">formula</field>
+            <field name="formula">caja / gasto_diario</field>
+            <field name="formula_text">Caja / Gasto diario promedio (últimos 3 meses)</field>
+            <field name="unit">days</field>
+            <field name="direction">higher</field>
+            <field name="green_threshold">30</field>
+            <field name="red_threshold">15</field>
+            <field name="chart_type">line</field>
+            <field name="simple_text">¿Cuántos días aguanto pagando costos y gastos sin vender nada?</field>
+            <field name="action_text">Construye un colchón de caja: acelera la cobranza, negocia plazos con proveedores o consigue una línea de crédito de respaldo.</field>
+            <field name="in_health_score" eval="True"/>
+            <field name="is_predefined" eval="True"/>
+        </record>
+        <record id="kpi_margen_bruto" model="gf.kpi">
+            <field name="code">margen_bruto</field>
+            <field name="name">Margen bruto</field>
+            <field name="sequence">50</field>
+            <field name="category">rentabilidad</field>
+            <field name="compute_type">formula</field>
+            <field name="formula">utilidad_bruta / ventas * 100</field>
+            <field name="formula_text">Utilidad bruta / Ventas netas (mes)</field>
+            <field name="unit">pct</field>
+            <field name="direction">higher</field>
+            <field name="green_threshold">30</field>
+            <field name="red_threshold">15</field>
+            <field name="chart_type">line</field>
+            <field name="simple_text">De cada $100 que vendo, cuánto queda después del costo de lo vendido.</field>
+            <field name="action_text">Revisa precios, descuentos y el costo de compra o producción de los productos con menor margen.</field>
+            <field name="in_health_score" eval="True"/>
+            <field name="is_predefined" eval="True"/>
+            <field name="bsc_perspective">financiera</field>
+        </record>
+        <record id="kpi_margen_operacional" model="gf.kpi">
+            <field name="code">margen_operacional</field>
+            <field name="name">Margen operacional</field>
+            <field name="sequence">60</field>
+            <field name="category">rentabilidad</field>
+            <field name="compute_type">formula</field>
+            <field name="formula">utilidad_operacional / ventas * 100</field>
+            <field name="formula_text">Utilidad operacional / Ventas netas (mes)</field>
+            <field name="unit">pct</field>
+            <field name="direction">higher</field>
+            <field name="green_threshold">10</field>
+            <field name="red_threshold">3</field>
+            <field name="chart_type">line</field>
+            <field name="simple_text">Lo que deja la operación antes de intereses e impuestos, de cada $100 vendidos.</field>
+            <field name="action_text">Controla los gastos de administración y ventas que crecen más rápido que las ventas.</field>
+            <field name="in_health_score" eval="True"/>
+            <field name="is_predefined" eval="True"/>
+        </record>
+        <record id="kpi_margen_ebitda" model="gf.kpi">
+            <field name="code">margen_ebitda</field>
+            <field name="name">Margen EBITDA</field>
+            <field name="sequence">70</field>
+            <field name="category">rentabilidad</field>
+            <field name="compute_type">formula</field>
+            <field name="formula">ebitda / ventas * 100</field>
+            <field name="formula_text">(Utilidad operacional + depreciaciones y amortizaciones) / Ventas</field>
+            <field name="unit">pct</field>
+            <field name="direction">higher</field>
+            <field name="green_threshold">12</field>
+            <field name="red_threshold">5</field>
+            <field name="chart_type">line</field>
+            <field name="simple_text">La caja que genera la operación de cada $100 vendidos.</field>
+            <field name="action_text">Mejora el margen bruto y controla los gastos fijos.</field>
+            <field name="in_health_score" eval="True"/>
+            <field name="is_predefined" eval="True"/>
+        </record>
+        <record id="kpi_margen_neto" model="gf.kpi">
+            <field name="code">margen_neto</field>
+            <field name="name">Margen neto</field>
+            <field name="sequence">80</field>
+            <field name="category">rentabilidad</field>
+            <field name="compute_type">formula</field>
+            <field name="formula">utilidad_neta / ventas * 100</field>
+            <field name="formula_text">Utilidad neta / Ventas netas (mes)</field>
+            <field name="unit">pct</field>
+            <field name="direction">higher</field>
+            <field name="green_threshold">5</field>
+            <field name="red_threshold">1</field>
+            <field name="chart_type">line</field>
+            <field name="simple_text">Lo que realmente me queda de cada $100 vendidos.</field>
+            <field name="action_text">Revisa margen bruto, gastos operacionales y el costo de la deuda.</field>
+            <field name="in_health_score" eval="True"/>
+            <field name="is_predefined" eval="True"/>
+            <field name="bsc_perspective">financiera</field>
+        </record>
+        <record id="kpi_roa" model="gf.kpi">
+            <field name="code">roa</field>
+            <field name="name">ROA</field>
+            <field name="sequence">90</field>
+            <field name="category">rentabilidad</field>
+            <field name="compute_type">formula</field>
+            <field name="formula">utilidad_neta_12m / activo_total * 100</field>
+            <field name="formula_text">Utilidad neta 12 meses / Activo total</field>
+            <field name="unit">pct</field>
+            <field name="direction">higher</field>
+            <field name="green_threshold">5</field>
+            <field name="red_threshold">1</field>
+            <field name="chart_type">line</field>
+            <field name="simple_text">Cuánto rinde todo lo que la empresa tiene.</field>
+            <field name="action_text">Vende activos improductivos, reduce inventario y cartera, y mejora márgenes.</field>
+            <field name="in_health_score" eval="True"/>
+            <field name="is_predefined" eval="True"/>
+        </record>
+        <record id="kpi_roe" model="gf.kpi">
+            <field name="code">roe</field>
+            <field name="name">ROE</field>
+            <field name="sequence">100</field>
+            <field name="category">rentabilidad</field>
+            <field name="compute_type">formula</field>
+            <field name="formula">utilidad_neta_12m / patrimonio * 100</field>
+            <field name="formula_text">Utilidad neta 12 meses / Patrimonio</field>
+            <field name="unit">pct</field>
+            <field name="direction">higher</field>
+            <field name="green_threshold">15</field>
+            <field name="red_threshold">5</field>
+            <field name="chart_type">line</field>
+            <field name="simple_text">Cuánto rinde la plata de los socios.</field>
+            <field name="action_text">Mira el árbol DuPont: mejora el margen o la rotación de activos antes que endeudarte más.</field>
+            <field name="in_health_score" eval="True"/>
+            <field name="is_predefined" eval="True"/>
+            <field name="bsc_perspective">financiera</field>
+        </record>
+        <record id="kpi_endeudamiento" model="gf.kpi">
+            <field name="code">endeudamiento</field>
+            <field name="name">Razón de endeudamiento</field>
+            <field name="sequence">110</field>
+            <field name="category">endeudamiento</field>
+            <field name="compute_type">formula</field>
+            <field name="formula">pasivo_total / activo_total * 100</field>
+            <field name="formula_text">Pasivo total / Activo total</field>
+            <field name="unit">pct</field>
+            <field name="direction">lower</field>
+            <field name="green_threshold">60</field>
+            <field name="red_threshold">75</field>
+            <field name="chart_type">bar</field>
+            <field name="simple_text">Qué parte de la empresa es de terceros (bancos, proveedores, Estado).</field>
+            <field name="action_text">Reduce deuda con la caja que liberes de cartera e inventario, o capitaliza la empresa.</field>
+            <field name="in_health_score" eval="True"/>
+            <field name="is_predefined" eval="True"/>
+        </record>
+        <record id="kpi_apalancamiento" model="gf.kpi">
+            <field name="code">apalancamiento</field>
+            <field name="name">Apalancamiento financiero</field>
+            <field name="sequence">120</field>
+            <field name="category">endeudamiento</field>
+            <field name="compute_type">formula</field>
+            <field name="formula">activo_total / patrimonio</field>
+            <field name="formula_text">Activo total / Patrimonio</field>
+            <field name="unit">ratio</field>
+            <field name="direction">lower</field>
+            <field name="green_threshold">2.5</field>
+            <field name="red_threshold">4</field>
+            <field name="chart_type">line</field>
+            <field name="simple_text">Cuántas veces la deuda multiplica la plata de los socios.</field>
+            <field name="action_text">No financies inversiones de largo plazo con deuda de corto plazo; evalúa capitalizar.</field>
+            <field name="in_health_score" eval="True"/>
+            <field name="is_predefined" eval="True"/>
+        </record>
+        <record id="kpi_cobertura_intereses" model="gf.kpi">
+            <field name="code">cobertura_intereses</field>
+            <field name="name">Cobertura de intereses</field>
+            <field name="sequence">130</field>
+            <field name="category">endeudamiento</field>
+            <field name="compute_type">formula</field>
+            <field name="formula">utilidad_operacional_12m / gastos_fin_12m</field>
+            <field name="formula_text">Utilidad operacional 12 meses / Gastos financieros 12 meses</field>
+            <field name="unit">ratio</field>
+            <field name="direction">higher</field>
+            <field name="green_threshold">3</field>
+            <field name="red_threshold">1.5</field>
+            <field name="chart_type">gauge</field>
+            <field name="simple_text">¿Cuántas veces me alcanza lo que gana la operación para pagar los intereses?</field>
+            <field name="action_text">Renegocia tasas, prepaga la deuda más costosa y mejora la utilidad operacional.</field>
+            <field name="in_health_score" eval="True"/>
+            <field name="is_predefined" eval="True"/>
+        </record>
+        <record id="kpi_deuda_ebitda" model="gf.kpi">
+            <field name="code">deuda_ebitda</field>
+            <field name="name">Deuda financiera neta / EBITDA</field>
+            <field name="sequence">140</field>
+            <field name="category">endeudamiento</field>
+            <field name="compute_type">formula</field>
+            <field name="formula">deuda_neta / ebitda_12m</field>
+            <field name="formula_text">(Obligaciones financieras − Caja) / EBITDA 12 meses</field>
+            <field name="unit">ratio</field>
+            <field name="direction">lower</field>
+            <field name="green_threshold">2.5</field>
+            <field name="red_threshold">4</field>
+            <field name="chart_type">line</field>
+            <field name="simple_text">En cuántos años pagaría la deuda con lo que genera la operación.</field>
+            <field name="action_text">No tomes deuda nueva hasta bajar de 2,5 veces; usa la caja libre para amortizar.</field>
+            <field name="in_health_score" eval="True"/>
+            <field name="is_predefined" eval="True"/>
+        </record>
+        <record id="kpi_dias_inventario" model="gf.kpi">
+            <field name="code">dias_inventario</field>
+            <field name="name">Días de inventario</field>
+            <field name="sequence">150</field>
+            <field name="category">gestion</field>
+            <field name="compute_type">formula</field>
+            <field name="formula">inventarios_promedio / costo_ventas_12m * 365</field>
+            <field name="formula_text">Inventario promedio / Costo de ventas 12 meses × 365</field>
+            <field name="unit">days</field>
+            <field name="direction">lower</field>
+            <field name="green_threshold">90</field>
+            <field name="red_threshold">150</field>
+            <field name="chart_type">line</field>
+            <field name="simple_text">Cada cuántos días se vende todo el inventario.</field>
+            <field name="action_text">Revisa en Inventario y TRM los productos de lento movimiento y ajusta las compras al punto de reorden.</field>
+            <field name="in_health_score" eval="True"/>
+            <field name="is_predefined" eval="True"/>
+        </record>
+        <record id="kpi_rotacion_inventario" model="gf.kpi">
+            <field name="code">rotacion_inventario</field>
+            <field name="name">Rotación de inventario</field>
+            <field name="sequence">160</field>
+            <field name="category">gestion</field>
+            <field name="compute_type">formula</field>
+            <field name="formula">costo_ventas_12m / inventarios_promedio</field>
+            <field name="formula_text">Costo de ventas 12 meses / Inventario promedio</field>
+            <field name="unit">ratio</field>
+            <field name="direction">higher</field>
+            <field name="green_threshold">4</field>
+            <field name="red_threshold">2.4</field>
+            <field name="chart_type">bar</field>
+            <field name="simple_text">Cuántas veces al año se vende y repone el inventario.</field>
+            <field name="action_text">Compra más seguido y en menor cantidad; liquida lo que no rota.</field>
+            <field name="in_health_score" eval="False"/>
+            <field name="is_predefined" eval="True"/>
+        </record>
+        <record id="kpi_dias_cartera" model="gf.kpi">
+            <field name="code">dias_cartera</field>
+            <field name="name">Días de cartera</field>
+            <field name="sequence">170</field>
+            <field name="category">gestion</field>
+            <field name="compute_type">formula</field>
+            <field name="formula">cartera_promedio / ventas_credito_12m * 365</field>
+            <field name="formula_text">Cartera promedio / Ventas a crédito 12 meses × 365</field>
+            <field name="unit">days</field>
+            <field name="direction">lower</field>
+            <field name="green_threshold">45</field>
+            <field name="red_threshold">75</field>
+            <field name="chart_type">line</field>
+            <field name="simple_text">Cuántos días tardan los clientes en pagar.</field>
+            <field name="action_text">Cobra la cartera vencida, ofrece descuento por pronto pago y revisa los cupos de los clientes morosos.</field>
+            <field name="in_health_score" eval="True"/>
+            <field name="is_predefined" eval="True"/>
+        </record>
+        <record id="kpi_dias_proveedores" model="gf.kpi">
+            <field name="code">dias_proveedores</field>
+            <field name="name">Días de pago a proveedores</field>
+            <field name="sequence">180</field>
+            <field name="category">gestion</field>
+            <field name="compute_type">formula</field>
+            <field name="formula">proveedores_promedio / compras_12m * 365</field>
+            <field name="formula_text">Proveedores promedio / Compras 12 meses × 365</field>
+            <field name="unit">days</field>
+            <field name="direction">higher</field>
+            <field name="green_threshold">45</field>
+            <field name="red_threshold">30</field>
+            <field name="chart_type">line</field>
+            <field name="simple_text">Cuántos días tardo yo en pagarle a mis proveedores.</field>
+            <field name="action_text">Negocia plazos más largos con los proveedores principales sin perder descuentos.</field>
+            <field name="in_health_score" eval="True"/>
+            <field name="is_predefined" eval="True"/>
+        </record>
+        <record id="kpi_ciclo_caja" model="gf.kpi">
+            <field name="code">ciclo_caja</field>
+            <field name="name">Ciclo de conversión de efectivo</field>
+            <field name="sequence">190</field>
+            <field name="category">gestion</field>
+            <field name="compute_type">formula</field>
+            <field name="formula">inventarios_promedio / costo_ventas_12m * 365 + cartera_promedio / ventas_credito_12m * 365 - proveedores_promedio / compras_12m * 365</field>
+            <field name="formula_text">Días de inventario + Días de cartera − Días de proveedores</field>
+            <field name="unit">days</field>
+            <field name="direction">lower</field>
+            <field name="green_threshold">60</field>
+            <field name="red_threshold">120</field>
+            <field name="chart_type">bar</field>
+            <field name="simple_text">Cuántos días pasa la plata atrapada en la operación antes de volver a caja.</field>
+            <field name="action_text">Ataca los tres frentes: menos inventario, cobro más rápido y mejores plazos con proveedores.</field>
+            <field name="in_health_score" eval="True"/>
+            <field name="is_predefined" eval="True"/>
+        </record>
+        <record id="kpi_rotacion_activos" model="gf.kpi">
+            <field name="code">rotacion_activos</field>
+            <field name="name">Rotación de activos</field>
+            <field name="sequence">200</field>
+            <field name="category">gestion</field>
+            <field name="compute_type">formula</field>
+            <field name="formula">ventas_12m / activo_total</field>
+            <field name="formula_text">Ventas 12 meses / Activo total</field>
+            <field name="unit">ratio</field>
+            <field name="direction">higher</field>
+            <field name="green_threshold">1.2</field>
+            <field name="red_threshold">0.6</field>
+            <field name="chart_type">line</field>
+            <field name="simple_text">Cuánto vendo por cada peso invertido en la empresa.</field>
+            <field name="action_text">Vende o arrienda activos que no se usan y aumenta las ventas con los activos actuales.</field>
+            <field name="in_health_score" eval="True"/>
+            <field name="is_predefined" eval="True"/>
+        </record>
+        <record id="kpi_ebitda" model="gf.kpi">
+            <field name="code">ebitda</field>
+            <field name="name">EBITDA del mes</field>
+            <field name="sequence">210</field>
+            <field name="category">valoracion</field>
+            <field name="compute_type">formula</field>
+            <field name="formula">ebitda</field>
+            <field name="formula_text">Utilidad operacional + depreciaciones y amortizaciones</field>
+            <field name="unit">currency</field>
+            <field name="direction">higher</field>
+            <field name="green_threshold">0.0</field>
+            <field name="red_threshold">0.0</field>
+            <field name="chart_type">bar</field>
+            <field name="simple_text">La caja que genera la operación del negocio en el mes.</field>
+            <field name="action_text">Si es negativo, la operación consume caja: revisa precios, costos y gastos fijos.</field>
+            <field name="in_health_score" eval="False"/>
+            <field name="is_predefined" eval="True"/>
+            <field name="alert_enabled" eval="True"/>
+        </record>
+        <record id="kpi_ebitda_12m" model="gf.kpi">
+            <field name="code">ebitda_12m</field>
+            <field name="name">EBITDA 12 meses</field>
+            <field name="sequence">220</field>
+            <field name="category">valoracion</field>
+            <field name="compute_type">formula</field>
+            <field name="formula">ebitda_12m</field>
+            <field name="formula_text">EBITDA acumulado de los últimos 12 meses</field>
+            <field name="unit">currency</field>
+            <field name="direction">higher</field>
+            <field name="green_threshold">0.0</field>
+            <field name="red_threshold">0.0</field>
+            <field name="chart_type">line</field>
+            <field name="simple_text">La caja que generó la operación en el último año.</field>
+            <field name="action_text">Mejora márgenes y controla gastos fijos.</field>
+            <field name="in_health_score" eval="False"/>
+            <field name="is_predefined" eval="True"/>
+            <field name="alert_enabled" eval="False"/>
+        </record>
+        <record id="kpi_valor_empresa" model="gf.kpi">
+            <field name="code">valor_empresa</field>
+            <field name="name">Valor estimado de la empresa</field>
+            <field name="sequence">230</field>
+            <field name="category">valoracion</field>
+            <field name="compute_type">formula</field>
+            <field name="formula">ebitda_12m * multiplo - deuda_neta</field>
+            <field name="formula_text">EBITDA 12 meses × múltiplo − deuda financiera neta</field>
+            <field name="unit">currency</field>
+            <field name="direction">higher</field>
+            <field name="green_threshold">0.0</field>
+            <field name="red_threshold">0.0</field>
+            <field name="chart_type">line</field>
+            <field name="simple_text">Cuánto podría valer la empresa hoy con el múltiplo definido.</field>
+            <field name="action_text">Sube el EBITDA y baja la deuda neta.</field>
+            <field name="in_health_score" eval="False"/>
+            <field name="is_predefined" eval="True"/>
+            <field name="alert_enabled" eval="False"/>
+        </record>
+        <record id="kpi_eva_12m" model="gf.kpi">
+            <field name="code">eva_12m</field>
+            <field name="name">EVA (valor económico agregado)</field>
+            <field name="sequence">240</field>
+            <field name="category">valoracion</field>
+            <field name="compute_type">formula</field>
+            <field name="formula">eva_12m</field>
+            <field name="formula_text">UODI 12 meses − WACC × Capital invertido</field>
+            <field name="unit">currency</field>
+            <field name="direction">higher</field>
+            <field name="green_threshold">0.0</field>
+            <field name="red_threshold">0.0</field>
+            <field name="chart_type">bar</field>
+            <field name="simple_text">Si la empresa gana más de lo que le cuesta todo el capital que usa.</field>
+            <field name="action_text">Si es negativo, la empresa destruye valor: mejora la utilidad operacional o reduce el capital invertido (cartera, inventario, activos ociosos).</field>
+            <field name="in_health_score" eval="False"/>
+            <field name="is_predefined" eval="True"/>
+            <field name="bsc_perspective">financiera</field>
+            <field name="alert_enabled" eval="True"/>
+        </record>
+        <record id="kpi_per" model="gf.kpi">
+            <field name="code">per</field>
+            <field name="name">PER</field>
+            <field name="sequence">250</field>
+            <field name="category">valoracion</field>
+            <field name="compute_type">formula</field>
+            <field name="formula">precio_accion / (utilidad_neta_12m / numero_acciones)</field>
+            <field name="formula_text">Precio por acción / Utilidad por acción</field>
+            <field name="unit">ratio</field>
+            <field name="direction">lower</field>
+            <field name="green_threshold">15</field>
+            <field name="red_threshold">25</field>
+            <field name="chart_type">line</field>
+            <field name="simple_text">Cuántos años de utilidades paga el mercado por la acción (solo empresas en bolsa).</field>
+            <field name="action_text">Solo aplica a empresas que cotizan en bolsa.</field>
+            <field name="in_health_score" eval="False"/>
+            <field name="is_predefined" eval="True"/>
+            <field name="active" eval="False"/>
+        </record>
+        <record id="kpi_z_score" model="gf.kpi">
+            <field name="code">z_score</field>
+            <field name="name">Z-Score de Altman</field>
+            <field name="sequence">260</field>
+            <field name="category">riesgo</field>
+            <field name="compute_type">formula</field>
+            <field name="formula">z_score</field>
+            <field name="formula_text">Según la versión configurada (Z'' por defecto)</field>
+            <field name="unit">number</field>
+            <field name="direction">higher</field>
+            <field name="green_threshold">2.6</field>
+            <field name="red_threshold">1.1</field>
+            <field name="chart_type">gauge</field>
+            <field name="simple_text">Señal del riesgo de dificultades financieras en los próximos dos años.</field>
+            <field name="action_text">Es una señal, no un veredicto: mejora el capital de trabajo, las utilidades retenidas y el patrimonio.</field>
+            <field name="in_health_score" eval="False"/>
+            <field name="is_predefined" eval="True"/>
+        </record>
+        <record id="kpi_ejecucion_presupuestal" model="gf.kpi">
+            <field name="code">ejecucion_presupuestal</field>
+            <field name="name">Ejecución presupuestal de ventas</field>
+            <field name="sequence">270</field>
+            <field name="category">personalizado</field>
+            <field name="compute_type">method</field>
+            <field name="method">ejecucion_presupuestal</field>
+            <field name="formula_text">Ventas reales acumuladas / Ventas presupuestadas acumuladas</field>
+            <field name="unit">pct</field>
+            <field name="direction">higher</field>
+            <field name="green_threshold">95</field>
+            <field name="red_threshold">85</field>
+            <field name="chart_type">bar</field>
+            <field name="simple_text">Qué parte del presupuesto de ventas del año se ha cumplido.</field>
+            <field name="action_text">Revisa con el área comercial las líneas y clientes que van por debajo de la meta.</field>
+            <field name="in_health_score" eval="False"/>
+            <field name="is_predefined" eval="True"/>
+            <field name="bsc_perspective">financiera</field>
+        </record>
+        <record id="kpi_clientes_nuevos" model="gf.kpi">
+            <field name="code">clientes_nuevos</field>
+            <field name="name">Clientes nuevos</field>
+            <field name="sequence">280</field>
+            <field name="category">clientes</field>
+            <field name="compute_type">method</field>
+            <field name="method">clientes_nuevos</field>
+            <field name="formula_text">Clientes con su primera factura en el mes</field>
+            <field name="unit">number</field>
+            <field name="direction">higher</field>
+            <field name="green_threshold">5</field>
+            <field name="red_threshold">1</field>
+            <field name="chart_type">bar</field>
+            <field name="simple_text">Cuántos clientes nuevos compraron por primera vez en el mes.</field>
+            <field name="action_text">Refuerza la prospección comercial y las campañas de captación.</field>
+            <field name="in_health_score" eval="False"/>
+            <field name="is_predefined" eval="True"/>
+            <field name="bsc_perspective">clientes</field>
+        </record>
+        <record id="kpi_recompra" model="gf.kpi">
+            <field name="code">recompra</field>
+            <field name="name">Clientes que repiten compra</field>
+            <field name="sequence">290</field>
+            <field name="category">clientes</field>
+            <field name="compute_type">method</field>
+            <field name="method">recompra</field>
+            <field name="formula_text">Clientes del mes que ya habían comprado en los 12 meses anteriores / Clientes del mes</field>
+            <field name="unit">pct</field>
+            <field name="direction">higher</field>
+            <field name="green_threshold">60</field>
+            <field name="red_threshold">40</field>
+            <field name="chart_type">bar</field>
+            <field name="simple_text">Qué parte de los clientes vuelve a comprar.</field>
+            <field name="action_text">Diseña programas de fidelización y seguimiento posventa.</field>
+            <field name="in_health_score" eval="False"/>
+            <field name="is_predefined" eval="True"/>
+            <field name="bsc_perspective">clientes</field>
+        </record>
+        <record id="kpi_ticket_promedio" model="gf.kpi">
+            <field name="code">ticket_promedio</field>
+            <field name="name">Ticket promedio</field>
+            <field name="sequence">300</field>
+            <field name="category">clientes</field>
+            <field name="compute_type">method</field>
+            <field name="method">ticket_promedio</field>
+            <field name="formula_text">Ventas facturadas del mes / Número de facturas</field>
+            <field name="unit">currency</field>
+            <field name="direction">higher</field>
+            <field name="green_threshold">0</field>
+            <field name="red_threshold">0</field>
+            <field name="chart_type">bar</field>
+            <field name="simple_text">Cuánto compra en promedio cada factura.</field>
+            <field name="action_text">Promueve venta cruzada y combos.</field>
+            <field name="in_health_score" eval="False"/>
+            <field name="is_predefined" eval="True"/>
+            <field name="bsc_perspective">clientes</field>
+            <field name="alert_enabled" eval="False"/>
+        </record>
+        <record id="kpi_concentracion_top10" model="gf.kpi">
+            <field name="code">concentracion_top10</field>
+            <field name="name">Concentración en los 10 mayores clientes</field>
+            <field name="sequence">310</field>
+            <field name="category">clientes</field>
+            <field name="compute_type">method</field>
+            <field name="method">concentracion_top10</field>
+            <field name="formula_text">Ventas de los 10 mayores clientes / Ventas totales (12 meses)</field>
+            <field name="unit">pct</field>
+            <field name="direction">lower</field>
+            <field name="green_threshold">50</field>
+            <field name="red_threshold">70</field>
+            <field name="chart_type">bar</field>
+            <field name="simple_text">Qué tanto depende la empresa de pocos clientes.</field>
+            <field name="action_text">Diversifica la base de clientes para no depender de unos pocos.</field>
+            <field name="in_health_score" eval="False"/>
+            <field name="is_predefined" eval="True"/>
+            <field name="bsc_perspective">clientes</field>
+        </record>
+        <record id="kpi_entregas_a_tiempo" model="gf.kpi">
+            <field name="code">entregas_a_tiempo</field>
+            <field name="name">Entregas a tiempo</field>
+            <field name="sequence">320</field>
+            <field name="category">clientes</field>
+            <field name="compute_type">method</field>
+            <field name="method">entregas_a_tiempo</field>
+            <field name="formula_text">Entregas despachadas a tiempo / Entregas del mes</field>
+            <field name="unit">pct</field>
+            <field name="direction">higher</field>
+            <field name="green_threshold">95</field>
+            <field name="red_threshold">85</field>
+            <field name="chart_type">bar</field>
+            <field name="simple_text">Qué parte de los pedidos llega en la fecha prometida.</field>
+            <field name="action_text">Revisa con logística las causas de los retrasos.</field>
+            <field name="in_health_score" eval="False"/>
+            <field name="is_predefined" eval="True"/>
+            <field name="bsc_perspective">clientes</field>
+        </record>
+        <record id="kpi_devoluciones" model="gf.kpi">
+            <field name="code">devoluciones</field>
+            <field name="name">Devoluciones sobre ventas</field>
+            <field name="sequence">330</field>
+            <field name="category">clientes</field>
+            <field name="compute_type">method</field>
+            <field name="method">devoluciones</field>
+            <field name="formula_text">Notas crédito / Ventas facturadas (12 meses)</field>
+            <field name="unit">pct</field>
+            <field name="direction">lower</field>
+            <field name="green_threshold">2</field>
+            <field name="red_threshold">5</field>
+            <field name="chart_type">bar</field>
+            <field name="simple_text">Qué parte de lo vendido se devuelve o se reconoce como nota crédito.</field>
+            <field name="action_text">Revisa calidad, despachos y condiciones comerciales de los productos más devueltos.</field>
+            <field name="in_health_score" eval="False"/>
+            <field name="is_predefined" eval="True"/>
+            <field name="bsc_perspective">clientes</field>
+        </record>
+        <record id="kpi_ciclo_pedido_entrega" model="gf.kpi">
+            <field name="code">ciclo_pedido_entrega</field>
+            <field name="name">Ciclo pedido-entrega</field>
+            <field name="sequence">340</field>
+            <field name="category">procesos</field>
+            <field name="compute_type">method</field>
+            <field name="method">ciclo_pedido_entrega</field>
+            <field name="formula_text">Días promedio entre el pedido de venta y la entrega</field>
+            <field name="unit">days</field>
+            <field name="direction">lower</field>
+            <field name="green_threshold">5</field>
+            <field name="red_threshold">10</field>
+            <field name="chart_type">bar</field>
+            <field name="simple_text">Cuántos días pasan desde que el cliente pide hasta que recibe.</field>
+            <field name="action_text">Revisa disponibilidad de inventario y tiempos de alistamiento.</field>
+            <field name="in_health_score" eval="False"/>
+            <field name="is_predefined" eval="True"/>
+            <field name="bsc_perspective">procesos</field>
+        </record>
+        <record id="kpi_cumplimiento_produccion" model="gf.kpi">
+            <field name="code">cumplimiento_produccion</field>
+            <field name="name">Cumplimiento de producción</field>
+            <field name="sequence">350</field>
+            <field name="category">procesos</field>
+            <field name="compute_type">method</field>
+            <field name="method">cumplimiento_produccion</field>
+            <field name="formula_text">Órdenes terminadas a tiempo / Órdenes terminadas en el mes</field>
+            <field name="unit">pct</field>
+            <field name="direction">higher</field>
+            <field name="green_threshold">90</field>
+            <field name="red_threshold">75</field>
+            <field name="chart_type">bar</field>
+            <field name="simple_text">Qué parte de la producción se termina en la fecha planeada.</field>
+            <field name="action_text">Revisa capacidad, materiales y programación de planta.</field>
+            <field name="in_health_score" eval="False"/>
+            <field name="is_predefined" eval="True"/>
+            <field name="bsc_perspective">procesos</field>
+        </record>
+        <record id="kpi_tiempo_compras" model="gf.kpi">
+            <field name="code">tiempo_compras</field>
+            <field name="name">Tiempo de compras</field>
+            <field name="sequence">360</field>
+            <field name="category">procesos</field>
+            <field name="compute_type">method</field>
+            <field name="method">tiempo_compras</field>
+            <field name="formula_text">Días promedio entre la orden de compra aprobada y la recepción</field>
+            <field name="unit">days</field>
+            <field name="direction">lower</field>
+            <field name="green_threshold">15</field>
+            <field name="red_threshold">30</field>
+            <field name="chart_type">bar</field>
+            <field name="simple_text">Cuántos días tarda en llegar lo que se compra.</field>
+            <field name="action_text">Negocia tiempos de entrega y mantén proveedores alternos.</field>
+            <field name="in_health_score" eval="False"/>
+            <field name="is_predefined" eval="True"/>
+            <field name="bsc_perspective">procesos</field>
+        </record>
+        <record id="kpi_rotacion_personal" model="gf.kpi">
+            <field name="code">rotacion_personal</field>
+            <field name="name">Rotación de personal</field>
+            <field name="sequence">370</field>
+            <field name="category">aprendizaje</field>
+            <field name="compute_type">method</field>
+            <field name="method">rotacion_personal</field>
+            <field name="formula_text">Retiros de los últimos 12 meses / Planta promedio</field>
+            <field name="unit">pct</field>
+            <field name="direction">lower</field>
+            <field name="green_threshold">10</field>
+            <field name="red_threshold">20</field>
+            <field name="chart_type">bar</field>
+            <field name="simple_text">Qué parte del personal se retira en un año.</field>
+            <field name="action_text">Revisa clima laboral, salarios y procesos de selección.</field>
+            <field name="in_health_score" eval="False"/>
+            <field name="is_predefined" eval="True"/>
+            <field name="bsc_perspective">aprendizaje</field>
+        </record>
+        <record id="kpi_ausentismo" model="gf.kpi">
+            <field name="code">ausentismo</field>
+            <field name="name">Ausentismo</field>
+            <field name="sequence">380</field>
+            <field name="category">aprendizaje</field>
+            <field name="compute_type">method</field>
+            <field name="method">ausentismo</field>
+            <field name="formula_text">Días de ausencia aprobados / (Empleados × 21 días)</field>
+            <field name="unit">pct</field>
+            <field name="direction">lower</field>
+            <field name="green_threshold">3</field>
+            <field name="red_threshold">6</field>
+            <field name="chart_type">bar</field>
+            <field name="simple_text">Qué parte del tiempo laboral se pierde por ausencias.</field>
+            <field name="action_text">Analiza las causas de ausencia y los programas de bienestar y salud.</field>
+            <field name="in_health_score" eval="False"/>
+            <field name="is_predefined" eval="True"/>
+            <field name="bsc_perspective">aprendizaje</field>
+        </record>
+        <record id="kpi_ventas_por_empleado" model="gf.kpi">
+            <field name="code">ventas_por_empleado</field>
+            <field name="name">Ventas por empleado</field>
+            <field name="sequence">390</field>
+            <field name="category">aprendizaje</field>
+            <field name="compute_type">method</field>
+            <field name="method">ventas_por_empleado</field>
+            <field name="formula_text">Ventas 12 meses / Número de empleados</field>
+            <field name="unit">currency</field>
+            <field name="direction">higher</field>
+            <field name="green_threshold">0</field>
+            <field name="red_threshold">0</field>
+            <field name="chart_type">bar</field>
+            <field name="simple_text">Cuánto vende la empresa por cada persona que trabaja en ella.</field>
+            <field name="action_text">Mejora la productividad con procesos, tecnología y capacitación.</field>
+            <field name="in_health_score" eval="False"/>
+            <field name="is_predefined" eval="True"/>
+            <field name="bsc_perspective">aprendizaje</field>
+            <field name="alert_enabled" eval="False"/>
+        </record>
+    </data>
+</odoo>

@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <record id="view_ff_route_list" model="ir.ui.view">
+        <field name="name">ff.route.list</field>
+        <field name="model">ff.route</field>
+        <field name="arch" type="xml">
+            <list decoration-muted="state == 'cancelled'" decoration-info="state == 'draft'">
+                <field name="name"/>
+                <field name="field_user_id"/>
+                <field name="role"/>
+                <field name="date_from"/>
+                <field name="date_to"/>
+                <field name="visit_count"/>
+                <field name="state" widget="badge" decoration-success="state == 'confirmed'"
+                       decoration-info="state == 'draft'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_ff_route_form" model="ir.ui.view">
+        <field name="name">ff.route.form</field>
+        <field name="model">ff.route</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_confirm" type="object" string="Confirmar" class="oe_highlight"
+                            invisible="state != 'draft'"/>
+                    <button name="action_cancel" type="object" string="Cancelar rutero"
+                            invisible="state != 'confirmed'"
+                            confirm="Se cancelarán las visitas que todavía estén planeadas. Las ya registradas se conservan."/>
+                    <button name="action_draft" type="object" string="Volver a borrador"
+                            invisible="state == 'draft'"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,confirmed"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_visits" type="object" class="oe_stat_button" icon="fa-map-marker">
+                            <field name="visit_count" widget="statinfo" string="Visitas"/>
+                        </button>
+                    </div>
+                    <div class="oe_title">
+                        <h1><field name="name" readonly="1"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="field_user_id" readonly="state != 'draft'"/>
+                            <field name="role"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                        <group>
+                            <field name="date_from" readonly="state != 'draft'"/>
+                            <field name="date_to" readonly="state != 'draft'"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Puntos de venta">
+                            <field name="line_ids" readonly="state != 'draft'">
+                                <list editable="bottom">
+                                    <field name="sequence" widget="handle"/>
+                                    <field name="partner_id" options="{'no_create': True}"/>
+                                    <field name="ff_has_location" string="Con ubicación" widget="boolean"/>
+                                    <field name="mon"/>
+                                    <field name="tue"/>
+                                    <field name="wed"/>
+                                    <field name="thu"/>
+                                    <field name="fri"/>
+                                    <field name="sat"/>
+                                    <field name="sun"/>
+                                </list>
+                            </field>
+                            <div class="text-muted">
+                                Al confirmar se crea una visita por cada punto y día marcado dentro del rango de fechas.
+                                Mercaderistas e impulsadores admiten un punto por día; el máximo del supervisor se
+                                define en su usuario de campo.
+                            </div>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_ff_route_search" model="ir.ui.view">
+        <field name="name">ff.route.search</field>
+        <field name="model">ff.route</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="field_user_id"/>
+                <filter name="draft" string="Borrador" domain="[('state', '=', 'draft')]"/>
+                <filter name="confirmed" string="Confirmados" domain="[('state', '=', 'confirmed')]"/>
+                <filter name="current" string="Vigentes"
+                        domain="[('date_to', '&gt;=', context_today().strftime('%Y-%m-%d')), ('state', '=', 'confirmed')]"/>
+                <group>
+                    <filter name="group_user" string="Responsable" context="{'group_by': 'field_user_id'}"/>
+                    <filter name="group_state" string="Estado" context="{'group_by': 'state'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_ff_route" model="ir.actions.act_window">
+        <field name="name">Ruteros</field>
+        <field name="res_model">ff.route</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Programe el primer rutero</p>
+            <p>Un rutero asigna puntos de venta a una persona en un rango de fechas. Al confirmarlo
+               se crean las visitas que la app descarga.</p>
+        </field>
+    </record>
+</odoo>

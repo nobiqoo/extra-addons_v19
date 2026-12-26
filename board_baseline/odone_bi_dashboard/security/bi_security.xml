@@ -1,0 +1,232 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="module_category_bi" model="ir.module.category">
+        <field name="name">OdOne BI</field>
+        <field name="sequence">45</field>
+    </record>
+
+    <record id="privilege_bi" model="res.groups.privilege">
+        <field name="name">Tableros BI</field>
+        <field name="category_id" ref="module_category_bi"/>
+        <field name="sequence">10</field>
+    </record>
+
+    <record id="group_bi_user" model="res.groups">
+        <field name="name">Usuario</field>
+        <field name="privilege_id" ref="privilege_bi"/>
+    </record>
+
+    <record id="group_bi_manager" model="res.groups">
+        <field name="name">Administrador</field>
+        <field name="privilege_id" ref="privilege_bi"/>
+        <field name="implied_ids" eval="[Command.link(ref('group_bi_user'))]"/>
+    </record>
+
+    <record id="base.group_system" model="res.groups">
+        <field name="implied_ids" eval="[Command.link(ref('odone_bi_dashboard.group_bi_manager'))]"/>
+    </record>
+
+    <record id="rule_bi_dashboard_company" model="ir.rule">
+        <field name="name">Tableros BI: compañías permitidas</field>
+        <field name="model_id" ref="model_bi_dashboard"/>
+        <field name="domain_force">['|', ('company_id', '=', False), ('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="rule_bi_dashboard_read" model="ir.rule">
+        <field name="name">Tableros BI: propios y publicados</field>
+        <field name="model_id" ref="model_bi_dashboard"/>
+        <field name="groups" eval="[Command.link(ref('group_bi_user'))]"/>
+        <field name="domain_force">['|', '|', ('user_id', '=', user.id), ('administrator_ids', 'in', [user.id]), ('is_published', '=', True)]</field>
+        <field name="perm_read" eval="True"/><field name="perm_write" eval="False"/>
+        <field name="perm_create" eval="False"/><field name="perm_unlink" eval="False"/>
+    </record>
+    <record id="rule_bi_dashboard_owner" model="ir.rule">
+        <field name="name">Tableros BI: edición propia</field>
+        <field name="model_id" ref="model_bi_dashboard"/>
+        <field name="groups" eval="[Command.link(ref('group_bi_user'))]"/>
+        <field name="domain_force">[('user_id', '=', user.id)]</field>
+        <field name="perm_read" eval="False"/><field name="perm_write" eval="True"/>
+        <field name="perm_create" eval="True"/><field name="perm_unlink" eval="True"/>
+    </record>
+    <record id="rule_bi_dashboard_manager" model="ir.rule">
+        <field name="name">Tableros BI: administración</field>
+        <field name="model_id" ref="model_bi_dashboard"/>
+        <field name="groups" eval="[Command.link(ref('group_bi_manager'))]"/>
+        <field name="domain_force">[(1, '=', 1)]</field>
+    </record>
+    <record id="rule_bi_dashboard_delegate" model="ir.rule">
+        <field name="name">Tableros BI: administración delegada</field>
+        <field name="model_id" ref="model_bi_dashboard"/>
+        <field name="groups" eval="[Command.link(ref('group_bi_user'))]"/>
+        <field name="domain_force">[('administrator_ids', 'in', [user.id])]</field>
+        <field name="perm_read" eval="False"/><field name="perm_write" eval="True"/>
+        <field name="perm_create" eval="False"/><field name="perm_unlink" eval="False"/>
+    </record>
+
+    <record id="rule_bi_widget_read" model="ir.rule">
+        <field name="name">Componentes BI: lectura</field>
+        <field name="model_id" ref="model_bi_dashboard_widget"/>
+        <field name="groups" eval="[Command.link(ref('group_bi_user'))]"/>
+        <field name="domain_force">['|', '|', ('dashboard_id.user_id', '=', user.id), ('dashboard_id.administrator_ids', 'in', [user.id]), ('dashboard_id.is_published', '=', True)]</field>
+        <field name="perm_read" eval="True"/><field name="perm_write" eval="False"/>
+        <field name="perm_create" eval="False"/><field name="perm_unlink" eval="False"/>
+    </record>
+    <record id="rule_bi_widget_owner" model="ir.rule">
+        <field name="name">Componentes BI: edición propia</field>
+        <field name="model_id" ref="model_bi_dashboard_widget"/>
+        <field name="groups" eval="[Command.link(ref('group_bi_user'))]"/>
+        <field name="domain_force">['|', ('dashboard_id.user_id', '=', user.id), ('dashboard_id.administrator_ids', 'in', [user.id])]</field>
+        <field name="perm_read" eval="False"/><field name="perm_write" eval="True"/>
+        <field name="perm_create" eval="True"/><field name="perm_unlink" eval="True"/>
+    </record>
+    <record id="rule_bi_widget_manager" model="ir.rule">
+        <field name="name">Componentes BI: administración</field>
+        <field name="model_id" ref="model_bi_dashboard_widget"/>
+        <field name="groups" eval="[Command.link(ref('group_bi_manager'))]"/>
+        <field name="domain_force">[(1, '=', 1)]</field>
+    </record>
+    <record id="rule_bi_page_company" model="ir.rule">
+        <field name="name">Hojas BI: compañías permitidas</field>
+        <field name="model_id" ref="model_bi_dashboard_page"/>
+        <field name="domain_force">['|', ('dashboard_id.company_id', '=', False), ('dashboard_id.company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="rule_bi_page_read" model="ir.rule">
+        <field name="name">Hojas BI: lectura</field>
+        <field name="model_id" ref="model_bi_dashboard_page"/>
+        <field name="groups" eval="[Command.link(ref('group_bi_user'))]"/>
+        <field name="domain_force">['|', '|', ('dashboard_id.user_id', '=', user.id), ('dashboard_id.administrator_ids', 'in', [user.id]), ('dashboard_id.is_published', '=', True)]</field>
+        <field name="perm_read" eval="True"/><field name="perm_write" eval="False"/>
+        <field name="perm_create" eval="False"/><field name="perm_unlink" eval="False"/>
+    </record>
+    <record id="rule_bi_page_owner" model="ir.rule">
+        <field name="name">Hojas BI: edición propia</field>
+        <field name="model_id" ref="model_bi_dashboard_page"/>
+        <field name="groups" eval="[Command.link(ref('group_bi_user'))]"/>
+        <field name="domain_force">['|', ('dashboard_id.user_id', '=', user.id), ('dashboard_id.administrator_ids', 'in', [user.id])]</field>
+        <field name="perm_read" eval="False"/><field name="perm_write" eval="True"/>
+        <field name="perm_create" eval="True"/><field name="perm_unlink" eval="True"/>
+    </record>
+    <record id="rule_bi_page_manager" model="ir.rule">
+        <field name="name">Hojas BI: administración</field>
+        <field name="model_id" ref="model_bi_dashboard_page"/>
+        <field name="groups" eval="[Command.link(ref('group_bi_manager'))]"/>
+        <field name="domain_force">[(1, '=', 1)]</field>
+    </record>
+    <record id="rule_bi_page_audience" model="ir.rule">
+        <field name="name">Hojas BI: audiencia permitida</field>
+        <field name="model_id" ref="model_bi_dashboard_page"/>
+        <field name="domain_force">[(1, '=', 1)] if user.has_group('odone_bi_dashboard.group_bi_manager') else ['|', '|', ('dashboard_id.user_id', '=', user.id), ('dashboard_id.administrator_ids', 'in', [user.id]), '&amp;', ('visibility', '!=', 'hidden'), '|', ('visibility', '=', 'all'), ('allowed_user_ids', 'in', [user.id])]</field>
+        <field name="perm_write" eval="False"/><field name="perm_create" eval="False"/><field name="perm_unlink" eval="False"/>
+    </record>
+    <record id="rule_bi_widget_audience" model="ir.rule">
+        <field name="name">Componentes BI: compañía y audiencia de la hoja</field>
+        <field name="model_id" ref="model_bi_dashboard_widget"/>
+        <field name="domain_force">['|', ('dashboard_id.company_id', '=', False), ('dashboard_id.company_id', 'in', company_ids)] + ([] if user.has_group('odone_bi_dashboard.group_bi_manager') else ['|', '|', ('dashboard_id.user_id', '=', user.id), ('dashboard_id.administrator_ids', 'in', [user.id]), '&amp;', ('page_id.visibility', '!=', 'hidden'), '|', ('page_id.visibility', '=', 'all'), ('page_id.allowed_user_ids', 'in', [user.id])])</field>
+        <field name="perm_write" eval="False"/><field name="perm_create" eval="False"/><field name="perm_unlink" eval="False"/>
+    </record>
+    <record id="rule_bi_scope_owner" model="ir.rule">
+        <field name="name">Filtros fijos BI: configuración del propietario</field>
+        <field name="model_id" ref="model_bi_dashboard_scope"/>
+        <field name="groups" eval="[Command.link(ref('group_bi_user'))]"/>
+        <field name="domain_force">['|', ('dashboard_id.user_id', '=', user.id), ('dashboard_id.administrator_ids', 'in', [user.id])]</field>
+    </record>
+    <record id="rule_bi_scope_company" model="ir.rule">
+        <field name="name">Filtros fijos BI: compañías permitidas</field>
+        <field name="model_id" ref="model_bi_dashboard_scope"/>
+        <field name="domain_force">['|', ('dashboard_id.company_id', '=', False), ('dashboard_id.company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="rule_bi_scope_manager" model="ir.rule">
+        <field name="name">Filtros fijos BI: administrador</field>
+        <field name="model_id" ref="model_bi_dashboard_scope"/>
+        <field name="groups" eval="[Command.link(ref('group_bi_manager'))]"/>
+        <field name="domain_force">[(1, '=', 1)]</field>
+    </record>
+    <record id="rule_bi_reference_table_company" model="ir.rule">
+        <field name="name">Tablas manuales BI: compañías permitidas</field>
+        <field name="model_id" ref="model_bi_reference_table"/>
+        <field name="domain_force">['|', ('dashboard_id.company_id', '=', False), ('dashboard_id.company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="rule_bi_reference_table_read" model="ir.rule">
+        <field name="name">Tablas manuales BI: propios y publicados</field>
+        <field name="model_id" ref="model_bi_reference_table"/>
+        <field name="groups" eval="[Command.link(ref('group_bi_user'))]"/>
+        <field name="domain_force">['|', '|', ('dashboard_id.user_id', '=', user.id), ('dashboard_id.administrator_ids', 'in', [user.id]), ('dashboard_id.is_published', '=', True)]</field>
+        <field name="perm_write" eval="False"/><field name="perm_create" eval="False"/><field name="perm_unlink" eval="False"/>
+    </record>
+    <record id="rule_bi_reference_table_owner" model="ir.rule">
+        <field name="name">Tablas manuales BI: edición propia</field>
+        <field name="model_id" ref="model_bi_reference_table"/>
+        <field name="groups" eval="[Command.link(ref('group_bi_user'))]"/>
+        <field name="domain_force">['|', ('dashboard_id.user_id', '=', user.id), ('dashboard_id.administrator_ids', 'in', [user.id])]</field>
+        <field name="perm_read" eval="False"/>
+    </record>
+    <record id="rule_bi_reference_table_manager" model="ir.rule">
+        <field name="name">Tablas manuales BI: administración</field>
+        <field name="model_id" ref="model_bi_reference_table"/>
+        <field name="groups" eval="[Command.link(ref('group_bi_manager'))]"/>
+        <field name="domain_force">[(1, '=', 1)]</field>
+    </record>
+    <record id="rule_bi_reference_row_scope" model="ir.rule">
+        <field name="name">Filas manuales BI: visibilidad y filtros fijos</field>
+        <field name="model_id" ref="model_bi_reference_row"/>
+        <field name="domain_force">user.env['bi.reference.row']._visibility_domain(company_ids)</field>
+    </record>
+    <record id="rule_bi_source_reference_company" model="ir.rule">
+        <field name="name">Fuentes manuales BI: compañías permitidas</field>
+        <field name="model_id" ref="model_bi_data_source"/>
+        <field name="domain_force">['|', ('reference_table_id', '=', False), '|', ('reference_table_id.dashboard_id.company_id', '=', False), ('reference_table_id.dashboard_id.company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="rule_bi_source_reference_read" model="ir.rule">
+        <field name="name">Fuentes manuales BI: propios y publicados</field>
+        <field name="model_id" ref="model_bi_data_source"/>
+        <field name="groups" eval="[Command.link(ref('group_bi_user'))]"/>
+        <field name="domain_force">['|', '|', '|', ('reference_table_id', '=', False), ('reference_table_id.dashboard_id.user_id', '=', user.id), ('reference_table_id.dashboard_id.administrator_ids', 'in', [user.id]), ('reference_table_id.dashboard_id.is_published', '=', True)]</field>
+    </record>
+    <record id="rule_bi_source_reference_manager" model="ir.rule">
+        <field name="name">Fuentes manuales BI: administración</field>
+        <field name="model_id" ref="model_bi_data_source"/>
+        <field name="groups" eval="[Command.link(ref('group_bi_manager'))]"/>
+        <field name="domain_force">[(1, '=', 1)]</field>
+    </record>
+    <record id="rule_bi_source_field_reference_company" model="ir.rule">
+        <field name="name">Columnas manuales BI: compañías permitidas</field>
+        <field name="model_id" ref="model_bi_data_source_field"/>
+        <field name="domain_force">['|', ('source_id.reference_table_id', '=', False), '|', ('source_id.reference_table_id.dashboard_id.company_id', '=', False), ('source_id.reference_table_id.dashboard_id.company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="rule_bi_source_field_reference_read" model="ir.rule">
+        <field name="name">Columnas manuales BI: propios y publicados</field>
+        <field name="model_id" ref="model_bi_data_source_field"/>
+        <field name="groups" eval="[Command.link(ref('group_bi_user'))]"/>
+        <field name="domain_force">['|', '|', '|', ('source_id.reference_table_id', '=', False), ('source_id.reference_table_id.dashboard_id.user_id', '=', user.id), ('source_id.reference_table_id.dashboard_id.administrator_ids', 'in', [user.id]), ('source_id.reference_table_id.dashboard_id.is_published', '=', True)]</field>
+    </record>
+    <record id="rule_bi_source_field_reference_manager" model="ir.rule">
+        <field name="name">Columnas manuales BI: administración</field>
+        <field name="model_id" ref="model_bi_data_source_field"/>
+        <field name="groups" eval="[Command.link(ref('group_bi_manager'))]"/>
+        <field name="domain_force">[(1, '=', 1)]</field>
+    </record>
+    <record id="rule_bi_source_relationship_company" model="ir.rule">
+        <field name="name">Relaciones BI: compañías permitidas</field>
+        <field name="model_id" ref="model_bi_source_relationship"/>
+        <field name="domain_force">['|', ('dashboard_id.company_id', '=', False), ('dashboard_id.company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="rule_bi_source_relationship_read" model="ir.rule">
+        <field name="name">Relaciones BI: lectura del informe</field>
+        <field name="model_id" ref="model_bi_source_relationship"/>
+        <field name="groups" eval="[Command.link(ref('group_bi_user'))]"/>
+        <field name="domain_force">['|', '|', ('dashboard_id.user_id', '=', user.id), ('dashboard_id.administrator_ids', 'in', [user.id]), ('dashboard_id.is_published', '=', True)]</field>
+        <field name="perm_write" eval="False"/><field name="perm_create" eval="False"/><field name="perm_unlink" eval="False"/>
+    </record>
+    <record id="rule_bi_source_relationship_owner" model="ir.rule">
+        <field name="name">Relaciones BI: edición del propietario</field>
+        <field name="model_id" ref="model_bi_source_relationship"/>
+        <field name="groups" eval="[Command.link(ref('group_bi_user'))]"/>
+        <field name="domain_force">['|', ('dashboard_id.user_id', '=', user.id), ('dashboard_id.administrator_ids', 'in', [user.id])]</field>
+        <field name="perm_read" eval="False"/>
+    </record>
+    <record id="rule_bi_source_relationship_manager" model="ir.rule">
+        <field name="name">Relaciones BI: administración</field>
+        <field name="model_id" ref="model_bi_source_relationship"/>
+        <field name="groups" eval="[Command.link(ref('group_bi_manager'))]"/>
+        <field name="domain_force">[(1, '=', 1)]</field>
+    </record>
+</odoo>

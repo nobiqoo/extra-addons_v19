@@ -1,0 +1,324 @@
+<?xml version="1.0" encoding="utf-8"?>
+<templates xml:space="preserve">
+    <t t-name="odone_bi_dashboard.DataToolsExtension" t-inherit="odone_bi_dashboard.Dashboard" t-inherit-mode="extension">
+        <xpath expr="//div[hasclass('o_bi_toolbar')]" position="inside">
+            <BiDataTools t-if="state.dashboardId and state.data?.can_edit" dashboardId="state.dashboardId"
+                         progressSourceId="state.data.widgets?.find((widget) => widget.presentation_progress)?.source_id"
+                         onPages="() => this.openPageSettings()"
+                         onChanged="() => this.refreshAfterDataTools()"/>
+            <span t-if="state.data?.fixed_scope" class="badge text-bg-light border" title="Estos filtros los asigna el propietario del tablero y no pueden quitarse desde el informe."><i class="fa fa-lock me-1"/>Vista limitada a tus datos</span>
+        </xpath>
+    </t>
+    <t t-name="odone_bi_dashboard.DataTools">
+        <div class="d-flex flex-wrap gap-2">
+            <button type="button" class="btn btn-outline-primary" t-on-click="() => this.open('relationships')">
+                <i class="fa fa-sitemap me-1" aria-hidden="true"/>Modelo
+            </button>
+            <Dropdown position="'bottom-end'">
+                <button type="button" class="btn btn-outline-secondary dropdown-toggle">
+                    <i class="fa fa-cog me-1" aria-hidden="true"/>Configuración
+                </button>
+                <t t-set-slot="content">
+                    <DropdownItem onSelected="() => this.open('tables')"><i class="fa fa-table me-2" aria-hidden="true"/>Datos manuales</DropdownItem>
+                    <DropdownItem onSelected="() => this.open('scopes')"><i class="fa fa-lock me-2" aria-hidden="true"/>Filtros fijos</DropdownItem>
+                    <DropdownItem onSelected="() => this.props.onPages()"><i class="fa fa-files-o me-2" aria-hidden="true"/>Administrar hojas</DropdownItem>
+                </t>
+            </Dropdown>
+        </div>
+    </t>
+    <t t-name="odone_bi_dashboard.EntityPicker">
+        <Many2XAutocomplete resModel="props.model" fieldString="'Seleccionar registro'" value="props.label || ''" getDomain.bind="domain" update.bind="update"
+                           activeActions="{create: false, createEdit: false, write: false}" placeholder="'Buscar…'"/>
+    </t>
+    <t t-name="odone_bi_dashboard.DataToolsDialog">
+        <Dialog title="state.tab === 'relationships' ? 'Modelo de datos' : 'Datos y acceso del tablero'"
+                size="state.tab === 'relationships' ? 'fullscreen' : 'xl'" fullscreen="state.tab === 'relationships'"
+                withBodyPadding="state.tab !== 'relationships'"
+                bodyClass="'o_bi_data_tools_body' + (isPaTonnageTable ? ' o_bi_pa_editor' : '') + (state.tab === 'relationships' ? ' o_bi_model_body' : '')"
+                canClose.bind="canClose">
+            <div t-if="state.tab !== 'relationships'" class="o_bi_tools_tabs">
+                <button t-att-class="'btn ' + (state.tab === 'tables' ? 'btn-primary' : 'btn-light')" t-on-click="() => this.switchTab('tables')" t-att-disabled="state.busy">Tablas manuales</button>
+                <button t-att-class="'btn ' + (state.tab === 'scopes' ? 'btn-primary' : 'btn-light')" t-on-click="() => this.switchTab('scopes')" t-att-disabled="state.busy">Filtros por usuario</button>
+            </div>
+            <div t-if="state.loading" class="p-4">Cargando configuración…</div>
+            <div t-if="state.error" class="alert alert-danger" role="alert" t-esc="state.error"/>
+            <t t-if="!state.loading and state.tab === 'tables'">
+                <p t-if="!isPaTonnageTable" class="text-muted">Crea una fuente con tus propios datos. Define las columnas, elige sus tipos y agrega las filas que quieras analizar en este tablero.</p>
+                <div class="d-flex gap-2 align-items-center mb-3 flex-wrap">
+                    <select class="form-select o_bi_reference_select" aria-label="Tabla manual" t-on-change="chooseTable" t-att-disabled="state.busy || state.fileImport">
+                        <option value="">Seleccionar tabla…</option>
+                        <option t-foreach="state.tables" t-as="table" t-key="table.id" t-att-value="table.id" t-att-selected="table.id === state.table?.id" t-esc="table.name + ' (' + table.row_count + ' filas)'"/>
+                    </select>
+                    <button class="btn btn-outline-primary" t-on-click="() => this.newTable(false)" t-att-disabled="state.busy || state.fileImport"><i class="fa fa-plus me-1"/>Nueva tabla</button>
+                    <input type="file" class="d-none" accept=".xlsx,.csv" t-ref="importInput" t-on-change="loadImportFile" aria-label="Archivo de tablas manuales"/>
+                    <button class="btn btn-outline-primary" type="button" t-on-click="chooseImportFile" t-att-disabled="state.busy">
+                        <i class="fa fa-upload me-1"/><t t-esc="state.fileImport ? 'Elegir otro archivo' : 'Importar Excel o CSV'"/>
+                    </button>
+                    <button class="btn btn-outline-secondary" t-on-click="() => this.newTable(true)" t-att-disabled="state.busy || state.fileImport">Plantilla de metas</button>
+                </div>
+                <section t-if="state.fileImport" class="o_bi_reference_import" aria-label="Vista previa de importación">
+                    <div class="d-flex gap-2 flex-wrap justify-content-between align-items-center mb-2">
+                        <strong class="text-break" t-esc="state.fileImport.filename"/>
+                        <button class="btn btn-sm btn-link" type="button" t-on-click="cancelFileImport" t-att-disabled="state.busy">Cancelar importación</button>
+                    </div>
+                    <div class="o_bi_reference_import_fields mb-2">
+                        <label t-if="state.fileImport.sheets.length">Hoja de Excel
+                            <select class="form-select" aria-label="Hoja de Excel" t-on-change="chooseImportSheet" t-att-disabled="state.busy">
+                                <option t-foreach="state.fileImport.sheets" t-as="sheet" t-key="sheet" t-att-value="sheet"
+                                        t-att-selected="sheet === state.fileImport.sheet" t-esc="sheet"/>
+                            </select>
+                        </label>
+                        <label t-if="state.fileImport.preview">Nombre de la tabla
+                            <input class="form-control" aria-label="Nombre de la tabla importada" maxlength="100"
+                                   t-att-value="state.fileImport.name" t-on-input="changeImportName" t-att-disabled="state.busy"/>
+                        </label>
+                    </div>
+                    <t t-if="state.fileImport.preview">
+                        <t t-set="preview" t-value="state.fileImport.preview"/>
+                        <p class="small text-muted mb-2">
+                            <t t-esc="preview.row_count"/> filas y <t t-esc="preview.columns.length"/> columnas. Revisa esta muestra antes de crear la tabla.
+                        </p>
+                        <div class="o_bi_reference_grid">
+                            <table class="table table-sm mb-0">
+                                <thead>
+                                    <tr><th scope="col">#</th>
+                                        <th t-foreach="preview.columns" t-as="column" t-key="column.key" scope="col">
+                                            <t t-esc="column.label"/><small class="d-block" t-esc="importTypeLabel(column.type)"/>
+                                        </th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr t-foreach="preview.preview_rows" t-as="row" t-key="row_index">
+                                        <td t-esc="row_index + 1"/>
+                                        <td t-foreach="preview.columns" t-as="column" t-key="column.key" t-esc="importCell(row[column.key])"/>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </t>
+                </section>
+                <t t-elif="state.table">
+                    <t t-if="isPaTonnageTable">
+                        <t t-set="summary" t-value="paTonnageSummary"/>
+                        <h4 class="h6 mb-1" t-esc="state.table.name"/>
+                        <p class="small text-muted mb-2">Edita el mes, la meta y la ejecución en toneladas. El total acumulado se calcula hasta el último mes con ejecución registrada.</p>
+                        <div class="o_bi_reference_grid o_bi_pa_grid" t-on-focusin="beginPaCellEdit" t-on-focusout="endPaCellEdit">
+                            <table class="table table-sm mb-0">
+                                <caption class="visually-hidden" t-esc="state.table.name"/>
+                                <thead><tr>
+                                    <th t-foreach="paTonnageColumns" t-as="column" t-key="column.key" scope="col"
+                                        t-att-aria-sort="paSortDirection(column.key)">
+                                        <button type="button" class="o_bi_pa_sort" t-att-disabled="state.busy"
+                                                t-on-click="() => this.sortPaColumn(column.key)">
+                                            <span t-esc="column.label"/>
+                                            <i t-att-class="'fa ' + (paSortDirection(column.key) === 'ascending' ? 'fa-sort-asc' : paSortDirection(column.key) === 'descending' ? 'fa-sort-desc' : 'fa-sort')" aria-hidden="true"/>
+                                        </button>
+                                    </th>
+                                    <th scope="col"><span class="visually-hidden">Acciones</span></th>
+                                </tr></thead>
+                                <tbody>
+                                    <tr t-foreach="summary.rows" t-as="entry" t-key="entry.index">
+                                        <td><input class="form-control form-control-sm" type="month" lang="es-CO" placeholder="AAAA-MM"
+                                                   t-att-aria-label="'Mes de la fila ' + (entry.index + 1)" t-att-disabled="state.busy"
+                                                   t-att-value="entry.row.mes?.slice(0, 7) || ''" t-on-change="(ev) => this.changePaMonth(entry.row, ev)"/></td>
+                                        <td><input class="form-control form-control-sm text-end" type="number" step="any"
+                                                   t-att-aria-label="'Meta mensual en toneladas · ' + (entry.row.mes || entry.index + 1)" t-att-disabled="state.busy"
+                                                   t-att-value="entry.row.meta ?? ''" t-on-input="(ev) => this.changeCell(entry.row, { key: 'meta', type: 'float' }, ev)"/></td>
+                                        <td><input class="form-control form-control-sm text-end" type="number" step="any"
+                                                   t-att-aria-label="'Ejecución mensual en toneladas · ' + (entry.row.mes || entry.index + 1)" t-att-disabled="state.busy"
+                                                   t-att-value="entry.row.ejecucion ?? ''" t-on-input="(ev) => this.changeCell(entry.row, { key: 'ejecucion', type: 'float' }, ev)"/></td>
+                                        <td class="o_bi_pa_result" t-esc="paValue(entry.compliance, true)"/>
+                                        <td class="o_bi_pa_result" t-esc="paValue(entry.target)"/>
+                                        <td class="o_bi_pa_result" t-esc="paValue(entry.actual)"/>
+                                        <td class="o_bi_pa_result" t-esc="paValue(entry.accumulatedCompliance, true)"/>
+                                        <td><button type="button" class="btn btn-link btn-sm text-danger"
+                                                    t-att-aria-label="'Quitar mes ' + (entry.row.mes || entry.index + 1)" t-att-disabled="state.busy"
+                                                    t-on-click="() => this.removeRow(entry.index)"><i class="fa fa-trash" aria-hidden="true"/></button></td>
+                                    </tr>
+                                </tbody>
+                                <tfoot t-if="state.table.rows.length"><tr>
+                                    <th scope="row">Total</th>
+                                    <td t-esc="paValue(summary.total.target)"/>
+                                    <td t-esc="paValue(summary.total.actual)"/>
+                                    <td t-esc="paValue(summary.total.compliance, true)"/>
+                                    <td t-esc="paValue(summary.total.targetThroughLastActual)"/>
+                                    <td t-esc="paValue(summary.total.actual)"/>
+                                    <td t-esc="paValue(summary.total.accumulatedCompliance, true)"/>
+                                    <td/>
+                                </tr></tfoot>
+                            </table>
+                        </div>
+                    </t>
+                    <t t-else="">
+                        <div class="o_bi_reference_info">
+                            <label>Nombre<input class="form-control" aria-label="Nombre de tabla manual" t-att-value="state.table.name" t-on-input="(ev) => this.changeTable('name', ev)" maxlength="100"/></label>
+                            <label>Código para fórmulas<input class="form-control" aria-label="Código de tabla manual" t-att-value="state.table.code" t-on-input="(ev) => this.changeTable('code', ev)" t-att-disabled="!!state.table.id" maxlength="60"/></label>
+                            <label>Columna para el período
+                                <select class="form-select" aria-label="Columna de período" t-on-change="(ev) => this.changeTable('date_key', ev)">
+                                    <option value="">Sin filtro por fecha</option>
+                                    <option t-foreach="state.table.columns.filter((col) => col.type === 'date')" t-as="column" t-key="column.key" t-att-value="column.key" t-att-selected="state.table.date_key === column.key" t-esc="column.label"/>
+                                </select>
+                            </label>
+                        </div>
+                        <details class="o_bi_reference_columns mb-3" t-att-open="!state.table.id">
+                            <summary>Editar columnas · <t t-esc="state.table.columns.length"/> / 20</summary>
+                            <div t-foreach="state.table.columns" t-as="column" t-key="column.key" class="o_bi_reference_column">
+                                <input class="form-control" t-att-value="column.label" t-att-aria-label="'Título ' + column.key" t-on-input="(ev) => this.changeColumn(column, 'label', ev)" maxlength="100"/>
+                                <select class="form-select" t-att-aria-label="'Tipo ' + column.key" t-on-change="(ev) => this.changeColumn(column, 'type', ev)">
+                                    <option t-foreach="state.types" t-as="type" t-key="type[0]" t-att-value="type[0]" t-att-selected="type[0] === column.type" t-esc="type[1]"/>
+                                </select>
+                                <code t-esc="column.key"/>
+                                <button class="btn btn-link text-danger" t-att-title="'Quitar columna ' + column.label" t-on-click="() => this.removeColumn(column)" t-att-disabled="state.table.columns.length === 1"><i class="fa fa-trash"/></button>
+                            </div>
+                            <button class="btn btn-light btn-sm mt-2" t-on-click="addColumn" t-att-disabled="state.table.columns.length >= 20">Agregar columna</button>
+                        </details>
+                        <div class="o_bi_reference_grid">
+                            <table class="table table-sm mb-0"><thead><tr><th class="o_bi_reference_row_number">#</th>
+                                <th t-foreach="state.table.columns" t-as="column" t-key="column.key" t-esc="column.label"/><th/></tr></thead>
+                                <tbody><tr t-foreach="visibleRows" t-as="row" t-key="state.page * 25 + row_index">
+                                    <td t-esc="state.page * 25 + row_index + 1"/>
+                                    <td t-foreach="state.table.columns" t-as="column" t-key="column.key">
+                                        <BiEntityPicker t-if="relation(column.type)" model="relation(column.type)" label="entityLabel(column.type, row[column.key])" update="(id, name) => this.setEntity(row, column, id, name)"/>
+                                        <input t-elif="column.type === 'boolean'" type="checkbox" t-att-checked="!!row[column.key]" t-att-aria-label="column.label + ' fila ' + (state.page * 25 + row_index + 1)" t-on-change="(ev) => this.changeCell(row, column, ev)"/>
+                                        <input t-else="" class="form-control form-control-sm" t-att-type="column.type === 'date' ? 'date' : ['float', 'integer'].includes(column.type) ? 'number' : 'text'"
+                                               t-att-step="column.type === 'integer' ? 1 : 'any'" t-att-value="row[column.key] ?? ''" maxlength="2000"
+                                               t-att-aria-label="column.label + ' fila ' + (state.page * 25 + row_index + 1)" t-on-input="(ev) => this.changeCell(row, column, ev)"/>
+                                    </td>
+                                    <td><button class="btn btn-link btn-sm text-danger" t-att-title="'Quitar fila ' + (state.page * 25 + row_index + 1)" t-on-click="() => this.removeRow(state.page * 25 + row_index)"><i class="fa fa-trash"/></button></td>
+                                </tr></tbody>
+                            </table>
+                        </div>
+                    </t>
+                    <div class="d-flex justify-content-between align-items-center my-2">
+                        <button class="btn btn-light btn-sm" t-on-click="addRow" t-att-disabled="state.busy || state.table.rows.length >= 2000">Agregar fila</button>
+                        <span><t t-esc="state.table.rows.length"/> filas · <button class="btn btn-link btn-sm" t-on-click="() => state.page--" t-att-disabled="state.page === 0">Anterior</button>
+                            <t t-esc="state.page + 1"/> / <t t-esc="pages"/><button class="btn btn-link btn-sm" t-on-click="() => state.page++" t-att-disabled="state.page >= pages - 1">Siguiente</button></span>
+                    </div>
+                    <div t-if="!isPaTonnageTable" class="o_bi_reference_formula">
+                        <strong>Usar en el diseñador</strong><p>Al guardar, puedes usar esta fuente en gráficas, indicadores, filtros y tablas. En Relaciones puedes conectarla con otra fuente por un campo de valores compatibles.</p>
+                        <div t-if="numericColumn">Suma de la columna <t t-esc="numericColumn.label"/> <code t-esc="'REFSUM(&quot;' + state.table.code + '&quot;, &quot;' + numericColumn.key + '&quot;)'"/></div>
+                    </div>
+                </t>
+                <p t-else="" class="text-muted py-3">Crea una tabla, elige una existente o importa un Excel o CSV con encabezados en la primera fila.</p>
+            </t>
+            <t t-if="!state.loading and state.tab === 'relationships' and state.relationships">
+                <div class="o_bi_model_workspace">
+                    <BiRelationshipModel dashboardId="props.dashboardId" sources="relationshipSources"
+                                         usedSourceIds="state.relationshipSourceIds" relationships="state.relationships.rules"
+                                         selectedUid="state.selectedRelationshipUid" onSelect.bind="selectRelationship"/>
+                    <aside class="o_bi_model_sidebar" aria-label="Editor de relaciones">
+                        <div class="o_bi_model_sidebar_header">
+                            <h5>Relaciones</h5>
+                            <button type="button" class="btn btn-primary btn-sm" t-on-click="addRelationship"
+                                    t-att-disabled="state.busy || !canAddRelationship">
+                                <i class="fa fa-plus me-1" aria-hidden="true"/>Nueva relación
+                            </button>
+                        </div>
+                        <p t-if="!canAddRelationship" class="small text-muted">Agrega dos fuentes con campos compatibles para crear una relación.</p>
+                        <div t-elif="state.relationships.rules.length" class="o_bi_model_link_list" aria-label="Relaciones del tablero">
+                            <button t-foreach="state.relationships.rules" t-as="link" t-key="link.uid" type="button"
+                                    class="o_bi_model_link_item" t-att-aria-pressed="link.uid === state.selectedRelationshipUid ? 'true' : 'false'"
+                                    t-on-click="() => this.selectRelationship(link.uid)" t-att-title="relationshipName(link)">
+                                <i class="fa fa-link" aria-hidden="true"/><span t-esc="relationshipName(link)"/>
+                            </button>
+                        </div>
+                        <p t-else="" class="small text-muted">Aún no hay relaciones. Selecciona Nueva relación para conectar dos fuentes.</p>
+                        <t t-set="rule" t-value="selectedRelationship"/>
+                        <article t-if="rule" t-key="rule.uid" class="o_bi_relationship_rule">
+                            <div class="o_bi_relationship_endpoints">
+                                <t t-foreach="['left', 'right']" t-as="side" t-key="side">
+                                    <t t-set="position" t-value="side === 'left' ? 'A' : 'B'"/>
+                                    <t t-set="sources" t-value="side === 'left' ? relationshipSources : compatibleSources(rule)"/>
+                                    <div class="o_bi_relationship_endpoint">
+                                        <label>Fuente <t t-esc="position"/>
+                                            <select class="form-select" t-att-aria-label="'Fuente ' + position" t-att-disabled="state.busy || !sources.length"
+                                                    t-on-change="(ev) => this.changeRelationship(rule, side + '_source_id', ev)">
+                                                <option value="" t-att-selected="!rule[side + '_source_id']">Seleccionar fuente…</option>
+                                                <option t-foreach="sources" t-as="source" t-key="source.id" t-att-value="source.id"
+                                                        t-att-selected="source.id === rule[side + '_source_id']"
+                                                        t-esc="source.name + (source.manual ? ' · Tabla manual' : '')"/>
+                                            </select>
+                                        </label>
+                                        <label>Buscar campo <t t-esc="position"/>
+                                            <input type="search" class="form-control form-control-sm" placeholder="Nombre o ruta"
+                                                   t-att-value="rule[side + 'Search']" t-att-disabled="state.busy || !rule[side + '_source_id']"
+                                                   t-on-input="(ev) => { rule[side + 'Search'] = ev.target.value; }"/>
+                                        </label>
+                                        <label>Campo <t t-esc="position"/>
+                                            <select class="form-select" t-att-aria-label="'Campo ' + position" t-att-disabled="state.busy || !rule[side + '_source_id']"
+                                                    t-on-change="(ev) => this.changeRelationship(rule, side + '_field_id', ev)">
+                                                <option value="" t-att-selected="!rule[side + '_field_id']">Seleccionar campo…</option>
+                                                <option t-foreach="relationshipFields(rule, side)" t-as="field" t-key="field.id" t-att-value="field.id"
+                                                        t-att-selected="field.id === rule[side + '_field_id']"
+                                                        t-esc="field.label + ' · ' + field.path"/>
+                                            </select>
+                                        </label>
+                                    </div>
+                                </t>
+                            </div>
+                            <div t-if="rule.left_field_id &amp;&amp; !compatibleSources(rule).length" class="text-muted small mt-2">
+                                No hay otra fuente con un campo compatible con el campo A seleccionado.
+                            </div>
+                            <div class="o_bi_relationship_actions">
+                                <label>Dirección del filtro
+                                    <select class="form-select" t-on-change="(ev) => this.changeRelationship(rule, 'direction', ev)" t-att-disabled="state.busy">
+                                        <option value="left_to_right" t-att-selected="rule.direction === 'left_to_right'">A filtra B</option>
+                                        <option value="right_to_left" t-att-selected="rule.direction === 'right_to_left'">B filtra A</option>
+                                        <option value="both" t-att-selected="rule.direction === 'both'">Ambas direcciones</option>
+                                    </select>
+                                </label>
+                                <button class="btn btn-outline-danger btn-sm" t-on-click="() => this.removeRelationship(rule)" t-att-disabled="state.busy">
+                                    <i class="fa fa-trash me-1"/>Quitar relación
+                                </button>
+                            </div>
+                        </article>
+                        <p t-if="!rule and state.relationships.rules.length" class="small text-muted">Selecciona una conexión para editar sus campos o la dirección del filtro.</p>
+                    </aside>
+                </div>
+            </t>
+            <t t-if="!state.loading and state.tab === 'scopes' and state.scopes">
+                <p>Configura qué puede ver cada lector del tablero. El propietario y los administradores BI conservan la vista completa.</p>
+                <label class="d-flex gap-2 mb-2"><input type="checkbox" t-att-checked="state.scopes.enabled" t-on-change="(ev) => { state.scopes.enabled = ev.target.checked; state.scopeDirty = true; }"/>Aplicar filtros fijos a los lectores</label>
+                <label class="d-flex gap-2 mb-3"><input type="checkbox" t-att-checked="state.scopes.published"
+                       t-att-disabled="!state.scopes.can_manage_access"
+                       t-on-change="(ev) => { state.scopes.published = ev.target.checked; state.scopeDirty = true; }"/>Publicar el tablero para los usuarios BI</label>
+                <div class="d-flex gap-2 mb-3"><button class="btn btn-outline-primary btn-sm" t-on-click="autoRules">Asignar por asesor automáticamente</button>
+                    <button class="btn btn-light btn-sm" t-on-click="addRule">Agregar filtro fijo</button></div>
+                <div t-if="state.scopes.enabled and uncoveredSources.length" class="alert alert-warning">Fuentes sin regla general: <t t-esc="uncoveredSources.map((source) => source.name).join(', ')"/>. Solo verán sus datos los lectores que tengan una regla personal para esa fuente.</div>
+                <div class="o_bi_fixed_rules">
+                    <article t-foreach="state.scopes.rules" t-as="rule" t-key="rule.uid" class="o_bi_fixed_rule" t-att-class="{'has-value': rule.mode === 'fixed'}">
+                        <label>Fuente<select class="form-select" aria-label="Fuente del filtro fijo" t-on-change="(ev) => this.changeRuleSource(rule, ev)">
+                            <option t-foreach="state.scopes.sources" t-as="source" t-key="source.id" t-att-value="source.id" t-att-selected="source.id === rule.source_id" t-esc="source.name"/>
+                        </select></label>
+                        <label>Campo<select class="form-select" aria-label="Campo del filtro fijo" t-on-change="(ev) => this.changeRuleField(rule, ev)">
+                            <option t-foreach="scopeFields(rule)" t-as="field" t-key="field.id" t-att-value="field.id" t-att-selected="field.id === rule.field_id" t-esc="field.label"/>
+                        </select></label>
+                        <label>Aplicar a<BiEntityPicker model="'res.users'" label="rule.user_name" update="(id, name) => this.setRuleUser(rule, id, name)"/><small>Vacío: todos los lectores</small></label>
+                        <label>Comparar con<select class="form-select" aria-label="Modo del filtro fijo" t-on-change="(ev) => this.changeRuleMode(rule, ev)">
+                            <option t-if="scopeField(rule)?.comodel === 'res.users'" value="current_user" t-att-selected="rule.mode === 'current_user'">Usuario conectado</option>
+                            <option value="fixed" t-att-selected="rule.mode === 'fixed'">Valor fijo</option>
+                        </select></label>
+                        <label t-if="rule.mode === 'fixed'">Valor
+                            <BiEntityPicker t-if="scopeField(rule)?.comodel" model="scopeField(rule).comodel" label="rule.value_name" update="(id, name) => this.setRuleEntity(rule, id, name)"/>
+                            <input t-elif="scopeField(rule)?.type === 'boolean'" type="checkbox" t-att-checked="!!rule.value" t-on-change="(ev) => this.changeRuleValue(rule, ev)"/>
+                            <input t-else="" class="form-control" aria-label="Valor del filtro fijo" t-att-type="scopeField(rule)?.type === 'date' ? 'date' : ['float', 'integer', 'monetary'].includes(scopeField(rule)?.type) ? 'number' : 'text'" t-att-value="rule.value ?? ''" t-on-input="(ev) => this.changeRuleValue(rule, ev)"/>
+                        </label>
+                        <button class="btn btn-link text-danger" title="Quitar filtro fijo" t-on-click="() => this.removeRule(rule)"><i class="fa fa-trash"/></button>
+                    </article>
+                </div>
+                <small class="text-muted d-block mt-3">Con la restricción activa, una fuente sin reglas aplicables devuelve cero registros. Los filtros de cada fuente se combinan; si hay reglas personales, reemplazan las generales para ese usuario y fuente. Se respetan también los permisos y compañías de Odoo.</small>
+            </t>
+            <t t-set-slot="footer">
+                <button t-if="state.tab === 'tables' and state.fileImport" class="btn btn-primary" t-on-click="importTable"
+                        t-att-disabled="state.busy || !state.fileImport.preview || !state.fileImport.name.trim()">Importar tabla</button>
+                <button t-if="state.tab === 'tables' and state.table and !state.fileImport" class="btn btn-primary" t-on-click="saveTable" t-att-disabled="state.busy || !state.tableDirty">Guardar tabla</button>
+                <button t-if="state.tab === 'relationships' and state.relationships" class="btn btn-primary" t-on-click="saveRelationships" t-att-disabled="state.busy || !state.relationshipsDirty || !canSaveRelationships">Guardar relaciones</button>
+                <button t-if="state.tab === 'scopes' and state.scopes" class="btn btn-primary" t-on-click="saveScopes" t-att-disabled="state.busy || !state.scopeDirty">Guardar filtros</button>
+                <button t-if="state.tab === 'tables' and state.table?.id and !state.fileImport" class="btn btn-outline-danger" t-on-click="deleteTable" t-att-disabled="state.busy">Eliminar tabla</button>
+                <button class="btn btn-secondary" t-on-click="close" t-att-disabled="state.busy">Cerrar</button>
+                <small t-if="hasChanges" class="text-muted">Cambios sin guardar</small>
+                <span t-if="state.busy" class="ms-auto" role="status"><i class="fa fa-spinner fa-spin me-1"/><t t-esc="state.importStatus || 'Procesando…'"/></span>
+            </t>
+        </Dialog>
+    </t>
+</templates>

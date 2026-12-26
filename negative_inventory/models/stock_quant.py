@@ -13,15 +13,20 @@ class StockQuant(models.Model):
             location = record.location_id
             quantity = record.quantity
             product = record.product_id
-            subcontract_type = False
             if location and location.usage == 'internal' and quantity < 0:
-                for bom in product.bom_ids:
-                    if bom.type == 'subcontract':
-                        subcontract_type = True
-                        break
-                if not self.env.company.negative_inventory and not subcontract_type:
+                if not self.env.company.negative_inventory and not record._is_subcontract_negative_allowed():
                     raise ValidationError(
                         _('No negative moves allowed. Location: %s, Product: %s') % (
                             location.complete_name, product.display_name
                         )
                     )
+
+    def _is_subcontract_negative_allowed(self):
+        """Los productos con lista de materiales de subcontratación solo pueden quedar en negativo
+        en la ubicación de subcontratación (o sus hijas), no en las bodegas propias."""
+        self.ensure_one()
+        location = self.location_id
+        # is_subcontract() viene de mrp_subcontracting, que no es dependencia de este módulo
+        if not hasattr(location, 'is_subcontract') or not location.is_subcontract():
+            return False
+        return any(bom.type == 'subcontract' for bom in self.product_id.bom_ids)

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="settings_view" model="ir.ui.view">
+        <field name="name">res.config.settings.odone.bi.ai</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="ai.res_config_settings_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//form" position="inside">
+                <app string="OdOne BI" name="odone_bi_dashboard_ai" groups="base.group_system" logo="/odone_bi_dashboard/static/description/icon.png">
+                    <block title="Asistente para crear tableros" name="bi_ai_assistant">
+                        <setting string="Conexión con OpenAI" help="La clave es la misma que usa la integración de OpenAI de Odoo. Se guarda en el servidor.">
+                            <field name="openai_key" password="True" placeholder="Clave API de OpenAI"/>
+                        </setting>
+                        <setting string="Asistente del diseñador" help="Genera propuestas con fuentes y campos permitidos. El usuario revisa la vista previa y pulsa Aplicar propuesta.">
+                            <field name="bi_ai_enabled"/>
+                            <div class="content-group mt16"><label for="bi_ai_model"/><field name="bi_ai_model"/></div>
+                            <div class="content-group mt16"><label for="bi_ai_default_model_id"/><field name="bi_ai_default_model_id" options="{'no_create': True}"/></div>
+                        </setting>
+                        <setting string="Proveedores y modelos de IA" help="Agregue Claude, Gemini, DeepSeek, Mistral, Groq, Grok, OpenRouter, Azure, Ollama u otra API compatible. Cada usuario elige entre los modelos que habilite.">
+                            <button name="%(action_ai_providers)d" type="action" string="Configurar proveedores" class="btn btn-primary"/>
+                            <div class="text-muted mt-2">La conexión actual de OpenAI sigue disponible. Cambiar el modelo no borra la conversación, pero requiere generar de nuevo cualquier propuesta pendiente.</div>
+                        </setting>
+                        <setting string="Reglas del negocio" help="Describa el significado de los indicadores, por ejemplo: ventas sin impuestos, solo pedidos confirmados o fechas de vencimiento para cartera.">
+                            <field name="bi_ai_instructions" placeholder="Reglas y definiciones que debe conocer el asistente…"/>
+                        </setting>
+                    </block>
+                </app>
+            </xpath>
+        </field>
+    </record>
+    <record id="action_settings" model="ir.actions.act_window">
+        <field name="name">Asistente IA de tableros</field>
+        <field name="res_model">res.config.settings</field>
+        <field name="view_mode">form</field>
+        <field name="target">current</field>
+        <field name="context">{'module': 'odone_bi_dashboard_ai'}</field>
+    </record>
+    <menuitem id="menu_settings" name="Asistente IA" parent="odone_bi_dashboard.menu_bi_configuration" action="action_settings" sequence="20" groups="base.group_system"/>
+</odoo>

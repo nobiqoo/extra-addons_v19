@@ -54,7 +54,7 @@
 /* --- Filas etiqueta | control | precio (estilo cliente) --- */
 .safra-quoter .safra-row {
     display: grid;
-    grid-template-columns: 200px minmax(280px, 1fr) 110px;
+    grid-template-columns: 200px minmax(280px, 1fr) 150px;
     gap: 0 1rem;
     align-items: start;
     padding: .45rem 0;
@@ -193,6 +193,20 @@
 
 /* --- Disponibilidad / precios --- */
 .safra-quoter .safra-availability { color: var(--safra-green-dark); font-weight: 700; }
+.safra-quoter .safra-price .pi-campo-calc {
+    display: block;
+    font-weight: 400;
+    font-size: .72rem;
+    color: var(--safra-help);
+    white-space: normal;
+}
+.safra-quoter .safra-price .pi-campo-lista {
+    display: block;
+    font-weight: 400;
+    font-size: .8rem;
+}
+.safra-quoter .pi-totalrow .safra-label,
+.safra-quoter .pi-totalrow .safra-price { font-weight: 700; }
 .safra-quoter .price-strike { color: var(--safra-strike); text-decoration: line-through; }
 .safra-quoter .discount-badge {
     display: inline-block;
@@ -329,6 +343,7 @@
     border-bottom: 1px solid var(--safra-line); padding: 3px 6px; text-align: left;
 }
 .safra-quoter .pi-cuadro-tabla tr.actual td { font-weight: 700; background: #f3f9ea; }
+.safra-quoter .pi-cuadro-nota { margin: .4rem 0 0; font-size: 0.82rem; color: #4a6a2a; }
 
 /* Campos ocultos por el kit motorizado (interruptor/cargador segun motor). */
 .safra-quoter .safra-field.kit-hidden { display: none !important; }
@@ -519,6 +534,12 @@
 .safra-quoter .design-gallery .dg-item span {
     display: block; font-size: .7rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+.safra-quoter .design-gallery .dg-buscar,
+.safra-quoter .design-gallery .dg-vacio { grid-column: 1 / -1; }
+.safra-quoter .design-gallery .dg-buscar {
+    position: sticky; top: -8px; z-index: 1; margin-top: -8px; padding-top: 8px;
+    box-shadow: 0 8px 0 #fff;
+}
 .safra-quoter .design-preview .dp-clear { font-size: .8rem; color: #b02a37; margin-left: 6px; }
 
 /* --- Revisión sprint 1: Safra Express a nivel de pedido --- */
@@ -555,6 +576,13 @@
 .seq-sop-futuro { opacity: .45; }
 .seq-per img { width: 190px; height: 150px; object-fit: contain; }
 .seq-per span { font-size: .85rem; }
+/* Safra (14-dic): la secuencia en el resumen del pedido. */
+.seq-canvas-resumen { display: inline-flex; gap: 6px; }
+.seq-canvas-resumen .seq-per span { display: inline-block; max-width: 210px; }
+.safra-resumen-corte {
+    margin-top: 10px; padding: 8px 12px; border: 1px solid #e6d36a; border-radius: 4px;
+    background: #fff8c5; color: #333; font-size: .9rem;
+}
 .seq-palette { display: flex; gap: 10px; flex-wrap: wrap; margin: 14px 0 6px; }
 /* 28-sep: piezas con el mismo acabado de tarjeta de los botones de
    opciones del formulario. */
@@ -907,3 +935,103 @@
 .safra-quoter .safra-aviso-nodisp { margin-top: 6px; padding: 6px 10px; border-radius: 6px; background: #fff3cd;
     border: 1px solid #f0c36d; color: #6b4a00; font-size: .9rem; }
 .safra-quoter .safra-aviso-nodisp .fa { margin-right: 4px; }
+
+/* Reunión 13-nov (Safra): el asesor elige el cliente antes que nada. */
+.safra-cliente { margin-bottom: 1rem; }
+.safra-cliente label { font-weight: 600; display: block; margin-bottom: .35rem; }
+.safra-cliente .safra-help { display: block; font-weight: 400; }
+.safra-cliente-box { position: relative; max-width: 560px; }
+.safra-cliente-menu { position: absolute; z-index: 30; left: 0; right: 0; top: 100%; background: #fff;
+    border: 1px solid #dee2e6; border-radius: 6px; box-shadow: 0 6px 18px rgba(0,0,0,.12);
+    max-height: 320px; overflow-y: auto; }
+.safra-cliente-op { display: flex; flex-direction: column; align-items: flex-start; width: 100%;
+    padding: .45rem .75rem; border: 0; background: transparent; text-align: left; }
+.safra-cliente-op:hover, .safra-cliente-op:focus { background: #f1f5f3; }
+.safra-cliente-op small { color: #6c757d; }
+.safra-cliente-vacio { padding: .6rem .75rem; color: #6c757d; }
+.safra-cliente-aviso { display: none; }
+form.safra-sin-cliente .safra-cliente-aviso { display: block; }
+form.safra-sin-cliente > :not(.safra-cliente):not(.safra-cliente-aviso):not(input) {
+    opacity: .45; pointer-events: none; }
+
+/* 20-nov (Safra): al editar una cotización guardada, los precios que
+   cambiaron desde que se guardó (el valor anterior en el título). */
+.safra-quoter .safra-price.pi-cambio,
+.safra-quoter .pi-final.pi-cambio {
+    color: #0d6efd;
+    cursor: help;
+    text-decoration: underline dotted;
+}
+
+/* «Guardar avance» flotante y su aviso. */
+#btn-guardar-avance {
+    position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+    z-index: 1040; box-shadow: 0 4px 14px rgba(0, 0, 0, .18); padding: 10px 18px; border-radius: 999px;
+}
+#btn-guardar-avance:disabled { opacity: .6; }
+#safra-avance-aviso {
+    position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+    z-index: 1040; max-width: 380px; padding: 10px 14px; border-radius: 8px; font-size: 14px;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, .15); display: none;
+}
+#safra-avance-aviso.bien { display: block; background: #e5f3e7; color: #1f5e2b; border: 1px solid #b7dcbd; }
+#safra-avance-aviso.malo { display: block; background: #fbe4e4; color: #8a1c1c; border: 1px solid #efb9b9; }
+
+/* En la secuencia, la única pieza que se puede poner, resaltada. */
+.seq-pieza.seq-unica { border: 2px solid #d62828; background: #fdecec; box-shadow: 0 0 0 3px rgba(214, 40, 40, .15); }
+.seq-pieza.seq-unica span { color: #a11d1d; font-weight: 600; }
+
+/* El % de descuento junto al precio del campo. */
+.safra-quoter .pi-campo-pct { display: block; font-size: .78rem; font-weight: 600; color: #1f7a3a; }
+.safra-quoter .safra-price .pi-campo-nota { display: block; white-space: normal; font-size: .72rem; line-height: 1.2; color: #1f7a3a; }
+
+/* Hallazgo R-070: en el resumen, las persianas cuyo precio se actualizó solo
+   al abrir la cotización (con el valor anterior debajo). */
+.safra-resumen tr.safra-precio-actualizado > td { background: #e7f1ff; }
+.safra-resumen tr.safra-precio-actualizado > td.safra-precio-col { color: #0d6efd; font-weight: 600; }
+.safra-resumen .safra-precio-antes { color: #6c757d; font-weight: 400; }
+
+/* R-074 / R-060: el resumen del pedido. */
+.safra-resumen .safra-seq-chip, .safra-summary-modal .safra-seq-chip {
+    display: inline-block; padding: 1px 10px; border-radius: 10px; font-weight: 700;
+    background: #fff3cd; color: #664d03; border: 1px solid #ffda6a;
+}
+.safra-resumen .safra-resumen-secuencia, .safra-summary-modal .safra-resumen-secuencia { margin-bottom: 3px; }
+.safra-resumen .safra-resumen-tela, .safra-summary-modal .safra-resumen-tela { color: #3d5a45; }
+/* R-091: telas de la persiana (con lamas/telos y coordinado) en la columna Nombre */
+.safra-resumen .safra-resumen-telas, .safra-summary-modal .safra-resumen-telas {
+    margin-top: .4rem; padding-top: .4rem; border-top: 1px solid #dfe5dc; }
+.safra-resumen-telas .safra-resumen-tela { margin-top: .15rem; }
+
+/* «Solo lectura» del Catálogo de campos: el campo se ve pero no se cambia. */
+.safra-quoter .safra-field.fld-solo-lectura select,
+.safra-quoter .safra-field.fld-solo-lectura .safra-toggle,
+.safra-quoter .safra-field.fld-solo-lectura .btn-design-gallery,
+.safra-quoter .safra-field.fld-solo-lectura .design-own-check,
+.safra-quoter .safra-field.fld-solo-lectura .dp-clear { pointer-events: none; }
+.safra-quoter .safra-field.fld-solo-lectura select,
+.safra-quoter .safra-field.fld-solo-lectura input[readonly],
+.safra-quoter .safra-field.fld-solo-lectura textarea[readonly] { background-color: #f1f3f5; }
+.safra-quoter .safra-field.fld-solo-lectura .safra-toggle { opacity: .65; }
+
+/* Reunión 02-dic: el mensaje de error lleva al campo y lo marca en rojo
+   hasta que se cambie. */
+.safra-quoter .safra-field.safra-campo-error select,
+.safra-quoter .safra-field.safra-campo-error input:not([type="checkbox"]):not([type="hidden"]),
+.safra-quoter .safra-field.safra-campo-error textarea {
+    border-color: #dc3545 !important;
+    box-shadow: 0 0 0 .2rem rgba(220, 53, 69, .2);
+}
+.safra-quoter .safra-field.safra-campo-error .safra-label { color: #dc3545; }
+.safra-quoter .safra-campo-msg { color: #dc3545; font-size: .85em; margin-top: .25rem; }
+a.safra-ir-campo { color: inherit; text-decoration: underline; cursor: pointer; }
+
+/* Safra (17-dic, despacho 1.8): ciudad en un solo campo, con la lista como la del cliente. */
+.safra-ciudad-combo { position: relative; }
+.safra-ciudad-opciones { position: absolute; z-index: 30; left: 0; right: 0; top: 100%; margin: 0; padding: 0;
+    list-style: none; background: #fff; border: 1px solid #dee2e6; border-radius: 6px;
+    box-shadow: 0 6px 18px rgba(0,0,0,.12); max-height: 320px; overflow-y: auto; }
+.safra-ciudad-opciones li[role="option"] { padding: .45rem .75rem; cursor: pointer; }
+.safra-ciudad-opciones li[role="option"]:hover, .safra-ciudad-opciones li.activa { background: #f1f5f3; }
+.safra-ciudad-opciones li[aria-selected="true"] { font-weight: 600; }
+.safra-ciudad-opciones li.safra-ciudad-vacio { padding: .6rem .75rem; color: #6c757d; }

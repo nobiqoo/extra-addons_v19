@@ -1,0 +1,223 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- Analyze with AI: server action so the button can live in the header -->
+    <record id="action_hr_provision_ai_analyze" model="ir.actions.server">
+        <field name="name">Analizar con IA</field>
+        <field name="model_id" ref="model_hr_provision_review"/>
+        <field name="binding_model_id" ref="model_hr_provision_review"/>
+        <field name="binding_view_types">form</field>
+        <field name="group_ids" eval="[(4, ref('group_provision_review_analyst'))]"/>
+        <field name="state">code</field>
+        <field name="code">
+for review in records:
+    env['hr.provision.ai.request']._enqueue('analyze', review)
+    review.message_post(body="Análisis IA en cola; recibirá un aviso al terminar.")
+        </field>
+    </record>
+
+    <record id="hr_provision_review_view_list" model="ir.ui.view">
+        <field name="name">hr.provision.review.list</field>
+        <field name="model">hr.provision.review</field>
+        <field name="arch" type="xml">
+            <list decoration-muted="state == 'draft'" decoration-success="state == 'approved'">
+                <field name="name"/>
+                <field name="company_id" groups="base.group_multi_company"/>
+                <field name="date_from"/>
+                <field name="date_to"/>
+                <field name="provision_model"/>
+                <field name="currency_id" column_invisible="1"/>
+                <field name="total_provisioned" sum="Total"/>
+                <field name="total_recomputed" sum="Total"/>
+                <field name="total_accounting" sum="Total"/>
+                <field name="total_difference" sum="Total"/>
+                <field name="issue_error_count" string="Errores"/>
+                <field name="issue_warning_count" string="Advertencias"/>
+                <field name="state" widget="badge" decoration-info="state in ('computing', 'computed')"
+                       decoration-warning="state == 'in_review'" decoration-success="state == 'approved'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="hr_provision_review_view_form" model="ir.ui.view">
+        <field name="name">hr.provision.review.form</field>
+        <field name="model">hr.provision.review</field>
+        <field name="arch" type="xml">
+            <form string="Revisión de provisiones">
+                <header>
+                    <button name="action_compute" type="object" string="Calcular" class="btn-primary"
+                            invisible="state not in ('draft', 'computed', 'in_review')"
+                            groups="odone_payroll_provision_review.group_provision_review_analyst"
+                            confirm="Recalcular regenera líneas, trazas e inconsistencias; las justificaciones se conservan. ¿Continuar?"/>
+                    <button name="action_to_review" type="object" string="Enviar a revisión" class="btn-primary"
+                            invisible="state != 'computed'"
+                            groups="odone_payroll_provision_review.group_provision_review_analyst"/>
+                    <button name="action_approve" type="object" string="Aprobar" class="btn-primary"
+                            invisible="state not in ('computed', 'in_review')"
+                            groups="odone_payroll_provision_review.group_provision_review_approver"/>
+                    <button name="%(action_hr_provision_ai_analyze)d" type="action" string="Analizar con IA"
+                            invisible="state not in ('computed', 'in_review', 'approved') or ai_pending"
+                            groups="odone_payroll_provision_review.group_provision_review_analyst"/>
+                    <button name="action_process_batch" type="object" string="Procesar un lote ahora"
+                            class="btn-primary" invisible="state != 'computing' or compute_cron_active"
+                            groups="odone_payroll_provision_review.group_provision_review_analyst"/>
+                    <button name="action_cancel_compute" type="object" string="Cancelar cálculo"
+                            invisible="state != 'computing'"
+                            groups="odone_payroll_provision_review.group_provision_review_analyst"
+                            confirm="Se detiene el cálculo y la revisión vuelve a borrador. ¿Continuar?"/>
+                    <button name="action_process_ai_now" type="object" string="Procesar IA ahora"
+                            invisible="not ai_pending or ai_cron_active"
+                            groups="odone_payroll_provision_review.group_provision_review_analyst"/>
+                    <button name="action_export_xlsx" type="object" string="Exportar Excel"
+                            invisible="state not in ('computed', 'in_review', 'approved')"/>
+                    <button name="action_back_to_computed" type="object" string="Devolver a calculada"
+                            invisible="state != 'in_review'"
+                            groups="odone_payroll_provision_review.group_provision_review_approver"/>
+                    <button name="action_reopen" type="object" string="Reabrir"
+                            invisible="state != 'approved'"
+                            groups="odone_payroll_provision_review.group_provision_review_approver"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,computed,in_review,approved"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_open_lines" type="object" class="oe_stat_button" icon="fa-list"
+                                invisible="not line_count">
+                            <field name="line_count" widget="statinfo" string="Líneas"/>
+                        </button>
+                        <button name="action_open_issues" type="object" class="oe_stat_button"
+                                icon="fa-exclamation-triangle" invisible="not line_count">
+                            <div class="o_stat_info">
+                                <span class="o_stat_value text-danger"><field name="issue_error_count"/> errores</span>
+                                <span class="o_stat_text"><field name="issue_warning_count"/> advertencias</span>
+                            </div>
+                        </button>
+                        <button name="action_open_moves" type="object" class="oe_stat_button" icon="fa-exchange"
+                                invisible="not line_count" string="Movimientos"/>
+                        <button name="action_open_chat" type="object" class="oe_stat_button" icon="fa-comments"
+                                invisible="not line_count" string="Chat IA"
+                                groups="odone_payroll_provision_review.group_provision_review_analyst"/>
+                    </div>
+                    <div class="oe_title">
+                        <h1><field name="name" readonly="1"/></h1>
+                    </div>
+                    <div class="alert alert-info" role="status" invisible="state != 'computing'">
+                        Calculando en segundo plano: <field name="progress_message" class="oe_inline"/>
+                        <field name="progress" widget="progressbar" class="oe_inline"/>
+                    </div>
+                    <div class="alert alert-warning" role="alert" invisible="state != 'computing' or compute_cron_active">
+                        <strong>El cálculo en segundo plano no está corriendo:</strong> la acción planificada
+                        «Revisión de provisiones: calcular en segundo plano» está inactiva (Odoo la desactiva en las
+                        bases neutralizadas). Actívela en Ajustes › Técnico › Acciones planificadas o presione
+                        «Procesar un lote ahora» (50 contratos por vez) hasta terminar.
+                    </div>
+                    <div class="alert alert-info" role="status" invisible="not ai_pending or not ai_cron_active">
+                        La IA está trabajando en esta revisión; recibirá un aviso al terminar.
+                    </div>
+                    <div class="alert alert-warning" role="alert" invisible="not ai_pending or ai_cron_active">
+                        <strong>La consulta a la IA está en cola y no se procesará sola:</strong> la acción planificada
+                        «Revisión de provisiones: consultas a la IA» está inactiva. Actívela o presione
+                        «Procesar IA ahora».
+                    </div>
+                    <div class="alert alert-warning" role="alert" invisible="not compute_error">
+                        <strong>Líneas que no se pudieron simular:</strong>
+                        <field name="compute_error" readonly="1"/>
+                    </div>
+                    <group>
+                        <group string="Parámetros">
+                            <field name="company_id" groups="base.group_multi_company"
+                                   readonly="state != 'draft'"/>
+                            <field name="currency_id" invisible="1"/>
+                            <field name="date_from" readonly="state == 'approved'"/>
+                            <field name="date_to" readonly="state == 'approved'"/>
+                            <field name="concept_ids" widget="many2many_tags" readonly="state == 'approved'"/>
+                            <field name="provision_model"/>
+                            <field name="previous_review_id" invisible="not previous_review_id"/>
+                        </group>
+                        <group string="Filtros y tolerancias">
+                            <field name="employee_ids" widget="many2many_tags" readonly="state == 'approved'"/>
+                            <field name="department_ids" widget="many2many_tags" readonly="state == 'approved'"/>
+                            <field name="contract_type_ids" widget="many2many_tags" readonly="state == 'approved'"/>
+                            <field name="tolerance_amount" readonly="state == 'approved'"/>
+                            <field name="tolerance_pct" readonly="state == 'approved'"/>
+                            <field name="batch_size" groups="base.group_no_one"/>
+                        </group>
+                    </group>
+                    <group string="Totales" invisible="not line_count">
+                        <group>
+                            <field name="total_opening"/>
+                            <field name="total_period_provision"/>
+                            <field name="total_payments"/>
+                            <field name="total_adjustments"/>
+                            <field name="total_provisioned"/>
+                        </group>
+                        <group>
+                            <field name="total_recomputed"/>
+                            <field name="total_difference" decoration-danger="total_difference != 0"/>
+                            <field name="total_accounting"/>
+                            <field name="total_diff_accounting" decoration-danger="total_diff_accounting != 0"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Totales por concepto" name="summary" invisible="not line_count">
+                            <field name="summary_html" nolabel="1"/>
+                        </page>
+                        <page string="Análisis IA" name="ai" invisible="not ai_summary">
+                            <group>
+                                <field name="ai_analysis_model"/>
+                                <field name="ai_analysis_date"/>
+                                <field name="ai_analysis_user_id"/>
+                            </group>
+                            <field name="ai_summary" nolabel="1"/>
+                        </page>
+                        <page string="Aprobación" name="approval">
+                            <group>
+                                <field name="computed_by"/>
+                                <field name="computed_date"/>
+                                <field name="approved_by"/>
+                                <field name="approved_date"/>
+                                <field name="reopen_reason" invisible="not reopen_reason"/>
+                                <field name="excel_attachment_id" invisible="not excel_attachment_id"/>
+                            </group>
+                        </page>
+                    </notebook>
+                    <field name="ai_pending" invisible="1"/>
+                    <field name="compute_cron_active" invisible="1"/>
+                    <field name="ai_cron_active" invisible="1"/>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="hr_provision_review_view_search" model="ir.ui.view">
+        <field name="name">hr.provision.review.search</field>
+        <field name="model">hr.provision.review</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="company_id"/>
+                <filter name="pending" string="Por aprobar" domain="[('state', 'in', ('computed', 'in_review'))]"/>
+                <filter name="approved" string="Aprobadas" domain="[('state', '=', 'approved')]"/>
+                <separator/>
+                <filter name="date_to" string="Fecha de corte" date="date_to"/>
+                <group>
+                    <filter name="group_state" string="Estado" context="{'group_by': 'state'}"/>
+                    <filter name="group_company" string="Compañía" context="{'group_by': 'company_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_hr_provision_review" model="ir.actions.act_window">
+        <field name="name">Revisión de provisiones</field>
+        <field name="res_model">hr.provision.review</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Cree la primera revisión de provisiones</p>
+            <p>Elija la fecha de corte y presione Calcular: verá por empleado y concepto el saldo provisionado,
+               la obligación recalculada y el saldo contable, con las inconsistencias detectadas.</p>
+        </field>
+    </record>
+
+
+</odoo>

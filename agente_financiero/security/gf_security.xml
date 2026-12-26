@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="module_category_agente_financiero" model="ir.module.category">
+        <field name="name">Agente Financiero</field>
+        <field name="sequence">60</field>
+    </record>
+
+    <record id="res_groups_privilege_gf" model="res.groups.privilege">
+        <field name="name">Agente Financiero</field>
+        <field name="category_id" ref="module_category_agente_financiero"/>
+    </record>
+
+    <record id="group_gf_user" model="res.groups">
+        <field name="name">Consulta</field>
+        <field name="sequence">10</field>
+        <field name="privilege_id" ref="res_groups_privilege_gf"/>
+        <field name="implied_ids" eval="[(4, ref('base.group_user'))]"/>
+        <field name="comment">Ve el tablero, los análisis y conversa con el agente.</field>
+    </record>
+
+    <record id="group_gf_expert" model="res.groups">
+        <field name="name">Gerencia (modo experto)</field>
+        <field name="sequence">20</field>
+        <field name="privilege_id" ref="res_groups_privilege_gf"/>
+        <field name="implied_ids" eval="[(4, ref('group_gf_user'))]"/>
+        <field name="comment">Abre el tablero en modo experto: fórmulas, cuentas y asientos.</field>
+    </record>
+
+    <record id="group_gf_manager" model="res.groups">
+        <field name="name">Administrador</field>
+        <field name="sequence">30</field>
+        <field name="privilege_id" ref="res_groups_privilege_gf"/>
+        <field name="implied_ids" eval="[(4, ref('group_gf_expert'))]"/>
+        <field name="user_ids" eval="[(4, ref('base.user_root')), (4, ref('base.user_admin'))]"/>
+        <field name="comment">Configura la homologación, los indicadores, el presupuesto, los supuestos y la IA.</field>
+    </record>
+
+    <record id="group_gf_payroll" model="res.groups">
+        <field name="name">Agente Financiero: ver detalle de nómina</field>
+        <field name="comment">Puede ver por tercero los rubros marcados como sensibles (gastos de personal).</field>
+    </record>
+
+    <!-- Multi-company -->
+    <record id="rule_gf_cube_company" model="ir.rule">
+        <field name="name">Cubo financiero: compañías permitidas</field>
+        <field name="model_id" ref="model_gf_cube_line"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="rule_gf_mapping_company" model="ir.rule">
+        <field name="name">Homologación: compañías permitidas</field>
+        <field name="model_id" ref="model_gf_rubro_mapping"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="rule_gf_budget_company" model="ir.rule">
+        <field name="name">Presupuesto: compañías permitidas</field>
+        <field name="model_id" ref="model_gf_budget"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="rule_gf_alert_company" model="ir.rule">
+        <field name="name">Alertas: compañías permitidas</field>
+        <field name="model_id" ref="model_gf_alert"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="rule_gf_investment_company" model="ir.rule">
+        <field name="name">Inversiones: compañías permitidas</field>
+        <field name="model_id" ref="model_gf_investment"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="rule_gf_scenario_company" model="ir.rule">
+        <field name="name">Escenarios: compañías permitidas</field>
+        <field name="model_id" ref="model_gf_scenario"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="rule_gf_cash_company" model="ir.rule">
+        <field name="name">Movimientos programados: compañías permitidas</field>
+        <field name="model_id" ref="model_gf_cash_schedule"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="rule_gf_inventory_company" model="ir.rule">
+        <field name="name">Inventario y TRM: compañías permitidas</field>
+        <field name="model_id" ref="model_gf_inventory_line"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="rule_gf_query_company" model="ir.rule">
+        <field name="name">Consultas: compañías permitidas</field>
+        <field name="model_id" ref="model_gf_query"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="rule_gf_kpi_company" model="ir.rule">
+        <field name="name">Indicadores: compañías permitidas</field>
+        <field name="model_id" ref="model_gf_kpi"/>
+        <field name="domain_force">['|', ('company_id', '=', False), ('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="rule_gf_drill_own" model="ir.rule">
+        <field name="name">Detalle contable: propio</field>
+        <field name="model_id" ref="model_gf_drill"/>
+        <field name="domain_force">[('user_id', '=', user.id), ('company_id', 'in', company_ids)]</field>
+        <field name="groups" eval="[(4, ref('group_gf_user'))]"/>
+    </record>
+    <record id="rule_gf_log_own" model="ir.rule">
+        <field name="name">Auditoría IA: propia</field>
+        <field name="model_id" ref="model_gf_ai_log"/>
+        <field name="domain_force">[('user_id', '=', user.id)]</field>
+        <field name="groups" eval="[(4, ref('group_gf_user'))]"/>
+    </record>
+    <record id="rule_gf_log_manager" model="ir.rule">
+        <field name="name">Auditoría IA: todo</field>
+        <field name="model_id" ref="model_gf_ai_log"/>
+        <field name="domain_force">[('company_id', 'in', company_ids + [False])]</field>
+        <field name="groups" eval="[(4, ref('group_gf_manager'))]"/>
+    </record>
+
+    <record id="rule_gf_report_own" model="ir.rule">
+        <field name="name">Informes del agente: los propios</field>
+        <field name="model_id" ref="model_gf_report"/>
+        <field name="domain_force">[('user_id', '=', user.id), ('company_id', 'in', company_ids)]</field>
+        <field name="groups" eval="[(4, ref('group_gf_user'))]"/>
+    </record>
+
+    <record id="rule_gf_report_manager" model="ir.rule">
+        <field name="name">Informes del agente: todos (administrador)</field>
+        <field name="model_id" ref="model_gf_report"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        <field name="groups" eval="[(4, ref('group_gf_manager'))]"/>
+    </record>
+
+</odoo>

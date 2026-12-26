@@ -18,7 +18,7 @@
     'version': '0.1',
 
     # any module necessary for this one to work correctly
-    'depends': ['l10n_co_bloodo'],
+    'depends': ['l10n_co_bloodo', 'l10n_co_reports'],
 
     # always loaded
     'data': [

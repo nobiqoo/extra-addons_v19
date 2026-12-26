@@ -11,7 +11,7 @@ class HREquipment(models.Model):
     _name = 'hr.equipment'
     _description = 'Dotación de RRHH'
 
-    name = fields.Char(string='Nombre', required=True)
+    name = fields.Char(string='Descripción', required=True)
     product_id = fields.Many2one(
         string='Producto', comodel_name='product.product', required=True)
     amount_info = fields.Char(string='Cantidad/Informacion', required=True)

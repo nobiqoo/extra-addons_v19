@@ -1,0 +1,525 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- ================================================= Listado maestro -->
+    <record id="view_qms_document_list" model="ir.ui.view">
+        <field name="name">qms.document.list</field>
+        <field name="model">qms.document</field>
+        <field name="arch" type="xml">
+            <list decoration-muted="state == 'obsolete'" decoration-danger="review_overdue">
+                <field name="code"/>
+                <field name="name"/>
+                <field name="version"/>
+                <field name="document_type"/>
+                <field name="process_id"/>
+                <field name="origin" optional="hide"/>
+                <field name="responsible_id" optional="show"/>
+                <field name="approval_date" optional="show"/>
+                <field name="next_review_date" optional="show"/>
+                <field name="review_overdue" column_invisible="1"/>
+                <field name="state" widget="badge" decoration-success="state == 'approved'"
+                       decoration-info="state == 'review'" decoration-muted="state == 'obsolete'"/>
+                <button name="action_download" type="object" icon="fa-download" title="Descargar copia"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_qms_document_form" model="ir.ui.view">
+        <field name="name">qms.document.form</field>
+        <field name="model">qms.document</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_submit_review" type="object" string="Enviar a revisión" class="btn-primary"
+                            invisible="state != 'draft'" groups="hseq_colombia.group_qms_auditor,hseq_colombia.group_ems_auditor"/>
+                    <button name="action_approve" type="object" string="Aprobar" class="btn-primary"
+                            invisible="state != 'review'" groups="hseq_colombia.group_qms_auditor,hseq_colombia.group_ems_auditor"/>
+                    <button name="action_reject" type="object" string="Devolver" invisible="state != 'review'"
+                            groups="hseq_colombia.group_qms_auditor,hseq_colombia.group_ems_auditor"/>
+                    <button name="action_new_version" type="object" string="Nueva versión" invisible="state != 'approved'"
+                            groups="hseq_colombia.group_qms_auditor,hseq_colombia.group_ems_auditor"/>
+                    <button name="action_mark_reviewed" type="object" string="Revisado sin cambios"
+                            invisible="state != 'approved'" groups="hseq_colombia.group_qms_auditor,hseq_colombia.group_ems_auditor"/>
+                    <button name="action_obsolete" type="object" string="Declarar obsoleto"
+                            invisible="state in ('obsolete', 'draft')" groups="hseq_colombia.group_qms_manager,hseq_colombia.group_ems_manager"
+                            confirm="El documento dejará de estar vigente. ¿Continuar?"/>
+                    <button name="action_download" type="object" string="Descargar copia no controlada" icon="fa-download"
+                            invisible="not attachment and not url and not knowledge_article_ref"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,review,approved,obsolete"/>
+                </header>
+                <sheet>
+                    <widget name="web_ribbon" title="Obsoleto" bg_color="text-bg-secondary" invisible="state != 'obsolete'"/>
+                    <widget name="web_ribbon" title="Revisión vencida" bg_color="text-bg-danger" invisible="not review_overdue"/>
+                    <div class="oe_title">
+                        <div class="d-flex gap-2 text-muted">
+                            <field name="code" placeholder="Código" readonly="state != 'draft'"/>
+                            <span>v</span><field name="version" readonly="1" class="oe_inline"/>
+                        </div>
+                        <h1><field name="name" placeholder="Título del documento" readonly="state not in ('draft', 'review')"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="management_system" readonly="state != 'draft'"/>
+                            <field name="document_type" readonly="state != 'draft'"/>
+                            <field name="origin" readonly="state != 'draft'"/>
+                            <field name="process_id" readonly="state != 'draft'"/>
+                            <field name="responsible_id" readonly="state != 'draft'"/>
+                            <field name="reviewer_id" readonly="state not in ('draft', 'review')"/>
+                            <field name="approver_id" readonly="state not in ('draft', 'review')"/>
+                        </group>
+                        <group>
+                            <field name="approved_by"/>
+                            <field name="approval_date"/>
+                            <field name="effective_date"/>
+                            <field name="review_months"/>
+                            <field name="next_review_date"/>
+                            <field name="review_overdue" invisible="1"/>
+                            <field name="previous_version_id"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <group string="Contenido">
+                        <field name="attachment" filename="attachment_name" readonly="state not in ('draft', 'review')"/>
+                        <field name="attachment_name" invisible="1"/>
+                        <field name="url" widget="url" readonly="state not in ('draft', 'review')"/>
+                        <field name="knowledge_article_ref" readonly="state not in ('draft', 'review')"/>
+                    </group>
+                    <notebook>
+                        <page string="Descripción y cambios" name="description">
+                            <group>
+                                <field name="description"/>
+                                <field name="change_description" readonly="state not in ('draft', 'review')"/>
+                                <field name="distribution_department_ids" widget="many2many_tags"/>
+                            </group>
+                        </page>
+                        <page string="Conservación del registro" name="record" invisible="not is_record">
+                            <group>
+                                <field name="is_record"/>
+                                <field name="storage_location"/>
+                                <field name="protection"/>
+                                <field name="retention_period"/>
+                                <field name="final_disposition"/>
+                            </group>
+                        </page>
+                        <page string="Control de cambios" name="revisions">
+                            <field name="revision_ids">
+                                <list>
+                                    <field name="version"/>
+                                    <field name="date"/>
+                                    <field name="description"/>
+                                    <field name="approved_by"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_qms_document_search" model="ir.ui.view">
+        <field name="name">qms.document.search</field>
+        <field name="model">qms.document</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name" filter_domain="['|', ('name', 'ilike', self), ('code', 'ilike', self)]"/>
+                <field name="process_id"/>
+                <filter name="current" string="Vigentes" domain="[('state', '=', 'approved')]"/>
+                <filter name="in_progress" string="En elaboración" domain="[('state', 'in', ('draft', 'review'))]"/>
+                <filter name="obsolete" string="Obsoletos" domain="[('state', '=', 'obsolete')]"/>
+                <separator/>
+                <filter name="overdue" string="Revisión vencida" domain="[('review_overdue', '=', True)]"/>
+                <filter name="records" string="Registros" domain="[('is_record', '=', True)]"/>
+                <filter name="external" string="Externos" domain="[('origin', '=', 'external')]"/>
+                <group>
+                    <filter name="group_process" string="Proceso" context="{'group_by': 'process_id'}"/>
+                    <filter name="group_type" string="Tipo" context="{'group_by': 'document_type'}"/>
+                    <filter name="group_state" string="Estado" context="{'group_by': 'state'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_qms_document" model="ir.actions.act_window">
+        <field name="name">Listado maestro de documentos</field>
+        <field name="res_model">qms.document</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('management_system', 'in', ('quality', 'integrated'))]</field>
+        <field name="context">{'default_management_system': 'quality', 'search_default_current': 1, 'search_default_in_progress': 1, 'search_default_group_process': 1}</field>
+        <field name="help" type="html"><p class="o_view_nocontent_smiling_face">Registre los documentos y registros del SGC</p>
+            <p>Borrador → En revisión → Vigente → Obsoleto. Al descargar un PDF se le pone el sello de copia no controlada.</p></field>
+    </record>
+
+    <!-- ===================================================== Metrología -->
+    <record id="view_qms_equipment_list" model="ir.ui.view">
+        <field name="name">qms.metrology.equipment.list</field>
+        <field name="model">qms.metrology.equipment</field>
+        <field name="arch" type="xml">
+            <list decoration-danger="state in ('expired', 'out_of_tolerance')" decoration-muted="state in ('out_of_service', 'retired')">
+                <field name="code"/>
+                <field name="name"/>
+                <field name="equipment_type" optional="show"/>
+                <field name="process_id" optional="show"/>
+                <field name="location_id" optional="hide"/>
+                <field name="emp"/>
+                <field name="last_calibration_date"/>
+                <field name="next_calibration_date"/>
+                <field name="impact_required" optional="show"/>
+                <field name="state" widget="badge" decoration-success="state == 'active'"
+                       decoration-danger="state in ('expired', 'out_of_tolerance')"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_qms_equipment_form" model="ir.ui.view">
+        <field name="name">qms.metrology.equipment.form</field>
+        <field name="model">qms.metrology.equipment</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_reactivate" type="object" string="Habilitar para uso" class="btn-primary"
+                            invisible="state == 'active' or state == 'retired'" groups="hseq_colombia.group_qms_auditor,hseq_colombia.group_ems_auditor"/>
+                    <button name="action_close_impact" type="object" string="Cerrar evaluación de impacto"
+                            invisible="not impact_required" groups="hseq_colombia.group_qms_auditor,hseq_colombia.group_ems_auditor"/>
+                    <button name="action_out_of_service" type="object" string="Fuera de servicio"
+                            invisible="state != 'active'" groups="hseq_colombia.group_qms_auditor,hseq_colombia.group_ems_auditor"/>
+                    <button name="action_retire" type="object" string="Dar de baja" invisible="state == 'retired'"
+                            groups="hseq_colombia.group_qms_manager,hseq_colombia.group_ems_manager" confirm="¿Dar de baja el equipo?"/>
+                    <field name="state" widget="statusbar" statusbar_visible="active,expired,out_of_tolerance"/>
+                </header>
+                <sheet>
+                    <div class="alert alert-danger" role="alert" invisible="state in ('active', 'retired')">
+                        Equipo bloqueado: no se puede usar en liberaciones de producto hasta que tenga una calibración
+                        conforme vigente y se cierre la evaluación de impacto.
+                    </div>
+                    <div class="oe_title">
+                        <field name="code" placeholder="Código" class="text-muted"/>
+                        <h1><field name="name" placeholder="Instrumento"/></h1>
+                    </div>
+                    <group>
+                        <group string="Identificación">
+                            <field name="equipment_type"/>
+                            <field name="brand"/>
+                            <field name="model"/>
+                            <field name="serial_number"/>
+                            <field name="process_id"/>
+                            <field name="location_id" groups="stock.group_stock_user"/>
+                            <field name="responsible_id"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                        <group string="Características metrológicas">
+                            <field name="magnitude"/>
+                            <field name="unit"/>
+                            <field name="range_min"/>
+                            <field name="range_max"/>
+                            <field name="resolution"/>
+                            <field name="emp"/>
+                            <field name="control_type"/>
+                            <field name="frequency_months"/>
+                            <field name="last_calibration_date"/>
+                            <field name="next_calibration_date"/>
+                            <field name="last_error"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Hoja de vida metrológica" name="calibrations">
+                            <field name="calibration_ids" context="{'default_equipment_id': id}">
+                                <list editable="bottom" decoration-danger="result == 'nonconform'">
+                                    <field name="date"/>
+                                    <field name="control_type"/>
+                                    <field name="laboratory_id"/>
+                                    <field name="accredited"/>
+                                    <field name="certificate_number"/>
+                                    <field name="certificate" filename="certificate_name" widget="binary"/>
+                                    <field name="certificate_name" column_invisible="1"/>
+                                    <field name="measured_error"/>
+                                    <field name="uncertainty" optional="hide"/>
+                                    <field name="emp"/>
+                                    <field name="result"/>
+                                    <field name="next_date"/>
+                                    <field name="notes" optional="hide"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Evaluación de impacto (7.1.5.2)" name="impact"
+                              invisible="not impact_required and not impact_assessment">
+                            <group>
+                                <field name="impact_required"/>
+                                <field name="impact_date_from"/>
+                            </group>
+                            <field name="impact_assessment"/>
+                            <label for="release_ids"/>
+                            <field name="release_ids" readonly="1">
+                                <list>
+                                    <field name="name"/><field name="date"/><field name="product_id"/>
+                                    <field name="lot_id"/><field name="result"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Acciones" name="actions">
+                            <field name="action_ids" context="{'default_metrology_equipment_id': id, 'default_management_system': 'quality', 'default_company_id': company_id}">
+                                <list editable="bottom">
+                                    <field name="name"/><field name="assigned_to"/><field name="due_date"/><field name="state"/>
+                                    <field name="company_id" column_invisible="1"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_qms_equipment_search" model="ir.ui.view">
+        <field name="name">qms.metrology.equipment.search</field>
+        <field name="model">qms.metrology.equipment</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name" filter_domain="['|', ('name', 'ilike', self), ('code', 'ilike', self)]"/>
+                <field name="process_id"/>
+                <filter name="blocked" string="Bloqueados" domain="[('state', 'in', ('expired', 'out_of_tolerance', 'out_of_service'))]"/>
+                <filter name="impact" string="Con evaluación de impacto pendiente" domain="[('impact_required', '=', True)]"/>
+                <group>
+                    <filter name="group_state" string="Estado" context="{'group_by': 'state'}"/>
+                    <filter name="group_process" string="Proceso" context="{'group_by': 'process_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_qms_equipment" model="ir.actions.act_window">
+        <field name="name">Equipos de medición</field>
+        <field name="res_model">qms.metrology.equipment</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html"><p class="o_view_nocontent_smiling_face">Registre los instrumentos de medición</p>
+            <p>Con su EMP, frecuencia y certificados. Si una calibración supera el EMP o la fecha se vence, el equipo se bloquea y Odoo pide evaluar el impacto sobre las mediciones previas.</p></field>
+    </record>
+
+    <!-- ======================================== Producto no conforme -->
+    <record id="view_qms_pnc_list" model="ir.ui.view">
+        <field name="name">qms.non.conforming.list</field>
+        <field name="model">qms.non.conforming</field>
+        <field name="arch" type="xml">
+            <list decoration-danger="severity == 'critical'" decoration-muted="state in ('closed', 'cancelled')">
+                <field name="name"/>
+                <field name="date"/>
+                <field name="detection_stage"/>
+                <field name="product_id"/>
+                <field name="lot_id" optional="show" groups="stock.group_production_lot"/>
+                <field name="quantity" optional="show"/>
+                <field name="partner_id" optional="show"/>
+                <field name="process_id" optional="hide"/>
+                <field name="severity" widget="badge" decoration-danger="severity == 'critical'" decoration-warning="severity == 'major'"/>
+                <field name="recurrent" optional="show"/>
+                <field name="disposition" optional="show"/>
+                <field name="responsible_id" optional="show"/>
+                <field name="state" widget="badge" decoration-success="state == 'closed'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_qms_pnc_form" model="ir.ui.view">
+        <field name="name">qms.non.conforming.form</field>
+        <field name="model">qms.non.conforming</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_evaluate" type="object" string="Evaluar" class="btn-primary" invisible="state != 'draft'"
+                            groups="hseq_colombia.group_qms_auditor,hseq_colombia.group_ems_auditor"/>
+                    <button name="action_set_disposition" type="object" string="Registrar disposición" class="btn-primary"
+                            invisible="state != 'evaluation'" groups="hseq_colombia.group_qms_auditor,hseq_colombia.group_ems_auditor"/>
+                    <button name="action_create_action" type="object" string="Crear acción correctiva"
+                            invisible="action_id or state in ('closed', 'cancelled')" groups="hseq_colombia.group_qms_auditor,hseq_colombia.group_ems_auditor"/>
+                    <button name="action_close" type="object" string="Cerrar" class="btn-primary"
+                            invisible="state != 'disposition'" groups="hseq_colombia.group_qms_auditor,hseq_colombia.group_ems_auditor"/>
+                    <button name="action_cancel" type="object" string="Anular" invisible="state in ('closed', 'cancelled')"
+                            groups="hseq_colombia.group_qms_auditor,hseq_colombia.group_ems_auditor"/>
+                    <button name="action_reset" type="object" string="Reabrir" invisible="state not in ('closed', 'cancelled')"
+                            groups="hseq_colombia.group_qms_manager,hseq_colombia.group_ems_manager"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,evaluation,disposition,closed"/>
+                </header>
+                <sheet>
+                    <widget name="web_ribbon" title="Recurrente" bg_color="text-bg-warning" invisible="not recurrent"/>
+                    <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
+                    <group>
+                        <group string="Detección">
+                            <field name="date"/>
+                            <field name="detected_by"/>
+                            <field name="detection_stage"/>
+                            <field name="process_id"/>
+                            <field name="severity"/>
+                            <field name="responsible_id"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                        <group string="Producto o servicio afectado">
+                            <field name="product_id"/>
+                            <field name="lot_id" groups="stock.group_production_lot"/>
+                            <label for="quantity"/>
+                            <div class="o_row"><field name="quantity"/><field name="uom_id" groups="uom.group_uom"/></div>
+                            <field name="picking_id" groups="stock.group_stock_user"/>
+                            <field name="purchase_id" groups="purchase.group_purchase_user"/>
+                            <field name="sale_order_id" groups="sales_team.group_sale_salesman"/>
+                            <field name="partner_id"/>
+                            <field name="other_document_ref"/>
+                            <field name="complaint_id"/>
+                            <field name="release_id" invisible="not release_id"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="No conformidad" name="description">
+                            <field name="description"/>
+                            <group>
+                                <field name="requirement"/>
+                                <field name="containment"/>
+                            </group>
+                        </page>
+                        <page string="Disposición (8.7)" name="disposition">
+                            <group>
+                                <group>
+                                    <field name="disposition" readonly="state in ('closed', 'cancelled')"/>
+                                    <field name="authority_id"/>
+                                    <field name="cost"/>
+                                    <field name="currency_id" invisible="1"/>
+                                </group>
+                                <group string="Concesión del cliente" invisible="disposition != 'concession'">
+                                    <field name="concession_partner_id" required="disposition == 'concession' and state == 'evaluation'"/>
+                                    <field name="concession_date"/>
+                                    <field name="concession_evidence" filename="concession_evidence_name"/>
+                                    <field name="concession_evidence_name" invisible="1"/>
+                                </group>
+                            </group>
+                            <group>
+                                <field name="disposition_notes"/>
+                                <field name="reverified" invisible="disposition != 'rework'"/>
+                                <field name="reverification_notes" invisible="disposition != 'rework'"/>
+                            </group>
+                        </page>
+                        <page string="Acción correctiva" name="action">
+                            <group>
+                                <field name="recurrent"/>
+                                <field name="action_id"/>
+                                <field name="action_state"/>
+                            </group>
+                            <p class="text-muted">La acción correctiva es obligatoria para cerrar cuando el PNC es crítico,
+                                recurrente o lo detectó el cliente.</p>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_qms_pnc_search" model="ir.ui.view">
+        <field name="name">qms.non.conforming.search</field>
+        <field name="model">qms.non.conforming</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="product_id"/>
+                <field name="partner_id"/>
+                <field name="process_id"/>
+                <filter name="open" string="Abiertos" domain="[('state', 'in', ('draft', 'evaluation', 'disposition'))]"/>
+                <filter name="critical" string="Críticos" domain="[('severity', '=', 'critical')]"/>
+                <filter name="recurrent" string="Recurrentes" domain="[('recurrent', '=', True)]"/>
+                <filter name="reception" string="En recepción" domain="[('detection_stage', '=', 'reception')]"/>
+                <group>
+                    <filter name="group_stage" string="Etapa" context="{'group_by': 'detection_stage'}"/>
+                    <filter name="group_product" string="Producto" context="{'group_by': 'product_id'}"/>
+                    <filter name="group_disposition" string="Disposición" context="{'group_by': 'disposition'}"/>
+                    <filter name="group_month" string="Mes" context="{'group_by': 'date:month'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="view_qms_pnc_pivot" model="ir.ui.view">
+        <field name="name">qms.non.conforming.pivot</field>
+        <field name="model">qms.non.conforming</field>
+        <field name="arch" type="xml">
+            <pivot string="Producto no conforme">
+                <field name="detection_stage" type="row"/>
+                <field name="date" interval="month" type="col"/>
+                <field name="quantity" type="measure"/>
+                <field name="cost" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="action_qms_pnc" model="ir.actions.act_window">
+        <field name="name">Producto / servicio no conforme</field>
+        <field name="res_model">qms.non.conforming</field>
+        <field name="view_mode">list,pivot,form</field>
+        <field name="context">{'search_default_open': 1}</field>
+        <field name="help" type="html"><p class="o_view_nocontent_smiling_face">Registre una salida no conforme</p>
+            <p>Detectada en recepción, en proceso, en producto terminado, en el servicio o por el cliente. También se crea desde las transferencias de inventario y las liberaciones.</p></field>
+    </record>
+
+    <!-- ============================================ Liberación de producto -->
+    <record id="view_qms_release_list" model="ir.ui.view">
+        <field name="name">qms.product.release.list</field>
+        <field name="model">qms.product.release</field>
+        <field name="arch" type="xml">
+            <list decoration-danger="result == 'nonconform'" decoration-success="result == 'conform'">
+                <field name="name"/>
+                <field name="date"/>
+                <field name="stage"/>
+                <field name="product_id"/>
+                <field name="lot_id" groups="stock.group_production_lot"/>
+                <field name="quantity"/>
+                <field name="result"/>
+                <field name="released_by"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_qms_release_form" model="ir.ui.view">
+        <field name="name">qms.product.release.form</field>
+        <field name="model">qms.product.release</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_done" type="object" string="Registrar verificación" class="btn-primary"
+                            invisible="state != 'draft'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="date"/>
+                            <field name="stage"/>
+                            <field name="process_id"/>
+                            <field name="picking_id" groups="stock.group_stock_user"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                        <group>
+                            <field name="product_id"/>
+                            <field name="lot_id" groups="stock.group_production_lot"/>
+                            <field name="quantity"/>
+                            <field name="equipment_ids" widget="many2many_tags" domain="[('state', '=', 'active')]"/>
+                        </group>
+                    </group>
+                    <group>
+                        <field name="criteria"/>
+                        <field name="results"/>
+                        <field name="result" widget="radio" readonly="state == 'done'"/>
+                        <field name="released_by"/>
+                        <field name="nonconforming_id" invisible="not nonconforming_id"/>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_qms_release" model="ir.actions.act_window">
+        <field name="name">Liberación de productos y servicios</field>
+        <field name="res_model">qms.product.release</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html"><p class="o_view_nocontent_smiling_face">Registre la verificación antes de liberar (ISO 9001, 8.6)</p>
+            <p>Solo se pueden usar equipos de medición aptos. Si el resultado es no conforme se crea el PNC.</p></field>
+    </record>
+</odoo>

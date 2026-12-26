@@ -1,0 +1,188 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Banco de reglas de OD.ONE: explicaciones de la norma para todas las empresas. Llegan
+         como propuestas y el agente solo las usa cuando el contador las marca como aprendidas. -->
+    <data noupdate="1">
+
+        <record id="dian_ai_rule_bank_iva_from_xml" model="dian.ai.rule">
+            <field name="company_id" eval="False"/>
+            <field name="scope">general</field>
+            <field name="state">proposed</field>
+            <field name="origin">bank</field>
+            <field name="user_id" eval="False"/>
+            <field name="explanation">El IVA lo factura el proveedor. Si el XML no trae IVA, no agregarlo aunque el producto lo tenga configurado; la factura debe cuadrar con el XML. Si el servicio parece gravado, dejar la factura en borrador para revisión en lugar de agregar el IVA. Fundamento: Art. 420 y 437 E.T. (el responsable de IVA es quien factura).</field>
+        </record>
+
+        <record id="dian_ai_rule_bank_withholding_by_buyer" model="dian.ai.rule">
+            <field name="company_id" eval="False"/>
+            <field name="scope">general</field>
+            <field name="state">proposed</field>
+            <field name="origin">bank</field>
+            <field name="user_id" eval="False"/>
+            <field name="explanation">Las retenciones las practica el comprador. Que el XML no traiga retenciones no significa que no apliquen: se calculan según el concepto del servicio o bien y la situación de la compañía y del proveedor. Fundamento: Art. 368 y ss. E.T.</field>
+        </record>
+
+        <record id="dian_ai_rule_bank_minimum_base" model="dian.ai.rule">
+            <field name="company_id" eval="False"/>
+            <field name="scope">general</field>
+            <field name="state">proposed</field>
+            <field name="origin">bank</field>
+            <field name="user_id" eval="False"/>
+            <field name="explanation">La base mínima de cada retención la valida Odoo con la configuración del impuesto. El agente no agrega ni quita retenciones por su cuenta en función del monto. Fundamento: DUR 1625/2016 art. 1.2.4.4.1 y concordantes (bases en UVT).</field>
+        </record>
+
+        <record id="dian_ai_rule_bank_r99pn" model="dian.ai.rule">
+            <field name="company_id" eval="False"/>
+            <field name="scope">general</field>
+            <field name="state">proposed</field>
+            <field name="origin">bank</field>
+            <field name="user_id" eval="False"/>
+            <field name="explanation">R-99-PN significa 'No aplica - Otros': el proveedor no es gran contribuyente, autorretenedor, agente de retención de IVA ni del régimen simple. NO indica si es responsable de IVA. La responsabilidad de IVA se ve en el esquema tributario del XML (01 = IVA, ZZ = no aplica). Fundamento: Resolución DIAN 000042 de 2020 y anexo técnico de factura electrónica (lista de responsabilidades fiscales).</field>
+        </record>
+
+        <record id="dian_ai_rule_bank_o15_selfwithholding" model="dian.ai.rule">
+            <field name="company_id" eval="False"/>
+            <field name="scope">general</field>
+            <field name="state">proposed</field>
+            <field name="origin">bank</field>
+            <field name="user_id" eval="False"/>
+            <field name="explanation">Si el proveedor tiene la responsabilidad O-15 (autorretenedor de renta), no se le practica retención en la fuente a título de renta. Sí aplican ReteIVA y ReteICA cuando correspondan. Fundamento: DUR 1625/2016, autorretención designada por la DIAN.</field>
+        </record>
+
+        <record id="dian_ai_rule_bank_o47_simple" model="dian.ai.rule">
+            <field name="company_id" eval="False"/>
+            <field name="scope">general</field>
+            <field name="state">proposed</field>
+            <field name="origin">bank</field>
+            <field name="user_id" eval="False"/>
+            <field name="explanation">Si el proveedor pertenece al régimen simple de tributación (O-47), no se le practica retención en la fuente a título de renta. Fundamento: Art. 911 E.T.</field>
+        </record>
+
+        <record id="dian_ai_rule_bank_no_iva_no_reteiva" model="dian.ai.rule">
+            <field name="company_id" eval="False"/>
+            <field name="scope">general</field>
+            <field name="state">proposed</field>
+            <field name="origin">bank</field>
+            <field name="user_id" eval="False"/>
+            <field name="explanation">Si el proveedor no es responsable de IVA o la factura no trae IVA, no se practica ReteIVA: sin IVA no hay base. Fundamento: Art. 437-1 E.T. (la ReteIVA se calcula sobre el IVA).</field>
+        </record>
+
+        <record id="dian_ai_rule_bank_reteiva_agent" model="dian.ai.rule">
+            <field name="company_id" eval="False"/>
+            <field name="scope">general</field>
+            <field name="state">proposed</field>
+            <field name="origin">bank</field>
+            <field name="user_id" eval="False"/>
+            <field name="explanation">Solo practicar ReteIVA si la base de conocimiento de la compañía indica que es agente de retención de IVA (gran contribuyente, entidad pública o designada por la DIAN). Si no lo es, no agregarla aunque el producto la tenga configurada. Fundamento: Art. 437-2 E.T.</field>
+        </record>
+
+        <record id="dian_ai_rule_bank_reteica_agent" model="dian.ai.rule">
+            <field name="company_id" eval="False"/>
+            <field name="scope">general</field>
+            <field name="state">proposed</field>
+            <field name="origin">bank</field>
+            <field name="user_id" eval="False"/>
+            <field name="explanation">Solo practicar ReteICA si la base de conocimiento de la compañía indica que es agente de retención de ICA en el municipio donde se presta el servicio. La tarifa depende del municipio y la actividad. Fundamento: Acuerdos municipales (p. ej. Bogotá: Decreto Distrital 352 de 2002 y concordantes).</field>
+        </record>
+
+        <record id="dian_ai_rule_bank_transport_excluded" model="dian.ai.rule">
+            <field name="company_id" eval="False"/>
+            <field name="scope">general</field>
+            <field name="state">proposed</field>
+            <field name="origin">bank</field>
+            <field name="user_id" eval="False"/>
+            <field name="explanation">El transporte público o privado de carga (terrestre, aéreo, marítimo, fluvial) y el transporte público de personas están excluidos de IVA. Si el XML no trae IVA para esos servicios, causar sin IVA ni ReteIVA. Fundamento: Art. 476 num. 9 E.T. (verificado en el normograma DIAN).</field>
+        </record>
+
+        <record id="dian_ai_rule_bank_courier_taxed" model="dian.ai.rule">
+            <field name="company_id" eval="False"/>
+            <field name="scope">general</field>
+            <field name="state">proposed</field>
+            <field name="origin">bank</field>
+            <field name="user_id" eval="False"/>
+            <field name="explanation">La mensajería expresa es un servicio postal y no está en la lista de servicios excluidos: en principio está gravada con IVA. Si un proveedor de mensajería factura sin IVA, dejar la factura en borrador para que el contador valide si en realidad es transporte de carga. Fundamento: Ley 1369 de 2009 (servicios postales); art. 476 E.T. no la menciona.</field>
+        </record>
+
+        <record id="dian_ai_rule_bank_housing_rent" model="dian.ai.rule">
+            <field name="company_id" eval="False"/>
+            <field name="scope">general</field>
+            <field name="state">proposed</field>
+            <field name="origin">bank</field>
+            <field name="user_id" eval="False"/>
+            <field name="explanation">El arrendamiento de inmuebles para vivienda está excluido de IVA. El arrendamiento de locales, oficinas y bodegas sí está gravado. Fundamento: Art. 476 num. 15 E.T.</field>
+        </record>
+
+        <record id="dian_ai_rule_bank_public_services" model="dian.ai.rule">
+            <field name="company_id" eval="False"/>
+            <field name="scope">general</field>
+            <field name="state">proposed</field>
+            <field name="origin">bank</field>
+            <field name="user_id" eval="False"/>
+            <field name="explanation">Los servicios públicos de energía, acueducto, alcantarillado, aseo y recolección de basuras, y el gas domiciliario, están excluidos de IVA. Fundamento: Art. 476 num. 11, 12 y 13 E.T.</field>
+        </record>
+
+        <record id="dian_ai_rule_bank_health_education" model="dian.ai.rule">
+            <field name="company_id" eval="False"/>
+            <field name="scope">general</field>
+            <field name="state">proposed</field>
+            <field name="origin">bank</field>
+            <field name="user_id" eval="False"/>
+            <field name="explanation">Los servicios médicos, odontológicos, hospitalarios, clínicos y de laboratorio para la salud humana, y los de educación prestados por establecimientos reconocidos, están excluidos de IVA. Fundamento: Art. 476 num. 1 y 5 E.T.</field>
+        </record>
+
+        <record id="dian_ai_rule_bank_financial" model="dian.ai.rule">
+            <field name="company_id" eval="False"/>
+            <field name="scope">general</field>
+            <field name="state">proposed</field>
+            <field name="origin">bank</field>
+            <field name="user_id" eval="False"/>
+            <field name="explanation">Los intereses y rendimientos financieros por operaciones de crédito, el leasing financiero y las comisiones por el uso de tarjetas débito y crédito están excluidos de IVA. Fundamento: Art. 476 num. 16 y 28 E.T.</field>
+        </record>
+
+        <record id="dian_ai_rule_bank_iva_rates" model="dian.ai.rule">
+            <field name="company_id" eval="False"/>
+            <field name="scope">general</field>
+            <field name="state">proposed</field>
+            <field name="origin">bank</field>
+            <field name="user_id" eval="False"/>
+            <field name="explanation">Si el XML trae IVA al 5% o al 0% (exento) y el producto tiene configurado el 19%, no forzar el 19%: dejar la factura en borrador indicando la diferencia de tarifa para que el contador decida. Fundamento: Art. 468-1 (5%) y 477 / 481 (exentos) E.T.</field>
+        </record>
+
+        <record id="dian_ai_rule_bank_inc_restaurants" model="dian.ai.rule">
+            <field name="company_id" eval="False"/>
+            <field name="scope">general</field>
+            <field name="state">proposed</field>
+            <field name="origin">bank</field>
+            <field name="user_id" eval="False"/>
+            <field name="explanation">Los restaurantes y bares facturan impuesto nacional al consumo (INC) del 8% en lugar de IVA. Si el XML trae INC, no agregar IVA. Fundamento: Art. 512-1 y 512-9 E.T.</field>
+        </record>
+
+        <record id="dian_ai_rule_bank_withholding_concept" model="dian.ai.rule">
+            <field name="company_id" eval="False"/>
+            <field name="scope">general</field>
+            <field name="state">proposed</field>
+            <field name="origin">bank</field>
+            <field name="user_id" eval="False"/>
+            <field name="explanation">La retención en la fuente se elige por la naturaleza del servicio o bien que se factura, no por la configuración por defecto del producto. Por ejemplo, el transporte de carga lleva la retención de transporte de carga (1%) y no la de honorarios ni la de servicios generales. Fundamento: DUR 1625/2016 (tarifas de retención por concepto).</field>
+        </record>
+
+        <record id="dian_ai_rule_bank_withholding_concept_review" model="dian.ai.rule">
+            <field name="company_id" eval="False"/>
+            <field name="scope">general</field>
+            <field name="state">proposed</field>
+            <field name="origin">bank</field>
+            <field name="user_id" eval="False"/>
+            <field name="explanation">Si el concepto de retención que corresponde no coincide con el configurado en el producto, dejar la factura en borrador explicando cuál concepto parece correcto. El agente no cambia el concepto por su cuenta.</field>
+        </record>
+
+        <record id="dian_ai_rule_bank_natural_persons" model="dian.ai.rule">
+            <field name="company_id" eval="False"/>
+            <field name="scope">general</field>
+            <field name="state">proposed</field>
+            <field name="origin">bank</field>
+            <field name="user_id" eval="False"/>
+            <field name="explanation">Para proveedores personas naturales, la tarifa de retención depende de si son declarantes de renta. Si la ficha del proveedor no lo indica, dejar la factura en borrador. Fundamento: DUR 1625/2016 (tarifas diferenciales declarante / no declarante).</field>
+        </record>
+
+    </data>
+</odoo>

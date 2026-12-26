@@ -8,8 +8,8 @@ comerciales, logísticos y de integración requeridos por WebFlor.
 - **Pestaña "WebFlor"** (nueva, al lado de "Otra información"): agrupa
   - **Información WebFlor**: N° Pedido WebFlor, N° Invoice WebFlor, Tipo de
     Venta, Término de Negociación, Tipo de Orden.
-  - **Logística WebFlor - Despacho Internacional**: Agencia de Carga,
-    Aerolínea, Fecha de Entrega WebFlor, Fecha de Despacho WebFlor, Número
+  - **Logística - Despacho Internacional**: Agencia de Carga,
+    Aerolínea, Fecha de Entrega, Fecha de Despacho, Número
     de Guía Madre (MAWB), Número de Guía Hija (HAWB), Número de Guía Nieta.
 - **Líneas de la orden**: columnas opcionales "Id Producto WebFlor" y
   "Referente" (visibles por defecto, se pueden ocultar desde el ícono de
@@ -32,11 +32,11 @@ comerciales, logísticos y de integración requeridos por WebFlor.
 - **N° Pedido / Invoice WebFlor**: `copy=False` — al duplicar una cotización
   en Odoo no tiene sentido arrastrar el identificador externo del pedido
   original.
-- **Fecha de Entrega WebFlor / Fecha de Despacho WebFlor**: se les agregó el
-  sufijo "WebFlor" en la etiqueta porque la pestaña "Otra información" ya
-  trae de fábrica un campo "Fecha de Entrega" (grupo Entrega) — con el mismo
-  nombre se prestaba a confusión al ver dos campos idénticos en el mismo
-  formulario.
+- **Fecha de Entrega / Fecha de Despacho**: inicialmente llevaban el sufijo
+  "WebFlor" para distinguirlas del campo estándar "Fecha de Entrega" de la
+  pestaña "Otra información"; por solicitud del cliente (tarea 12827) se
+  quitó el sufijo. Se distinguen por la sección en la que aparecen
+  (Logística - Despacho Internacional).
 - Todos los campos son campos reales y persistentes del modelo (no
   computados ni relacionados), por lo que quedan disponibles de forma
   automática para importación/exportación, API externa, automatizaciones y
@@ -60,6 +60,31 @@ con un `position="replace"` completo y esté pisando esta herencia — en ese
 caso hay que localizar esa vista (Ajustes > Técnico > Vistas, filtrando por
 modelo `sale.order.line` o por el modelo del campo `order_line`) y coordinar
 el orden/contenido de ambas herencias.
+
+## Distribución analítica en la plantilla de cargue (tarea 14002)
+
+La plantilla Excel de WebFlor (`Ventas_*.xlsx`) trae la columna
+**Líneas de la orden/Distribución analítica** con el **código** de la cuenta
+analítica (`{"1004": 100.0}` = ALSTROEMELIAS), pero Odoo guarda las claves de
+`analytic_distribution` como **ID interno** de la cuenta. Como no existe una
+cuenta con ID 1004, la columna quedaba vacía en el pedido y en la factura.
+
+- **Al importar** (contexto `import_file`), `sale.order.line.create/write`
+  traduce cada clave que coincida con el código de una cuenta analítica de la
+  compañía de la línea (o compartida) por su ID. Admite claves combinadas
+  (`"1001,2005"`). El código tiene prioridad sobre el ID. Si una clave no es
+  código de ninguna cuenta se deja igual, así una plantilla con IDs sigue
+  funcionando.
+- Si el código está repetido en varias cuentas de la compañía, la importación
+  muestra un error indicando el código ambiguo.
+- Fuera de la importación (API, interfaz) no se cambia nada.
+- **Histórico**: `data/fix_analytic_codes.xml` ejecuta
+  `sale.order.line._webflor_fix_analytic_codes()` en cada actualización del
+  módulo (idempotente). Corrige las líneas de venta cuyas claves no son un ID
+  existente pero sí un código único, y las líneas de factura generadas desde
+  ellas con la misma distribución (Odoo regenera las líneas analíticas aun en
+  facturas publicadas). Las que no se puedan corregir (p. ej. fecha de bloqueo)
+  quedan en el log.
 
 ## Supuesto a verificar en la instancia real
 

@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<templates xml:space="preserve">
+    <t t-name="odone_bi_dashboard.VisualFilterDialog">
+        <Dialog title="props.tableQuery ? 'Filtros de consulta' : 'Filtrar: ' + props.widget.name" size="'lg'">
+            <div class="o_bi_visual_filter_editor">
+                <p t-if="props.tableQuery">Las condiciones filtran los registros antes de agrupar y calcular.</p>
+                <p t-else="">Filtra esta visual sin agregar otro elemento al tablero.</p>
+                <div t-if="state.error" class="alert alert-danger" role="alert" t-esc="state.error"/>
+                <label class="form-label" for="bi-filter-search">Buscar campo</label>
+                <input id="bi-filter-search" class="form-control mb-2" type="search" placeholder="Cliente, asesor, fecha, estado…" t-att-value="state.query" t-on-input="search"/>
+                <small class="text-muted">Campos recomendados. La búsqueda incluye campos relacionados permitidos.</small>
+                <div class="d-flex align-items-center gap-2 my-3">
+                    <label for="bi-filter-connector">Incluir registros que cumplan</label>
+                    <select id="bi-filter-connector" class="form-select w-auto" t-model="state.connector">
+                        <option value="&amp;">Todas las condiciones</option><option value="|">Cualquiera de las condiciones</option>
+                    </select>
+                </div>
+                <div t-foreach="state.conditions" t-as="condition" t-key="condition.uid" class="o_bi_visual_filter_condition">
+                    <select class="form-select" aria-label="Campo del filtro" t-att-disabled="state.busy" t-on-change="(ev) => this.chooseField(condition, ev.target.value)">
+                        <option value="">Seleccione un campo</option>
+                        <option t-foreach="fieldsFor(condition)" t-as="field" t-key="field.path" t-att-value="field.path" t-att-selected="condition.field === field.path" t-esc="field.label"/>
+                    </select>
+                    <select class="form-select" aria-label="Operador del filtro" t-att-disabled="state.busy" t-model="condition.operator">
+                        <option t-foreach="operators(condition)" t-as="operator" t-key="operator[0]" t-att-value="operator[0]" t-esc="operator[1]"/>
+                    </select>
+                    <div class="o_bi_visual_filter_value">
+                        <div t-if="isRelation(condition)">
+                            <input class="form-control mb-1" type="search" aria-label="Buscar valor relacionado" placeholder="Buscar entre los datos permitidos…" t-att-value="condition.choiceQuery || ''" t-on-input="(ev) => this.searchChoices(condition, ev)"/>
+                            <select class="form-select" aria-label="Valor del filtro" t-att-disabled="condition.choicesLoading" t-on-change="(ev) => this.chooseRelation(condition, ev)">
+                                <option value="" t-att-selected="condition.value === ''">Seleccione un valor</option>
+                                <option t-foreach="relationChoices(condition)" t-as="choice" t-key="choice.value" t-att-value="choice.value === false ? 'false' : choice.value" t-att-selected="choice.value === condition.value" t-esc="choice.label"/>
+                            </select>
+                            <button t-if="condition.choiceMore" class="btn btn-link btn-sm" t-on-click="() => this.loadChoices(condition, true)">Cargar más valores</button>
+                        </div>
+                        <select t-elif="definition(condition)?.type === 'selection'" class="form-select" aria-label="Valor del filtro" t-model="condition.value">
+                            <option t-foreach="definition(condition).selection" t-as="option" t-key="option[0]" t-att-value="option[0]" t-esc="option[1]"/>
+                        </select>
+                        <select t-elif="definition(condition)?.type === 'boolean'" class="form-select" aria-label="Valor del filtro" t-on-change="(ev) => this.changeValue(condition, ev)">
+                            <option value="true" t-att-selected="condition.value === true">Sí</option><option value="false" t-att-selected="condition.value === false">No</option>
+                        </select>
+                        <input t-else="" class="form-control" aria-label="Valor del filtro" t-att-type="inputType(condition)" step="any" t-att-value="inputValue(condition)" t-on-input="(ev) => this.changeValue(condition, ev)"/>
+                    </div>
+                    <button class="btn btn-outline-danger" title="Quitar condición" t-att-disabled="state.busy" t-on-click="() => this.remove(condition)"><i class="fa fa-times"/></button>
+                </div>
+                <button class="btn btn-outline-primary mt-2" aria-label="Agregar condición" t-att-disabled="state.busy || state.loading || state.conditions.length >= 20" t-on-click="() => this.add()"><i class="fa fa-plus me-1" aria-hidden="true"/>Agregar condición</button>
+                <label t-if="props.canSave" class="d-flex align-items-center gap-2 mt-3"><input type="checkbox" class="form-check-input" t-model="state.save"/>Guardar como filtro inicial de esta visual</label>
+                <p class="small text-muted mt-3 mb-0">Los filtros fijos por usuario y los permisos del informe siguen aplicándose.</p>
+            </div>
+            <t t-set-slot="footer">
+                <button class="btn btn-primary" t-att-disabled="state.busy || state.loading" t-on-click="() => this.apply()">Aplicar filtro</button>
+                <button class="btn btn-outline-secondary" t-att-disabled="state.busy" t-on-click="() => this.apply(true)">Quitar filtro</button>
+                <button class="btn btn-link" t-att-disabled="state.busy" t-on-click="props.close">Cancelar</button>
+            </t>
+        </Dialog>
+    </t>
+</templates>

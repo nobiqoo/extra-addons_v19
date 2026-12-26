@@ -95,13 +95,17 @@ class TestEtiqueta2en1(SafraCommon):
 
 @tagged('post_install', '-at_install', 'safra')
 class TestColorArchivado(SafraCommon):
-    """Un color archivado sigue en la pestaña de la referencia y se
-    reactiva desde ahí."""
+    """12-nov (Safra): la pestaña de la referencia mostraba solo las líneas
+    activas. 24-nov (hallazgo R-028): también las quitadas del portal, en
+    gris, para su trazabilidad; las repetidas y las de productos eliminados
+    no."""
 
-    def test_color_archivado_se_ve_y_se_reactiva(self):
+    def test_color_archivado_en_gris(self):
         self.gris.active = False
         self.assertNotIn(self.gris, self.tela.color_ids)
-        self.assertIn(self.gris, self.tela.color_todos_ids)
-        self.tela.write({'color_todos_ids': [(1, self.gris.id, {'active': True})]})
-        self.assertTrue(self.gris.active)
-        self.assertIn(self.gris, self.tela.color_ids)
+        self.assertIn(self.gris, self.tela.linea_todas_ids)
+        self.gris.archivado_por = 'repetida'
+        self.tela.invalidate_recordset(['linea_todas_ids'])
+        self.assertNotIn(self.gris, self.tela.linea_todas_ids)
+        arch = self.env.ref('website_quotes_safra.view_safra_fabric_form').arch
+        self.assertIn('decoration-muted="not active"', arch)

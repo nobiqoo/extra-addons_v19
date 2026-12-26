@@ -33,3 +33,5 @@ from . import hr_employee_medical_exam
 from . import hr_personal_reference
 
 from . import hr_payslip_report
+
+from . import hr_pila_payment

@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="demand_planning_segment_history_view_list" model="ir.ui.view">
+        <field name="name">demand.planning.segment.history.list</field>
+        <field name="model">demand.planning.segment.history</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0">
+                <field name="date"/>
+                <field name="product_id"/>
+                <field name="categ_id" optional="show"/>
+                <field name="previous_abc_class"/>
+                <field name="abc_class"/>
+                <field name="previous_xyz_class"/>
+                <field name="xyz_class"/>
+                <field name="sales_value" sum="Total"/>
+                <field name="currency_id" column_invisible="1"/>
+                <field name="cumulative_percent"/>
+                <field name="variation_coefficient"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="demand_planning_segment_history_view_search" model="ir.ui.view">
+        <field name="name">demand.planning.segment.history.search</field>
+        <field name="model">demand.planning.segment.history</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="product_id"/>
+                <field name="categ_id"/>
+                <filter name="group_abc" string="ABC" context="{'group_by': 'abc_class'}"/>
+                <filter name="group_xyz" string="XYZ" context="{'group_by': 'xyz_class'}"/>
+                <filter name="group_date" string="Fecha" context="{'group_by': 'date'}"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_demand_planning_segment_history" model="ir.actions.act_window">
+        <field name="name">Cambios de segmento ABC/XYZ</field>
+        <field name="res_model">demand.planning.segment.history</field>
+        <field name="view_mode">list</field>
+    </record>
+
+    <record id="action_demand_planning_segment_now" model="ir.actions.server">
+        <field name="name">Segmentar ahora</field>
+        <field name="model_id" ref="model_demand_planning_segment_history"/>
+        <field name="state">code</field>
+        <field name="group_ids" eval="[(4, ref('group_demand_planning_manager'))]"/>
+        <field name="code">model._segment_company(env.company)</field>
+    </record>
+
+    <record id="product_product_view_tree_segment" model="ir.ui.view">
+        <field name="name">product.product.list.demand.planning</field>
+        <field name="model">product.product</field>
+        <field name="inherit_id" ref="product.product_product_tree_view"/>
+        <field name="arch" type="xml">
+            <field name="default_code" position="after">
+                <field name="dp_abc_class" optional="hide"/>
+                <field name="dp_xyz_class" optional="hide"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="product_template_form_view_replenish_multiple" model="ir.ui.view">
+        <field name="name">product.template.form.demand.planning</field>
+        <field name="model">product.template</field>
+        <field name="inherit_id" ref="stock.view_template_property_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//group[@name='group_lots_and_weight']" position="inside">
+                <field name="dp_replenish_multiple" invisible="not is_storable"/>
+            </xpath>
+        </field>
+    </record>
+
+</odoo>

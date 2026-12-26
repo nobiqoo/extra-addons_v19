@@ -6,6 +6,49 @@
         <field name="model">sale.order</field>
         <field name="inherit_id" ref="sale.view_order_form"/>
         <field name="arch" type="xml">
+            <xpath expr="//header/field[@name='state']" position="before">
+                <button name="action_update_shipping_charges" type="object" string="Recompute Shipping Charges"
+                        invisible="state == 'cancel' or invoice_status == 'invoiced'"/>
+            </xpath>
+            <xpath expr="//sheet" position="before">
+                <div class="alert alert-warning" role="alert"
+                     invisible="state not in ('draft', 'sent') or not shipping_charge_missing_length_ids">
+                    <span>These products are not sold in a length unit and have no meters per unit, so they do not add to the order length:</span>
+                    <field name="shipping_charge_missing_length_ids" widget="many2many_tags" class="ms-1 d-inline"/>
+                </div>
+            </xpath>
+            <xpath expr="//group[@name='note_group']/group[1]" position="attributes">
+                <attribute name="colspan">2</attribute>
+            </xpath>
+            <xpath expr="//group[@name='note_group']/group[@name='sale_total']" position="before">
+                <group name="shipping_charge_info" string="Shipping Conditions" colspan="2" class="order-2 order-lg-0">
+                    <field name="shipping_charge_length"/>
+                    <field name="shipping_charge_amount_base"/>
+                    <field name="shipping_charge_summary" string="Applied Charges"/>
+                </group>
+            </xpath>
+            <xpath expr="//field[@name='order_line']/list/field[@name='name']" position="after">
+                <field name="shipping_charge_type" column_invisible="True"/>
+                <field name="shipping_charge_locked" column_invisible="True"/>
+            </xpath>
+            <xpath expr="//field[@name='order_line']/list/field[@name='product_id']" position="attributes">
+                <attribute name="readonly" add="shipping_charge_locked" separator=" or "/>
+            </xpath>
+            <xpath expr="//field[@name='order_line']/list/field[@name='product_template_id']" position="attributes">
+                <attribute name="readonly" add="shipping_charge_locked" separator=" or "/>
+            </xpath>
+            <xpath expr="//field[@name='order_line']/list/field[@name='product_uom_id']" position="attributes">
+                <attribute name="readonly" add="shipping_charge_locked" separator=" or "/>
+            </xpath>
+            <xpath expr="//field[@name='order_line']/list/field[@name='product_uom_qty']" position="attributes">
+                <attribute name="readonly" add="shipping_charge_locked" separator=" or "/>
+            </xpath>
+            <xpath expr="//field[@name='order_line']/list/field[@name='price_unit']" position="attributes">
+                <attribute name="readonly" add="shipping_charge_locked" separator=" or "/>
+            </xpath>
+            <xpath expr="//field[@name='order_line']/list/field[@name='discount']" position="attributes">
+                <attribute name="readonly" add="shipping_charge_locked" separator=" or "/>
+            </xpath>
             <xpath expr="//page[@name='other_information']/group" position="inside">
                 <group name="carrier_info" string="Carrier">
                     <field name="carrier_partner_id" options="{'no_create': True}"/>

@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="sale_business_line_view_list" model="ir.ui.view">
+        <field name="name">sale.business.line.list</field>
+        <field name="model">sale.business.line</field>
+        <field name="arch" type="xml">
+            <list string="Business Lines">
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="analytic_account_id"/>
+                <field name="analytic_plan_id" optional="hide"/>
+                <field name="is_generic"/>
+                <field name="category_ids" widget="many2many_tags" optional="show"/>
+                <field name="company_id" groups="base.group_multi_company" optional="show"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="sale_business_line_view_form" model="ir.ui.view">
+        <field name="name">sale.business.line.form</field>
+        <field name="model">sale.business.line</field>
+        <field name="arch" type="xml">
+            <form string="Business Line">
+                <sheet>
+                    <widget name="web_ribbon" title="Archived" bg_color="text-bg-danger" invisible="active"/>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1>
+                            <field name="name" placeholder="e.g. Upholstery Line"/>
+                        </h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="analytic_account_id"/>
+                            <field name="analytic_plan_id"/>
+                            <field name="is_generic"/>
+                        </group>
+                        <group>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="active" invisible="1"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Product Categories" name="categories">
+                            <field name="category_ids" widget="many2many_tags"/>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="sale_business_line_view_search" model="ir.ui.view">
+        <field name="name">sale.business.line.search</field>
+        <field name="model">sale.business.line</field>
+        <field name="arch" type="xml">
+            <search string="Business Lines">
+                <field name="name"/>
+                <field name="analytic_account_id"/>
+                <field name="category_ids"/>
+                <filter string="Archived" name="inactive" domain="[('active', '=', False)]"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="sale_business_line_action" model="ir.actions.act_window">
+        <field name="name">Business Lines</field>
+        <field name="res_model">sale.business.line</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Create a business line</p>
+            <p>Link each business line to its cost center, product categories and salespersons.</p>
+        </field>
+    </record>
+
+</odoo>

@@ -1,0 +1,164 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="action_report_fs" model="ir.actions.report">
+        <field name="name">Estados financieros y notas</field>
+        <field name="model">odone.fs.report</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">odone_eeff_notas.report_fs</field>
+        <field name="report_file">odone_eeff_notas.report_fs</field>
+        <field name="print_report_name">'EEFF %s %s' % (object.company_id.name, object.date_to)</field>
+        <field name="binding_model_id" ref="model_odone_fs_report"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <template id="report_fs_header">
+        <div class="text-center mb-3">
+            <h4 class="mb-0" t-out="data['company'].name"/>
+            <div t-if="data['company'].vat">NIT <t t-out="data['company'].vat"/></div>
+            <h5 class="mt-2 mb-0" t-out="title"/>
+            <div t-if="heading" t-out="heading"/>
+            <div class="small" t-out="data['currency_legend']"/>
+        </div>
+    </template>
+
+    <template id="report_fs_signatures">
+        <div class="row mt-5" style="page-break-inside: avoid;">
+            <t t-foreach="data['signatures']" t-as="signature">
+                <div class="col text-center small">
+                    <div style="border-top: 1px solid #000; margin: 40px 16px 0 16px;"/>
+                    <strong t-out="signature['name']"/>
+                    <div t-out="signature['role']"/>
+                    <div t-if="signature['tp']" t-out="signature['tp']"/>
+                </div>
+            </t>
+        </div>
+    </template>
+
+    <template id="report_fs_document">
+        <t t-call="web.basic_layout">
+            <t t-set="data" t-value="doc._get_presentation_data()"/>
+            <div class="page o_fs_report" style="font-size: 11px;">
+                <t t-foreach="data['statements']" t-as="statement">
+                    <div t-att-style="'page-break-before: always;' if not statement_first else ''">
+                        <t t-call="odone_eeff_notas.report_fs_header">
+                            <t t-set="title" t-value="statement['title']"/>
+                            <t t-set="heading" t-value="statement['heading']"/>
+                        </t>
+                        <div t-if="statement['reference']" class="text-end small fst-italic" t-out="statement['reference']"/>
+
+                        <!-- statement of changes in equity: matrix -->
+                        <t t-if="statement['equity']">
+                            <t t-foreach="statement['equity']['blocks']" t-as="block">
+                                <table class="table table-sm table-borderless mb-4">
+                                    <thead>
+                                        <tr class="border-bottom border-dark">
+                                            <th t-out="block['period']"/>
+                                            <th t-foreach="statement['equity']['columns']" t-as="column" class="text-end" t-out="column"/>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr t-foreach="block['rows']" t-as="row"
+                                            t-att-class="'fw-bold border-top border-dark' if row['row_type'] in ('opening', 'closing') else ''">
+                                            <td t-out="row['label']"/>
+                                            <td t-foreach="row['formatted']" t-as="value" class="text-end text-nowrap" t-out="value"/>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </t>
+                        </t>
+
+                        <table t-else="" class="table table-sm table-borderless">
+                            <thead>
+                                <tr class="border-bottom border-dark">
+                                    <th/>
+                                    <th class="text-center" style="width: 7%;">Nota</th>
+                                    <th t-foreach="statement['periods']" t-as="period" class="text-end" style="width: 14%;" t-out="period"/>
+                                    <t t-if="statement['show_variation']">
+                                        <th class="text-end" style="width: 13%;">Variación $</th>
+                                        <th class="text-end" style="width: 9%;">Variación %</th>
+                                    </t>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr t-foreach="statement['lines']" t-as="line"
+                                    t-att-class="'fw-bold' if line['style'] in ('bold', 'total') else ''"
+                                    t-att-style="'border-top: 1px solid #000; border-bottom: 3px double #000;' if line['style'] == 'total' else ''">
+                                    <td t-att-style="'padding-left: %spx;' % (4 + 14 * (line['indent'] or 0))">
+                                        <t t-if="line['line_type'] != 'blank'" t-out="line['name']"/>
+                                    </td>
+                                    <td class="text-center" t-out="line['notes']"/>
+                                    <td t-foreach="line['formatted']" t-as="value" class="text-end text-nowrap" t-out="value"/>
+                                    <t t-if="statement['show_variation']">
+                                        <td class="text-end text-nowrap" t-out="line['variation']"/>
+                                        <td class="text-end text-nowrap" t-out="line['variation_pct']"/>
+                                    </t>
+                                </tr>
+                            </tbody>
+                        </table>
+                        <p class="small fst-italic mt-2">Las notas adjuntas son parte integral de los estados financieros.</p>
+                        <t t-call="odone_eeff_notas.report_fs_signatures"/>
+                    </div>
+                </t>
+
+                <!-- notes -->
+                <div t-if="data['notes']" style="page-break-before: always;">
+                    <t t-call="odone_eeff_notas.report_fs_header">
+                        <t t-set="title">Notas a los estados financieros</t>
+                        <t t-set="heading" t-value="False"/>
+                    </t>
+                    <t t-foreach="data['notes']" t-as="note">
+                        <div class="mb-4" style="page-break-inside: avoid;">
+                            <h6 class="fw-bold">Nota <t t-out="note['number']"/>. <t t-out="note['title']"/></h6>
+                            <div t-if="note['policy']" class="mb-2">
+                                <strong>Política contable</strong>
+                                <div t-out="note['policy']"/>
+                            </div>
+                            <div t-if="note['text']" t-out="note['text']"/>
+                            <table t-if="note['figures'] and note['details']" class="table table-sm table-borderless mt-2">
+                                <thead>
+                                    <tr class="border-bottom border-dark">
+                                        <th/>
+                                        <th t-foreach="data['periods']" t-as="period" class="text-end" style="width: 14%;" t-out="period"/>
+                                        <t t-if="note['show_variation']">
+                                            <th class="text-end" style="width: 13%;">Variación $</th>
+                                            <th class="text-end" style="width: 9%;">Variación %</th>
+                                        </t>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr t-foreach="note['details']" t-as="detail">
+                                        <td t-out="detail['label']"/>
+                                        <td t-foreach="detail['formatted']" t-as="value" class="text-end text-nowrap" t-out="value"/>
+                                        <t t-if="note['show_variation']">
+                                            <td class="text-end text-nowrap" t-out="detail['variation']"/>
+                                            <td class="text-end text-nowrap" t-out="detail['variation_pct']"/>
+                                        </t>
+                                    </tr>
+                                    <tr class="fw-bold" style="border-top: 1px solid #000; border-bottom: 3px double #000;">
+                                        <td>Total</td>
+                                        <td t-foreach="note['formatted_totals']" t-as="value" class="text-end text-nowrap" t-out="value"/>
+                                        <t t-if="note['show_variation']">
+                                            <td class="text-end text-nowrap" t-out="note['variation']"/>
+                                            <td class="text-end text-nowrap" t-out="note['variation_pct']"/>
+                                        </t>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </t>
+                    <t t-call="odone_eeff_notas.report_fs_signatures"/>
+                </div>
+            </div>
+        </t>
+    </template>
+
+    <template id="report_fs">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="doc">
+                <t t-call="odone_eeff_notas.report_fs_document" t-lang="doc.company_id.partner_id.lang"/>
+            </t>
+        </t>
+    </template>
+
+</odoo>

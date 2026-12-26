@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <record id="source_sale_order" model="bi.data.source">
+        <field name="name">Pedidos de venta confirmados</field>
+        <field name="model_id" ref="sale.model_sale_order"/>
+        <field name="domain">[('state', 'in', ['sale', 'done'])]</field>
+        <field name="date_field_id" ref="sale.field_sale_order__date_order"/>
+        <field name="description">Pedidos confirmados para análisis por fecha, vendedor, cliente y equipo comercial.</field>
+    </record>
+
+    <record id="source_sale_order_field_user" model="bi.data.source.field">
+        <field name="source_id" ref="source_sale_order"/><field name="field_id" ref="sale.field_sale_order__user_id"/>
+        <field name="label">Vendedor</field><field name="role">dimension</field>
+    </record>
+    <record id="source_sale_order_field_partner" model="bi.data.source.field">
+        <field name="source_id" ref="source_sale_order"/><field name="field_id" ref="sale.field_sale_order__partner_id"/>
+        <field name="label">Cliente</field><field name="role">dimension</field>
+    </record>
+    <record id="source_sale_order_field_team" model="bi.data.source.field">
+        <field name="source_id" ref="source_sale_order"/><field name="field_id" ref="sale.field_sale_order__team_id"/>
+        <field name="label">Equipo comercial</field><field name="role">dimension</field>
+    </record>
+    <record id="source_sale_order_field_state" model="bi.data.source.field">
+        <field name="source_id" ref="source_sale_order"/><field name="field_id" ref="sale.field_sale_order__state"/>
+        <field name="label">Estado</field><field name="role">dimension</field>
+    </record>
+    <record id="source_sale_order_field_date" model="bi.data.source.field">
+        <field name="source_id" ref="source_sale_order"/><field name="field_id" ref="sale.field_sale_order__date_order"/>
+        <field name="label">Fecha del pedido</field><field name="role">dimension</field>
+    </record>
+    <record id="source_sale_order_field_amount" model="bi.data.source.field">
+        <field name="source_id" ref="source_sale_order"/><field name="field_id" ref="sale.field_sale_order__amount_total"/>
+        <field name="label">Total</field><field name="role">measure</field>
+    </record>
+
+    <record id="dashboard_sales_example" model="bi.dashboard">
+        <field name="name">Ventas - tablero de ejemplo</field>
+        <field name="description">Plantilla inicial editable para probar indicadores, gráficas, tablas y filtros de fecha.</field>
+        <field name="user_id" ref="base.user_admin"/>
+        <field name="company_id" eval="False"/>
+        <field name="is_published" eval="True"/>
+    </record>
+
+    <record id="widget_sales_total" model="bi.dashboard.widget">
+        <field name="name">Ventas confirmadas</field><field name="dashboard_id" ref="dashboard_sales_example"/>
+        <field name="data_source_id" ref="source_sale_order"/><field name="widget_type">kpi</field>
+        <field name="measure_field_id" ref="source_sale_order_field_amount"/><field name="aggregation">sum</field>
+        <field name="span">3</field><field name="color">#075fc2</field><field name="currency_field" model="res.company" eval="obj(ref('base.main_company')).currency_id.name"/>
+    </record>
+    <record id="widget_sales_count" model="bi.dashboard.widget">
+        <field name="name">Cantidad de pedidos</field><field name="dashboard_id" ref="dashboard_sales_example"/>
+        <field name="data_source_id" ref="source_sale_order"/><field name="widget_type">kpi</field>
+        <field name="aggregation">count</field><field name="span">3</field><field name="color">#00a878</field>
+    </record>
+    <record id="widget_sales_by_user" model="bi.dashboard.widget">
+        <field name="name">Ventas por vendedor</field><field name="dashboard_id" ref="dashboard_sales_example"/>
+        <field name="data_source_id" ref="source_sale_order"/><field name="widget_type">bar</field>
+        <field name="dimension_field_id" ref="source_sale_order_field_user"/>
+        <field name="measure_field_id" ref="source_sale_order_field_amount"/><field name="aggregation">sum</field>
+        <field name="span">6</field><field name="color">#f26430</field><field name="currency_field" model="res.company" eval="obj(ref('base.main_company')).currency_id.name"/>
+    </record>
+    <record id="widget_sales_by_month" model="bi.dashboard.widget">
+        <field name="name">Evolución mensual</field><field name="dashboard_id" ref="dashboard_sales_example"/>
+        <field name="data_source_id" ref="source_sale_order"/><field name="widget_type">line</field>
+        <field name="dimension_field_id" ref="source_sale_order_field_date"/>
+        <field name="measure_field_id" ref="source_sale_order_field_amount"/><field name="aggregation">sum</field>
+        <field name="date_interval">month</field><field name="span">8</field><field name="color">#075fc2</field>
+        <field name="currency_field" model="res.company" eval="obj(ref('base.main_company')).currency_id.name"/><field name="limit">24</field>
+    </record>
+    <record id="widget_sales_by_state" model="bi.dashboard.widget">
+        <field name="name">Pedidos por estado</field><field name="dashboard_id" ref="dashboard_sales_example"/>
+        <field name="data_source_id" ref="source_sale_order"/><field name="widget_type">doughnut</field>
+        <field name="dimension_field_id" ref="source_sale_order_field_state"/><field name="aggregation">count</field>
+        <field name="span">4</field><field name="color">#7b61ff</field>
+    </record>
+    <record id="widget_sales_by_customer" model="bi.dashboard.widget">
+        <field name="name">Principales clientes</field><field name="dashboard_id" ref="dashboard_sales_example"/>
+        <field name="data_source_id" ref="source_sale_order"/><field name="widget_type">table</field>
+        <field name="dimension_field_id" ref="source_sale_order_field_partner"/>
+        <field name="measure_field_id" ref="source_sale_order_field_amount"/><field name="aggregation">sum</field>
+        <field name="span">12</field><field name="currency_field" model="res.company" eval="obj(ref('base.main_company')).currency_id.name"/><field name="limit">15</field>
+    </record>
+</odoo>

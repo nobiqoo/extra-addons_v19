@@ -167,7 +167,11 @@ class HrConcept(models.Model):
         self._get_total_concepts(
             data_payslip['cr'], total_previous, {'start': date_from_previous, 'end': data_payslip['period'].end}, data_payslip['contract'].id, concepts)
 
-        prov_top25 = total_previous.get('PRV_BRTF_25P', 0)
+        # Los topes mensuales se calculan sobre el acumulado del mes, asi que
+        # el cupo anual disponible se mide antes de las provisiones ya causadas
+        # en ese mismo mes; al final solo se causa la diferencia.
+        prov_top25 = total_previous.get(
+            'PRV_BRTF_25P', 0) - prv_paid.get('PRV_BRTF_25P', 0)
         annual_top25 = uvt_qty_to_top25 * uvt
         logs['annual_top25'] = annual_top25
         max_monthly_top25 = annual_top25 - prov_top25
@@ -182,7 +186,8 @@ class HrConcept(models.Model):
         logs['top25_monthly'] = top25
         logs['top25_total'] = total_top25
 
-        prov_top40 = total_previous.get('PRV_BRTF_40P', 0)
+        prov_top40 = total_previous.get(
+            'PRV_BRTF_40P', 0) - prv_paid.get('PRV_BRTF_40P', 0)
         annual_top40 = uvt_qty_to_top40 * uvt
         logs['annual_top40'] = annual_top40
         max_monthly_top40 = annual_top40 - prov_top40
@@ -366,34 +371,41 @@ class HrConcept(models.Model):
             'overtime_id': None,
         }
 
+    def _get_prima_exempt_25p(self, data_payslip, total_prima):
+        # El tope anual de la renta exenta del 25% (ANNUAL_LIMIT_25P) es uno
+        # solo para salario y prima: a la prima solo le queda el cupo que no
+        # hayan consumido las provisiones PRV_BRTF_25P del año, incluida la de
+        # este recibo (PRV_BRTF_25P se calcula antes que BRTF_PRIMA).
+        uvt = data_payslip['economic_variables']['UVT'][data_payslip['current_year_month']]
+        uvt_qty_to_top25 = data_payslip['economic_variables']['ANNUAL_LIMIT_25P'][data_payslip['current_year_month']]
+        annual_top25 = uvt_qty_to_top25 * uvt
+
+        total_previous = {}
+        date_from_previous = data_payslip['period'].start.replace(month=1, day=1)
+        self._get_total_concepts(
+            data_payslip['cr'], total_previous, {'start': date_from_previous, 'end': data_payslip['period'].end}, data_payslip['contract'].id, ('PRV_BRTF_25P',))
+
+        prov_top25 = total_previous.get('PRV_BRTF_25P', 0) + data_payslip.get('PRV_BRTF_25P', 0)
+        available_top25 = max(annual_top25 - prov_top25, 0)
+
+        return min(total_prima * 0.25, available_top25)
+
     def _BRTF_PRIMA(self, data_payslip):
         if data_payslip['contract'].fiscal_type_id.code == '12' or data_payslip['contract'].apply_procedure_2:
             return
 
-        total_prima = 0
+        # La base es solo la prima de este recibo: la prima pagada en otros
+        # recibos ya tuvo su propia base y retención. No se descuentan bases
+        # BRTF_PRIMA previas: restarlas de la prima bruta mezclaba unidades
+        # (base neta del 25% vs prima bruta) y nóminas antiguas dejaron bases
+        # negativas que inflaban la base de la siguiente prima.
+        total_prima = sum(data_payslip.get(code, 0) for code in ('PRIMA', 'PRIMA_LIQ'))
 
-        for concept_code in ('PRIMA', 'PRIMA_LIQ'):
-            total_prima += data_payslip.get(TPCP, {}).get(concept_code, 0)
-            total_prima += data_payslip.get(concept_code, 0)
-
-        concepts = ('BRTF_PRIMA',)
-        total_previous = {}
-        period_start = data_payslip['period'].start
-        semester_start_month = 1 if period_start.month <= 6 else 7
-        date_from_previous = period_start.replace(
-            month=semester_start_month, day=1)
-        self._get_total_concepts(
-            data_payslip['cr'], total_previous, {'start': date_from_previous, 'end': data_payslip['period'].end}, data_payslip['contract'].id, concepts)
-
-        prv_brtf_prima = total_previous.get('BRTF_PRIMA', 0)
-
-        total_prima -= prv_brtf_prima
-
-        if total_prima == 0:
+        if total_prima <= 0:
             data_payslip['BRTF_PRIMA'] = 0
             return
-        
-        exempt_rent = total_prima * 0.25
+
+        exempt_rent = self._get_prima_exempt_25p(data_payslip, total_prima)
         total = total_prima - exempt_rent
 
         data_payslip['BRTF_PRIMA'] = total

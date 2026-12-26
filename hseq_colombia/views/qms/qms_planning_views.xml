@@ -1,0 +1,381 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- ================================================================ Procesos -->
+    <record id="view_qms_process_kanban" model="ir.ui.view">
+        <field name="name">qms.process.kanban</field>
+        <field name="model">qms.process</field>
+        <field name="arch" type="xml">
+            <kanban default_group_by="process_type" group_create="0" group_delete="0" group_edit="0"
+                    records_draggable="0">
+                <field name="color"/>
+                <templates>
+                    <t t-name="card" class="flex-row">
+                        <main>
+                            <div class="d-flex">
+                                <field name="code" class="text-muted me-2"/>
+                                <field name="name" class="fw-bold"/>
+                            </div>
+                            <div class="small text-muted"><field name="leader_id"/></div>
+                            <div class="d-flex gap-2 small mt-1">
+                                <span title="Documentos"><i class="fa fa-file-text-o"/> <field name="document_count"/></span>
+                                <span title="Riesgos"><i class="fa fa-exclamation-triangle"/> <field name="risk_count"/></span>
+                                <span title="Oportunidades"><i class="fa fa-lightbulb-o"/> <field name="opportunity_count"/></span>
+                                <span title="Indicadores"><i class="fa fa-bar-chart"/> <field name="kpi_count"/></span>
+                                <span title="Acciones abiertas"><i class="fa fa-tasks"/> <field name="open_action_count"/></span>
+                            </div>
+                        </main>
+                    </t>
+                </templates>
+            </kanban>
+        </field>
+    </record>
+
+    <record id="view_qms_process_list" model="ir.ui.view">
+        <field name="name">qms.process.list</field>
+        <field name="model">qms.process</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="sequence" widget="handle"/>
+                <field name="code"/>
+                <field name="name"/>
+                <field name="process_type"/>
+                <field name="parent_id" optional="hide"/>
+                <field name="leader_id"/>
+                <field name="document_count"/>
+                <field name="risk_count"/>
+                <field name="kpi_achieved_rate" widget="progressbar"/>
+                <field name="company_id" groups="base.group_multi_company" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_qms_process_form" model="ir.ui.view">
+        <field name="name">qms.process.form</field>
+        <field name="model">qms.process</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_open_documents" type="object" class="oe_stat_button" icon="fa-file-text-o">
+                            <field name="document_count" widget="statinfo" string="Documentos"/>
+                        </button>
+                        <button name="action_open_risks" type="object" class="oe_stat_button" icon="fa-exclamation-triangle">
+                            <field name="risk_count" widget="statinfo" string="Riesgos"/>
+                        </button>
+                        <button name="action_open_kpis" type="object" class="oe_stat_button" icon="fa-bar-chart">
+                            <field name="kpi_count" widget="statinfo" string="Indicadores"/>
+                        </button>
+                        <button name="action_open_actions" type="object" class="oe_stat_button" icon="fa-tasks">
+                            <field name="open_action_count" widget="statinfo" string="Acciones"/>
+                        </button>
+                        <button name="action_open_pnc" type="object" class="oe_stat_button" icon="fa-ban">
+                            <field name="pnc_count" widget="statinfo" string="PNC"/>
+                        </button>
+                        <button name="action_open_complaints" type="object" class="oe_stat_button" icon="fa-comments">
+                            <field name="complaint_count" widget="statinfo" string="PQRS"/>
+                        </button>
+                        <button name="action_open_supplier_evaluations" type="object" class="oe_stat_button" icon="fa-star-half-o"
+                                invisible="supplier_evaluation_count == 0">
+                            <field name="supplier_evaluation_count" widget="statinfo" string="Eval. proveedores"/>
+                        </button>
+                    </div>
+                    <widget name="web_ribbon" title="Archivado" bg_color="text-bg-danger" invisible="active"/>
+                    <div class="oe_title">
+                        <field name="code" placeholder="Código" class="text-muted"/>
+                        <h1><field name="name" placeholder="Nombre del proceso"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="process_type"/>
+                            <field name="parent_id"/>
+                            <field name="leader_id"/>
+                            <field name="leader_user_id"/>
+                        </group>
+                        <group>
+                            <field name="kpi_achieved_rate" widget="progressbar"/>
+                            <field name="opportunity_count"/>
+                            <field name="active" invisible="1"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <group>
+                        <field name="objective"/>
+                        <field name="scope"/>
+                    </group>
+                    <notebook>
+                        <page string="Caracterización" name="characterization">
+                            <group>
+                                <group string="Proveedores y entradas">
+                                    <field name="supplier_info" nolabel="1" colspan="2" placeholder="Proveedores internos o externos"/>
+                                    <field name="input_info" nolabel="1" colspan="2" placeholder="Entradas"/>
+                                </group>
+                                <group string="Salidas y clientes">
+                                    <field name="output_info" nolabel="1" colspan="2" placeholder="Salidas"/>
+                                    <field name="customer_info" nolabel="1" colspan="2" placeholder="Clientes internos o externos"/>
+                                </group>
+                            </group>
+                            <label for="activity_plan"/>
+                            <field name="activity_plan" placeholder="Planear: ... Hacer: ... Verificar: ... Actuar: ..."/>
+                            <group>
+                                <field name="resource_info"/>
+                                <field name="control_info"/>
+                                <field name="legal_requirements"/>
+                                <field name="stakeholder_ids" widget="many2many_tags"/>
+                            </group>
+                        </page>
+                        <page string="Documentos" name="documents">
+                            <field name="document_ids" context="{'default_process_id': id}">
+                                <list>
+                                    <field name="code"/>
+                                    <field name="name"/>
+                                    <field name="version"/>
+                                    <field name="document_type"/>
+                                    <field name="state" widget="badge"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Indicadores" name="kpis">
+                            <field name="kpi_ids" context="{'default_process_id': id, 'default_management_system': 'quality'}">
+                                <list>
+                                    <field name="name"/>
+                                    <field name="indicator"/>
+                                    <field name="target_value"/>
+                                    <field name="last_value"/>
+                                    <field name="achieved"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Subprocesos" name="children" invisible="not child_ids">
+                            <field name="child_ids" readonly="1"/>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_qms_process_search" model="ir.ui.view">
+        <field name="name">qms.process.search</field>
+        <field name="model">qms.process</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name" filter_domain="['|', ('name', 'ilike', self), ('code', 'ilike', self)]"/>
+                <field name="leader_id"/>
+                <filter name="archived" string="Archivados" domain="[('active', '=', False)]"/>
+                <group>
+                    <filter name="group_type" string="Tipo" context="{'group_by': 'process_type'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_qms_process" model="ir.actions.act_window">
+        <field name="name">Mapa de procesos</field>
+        <field name="res_model">qms.process</field>
+        <field name="view_mode">kanban,list,form</field>
+        <field name="help" type="html"><p class="o_view_nocontent_smiling_face">Cree los procesos del SGC</p>
+            <p>Estratégicos, misionales, de apoyo y de evaluación, cada uno con su líder, caracterización, documentos, riesgos e indicadores (ISO 9001, 4.4).</p></field>
+    </record>
+
+
+    <!-- ===================================================== Contexto -->
+    <record id="view_qms_context_list" model="ir.ui.view">
+        <field name="name">qms.context.analysis.list</field>
+        <field name="model">qms.context.analysis</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="analysis_type"/>
+                <field name="date"/>
+                <field name="next_review_date"/>
+                <field name="pending_lines"/>
+                <field name="state" widget="badge" decoration-success="state == 'approved'" decoration-muted="state == 'obsolete'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_qms_context_form" model="ir.ui.view">
+        <field name="name">qms.context.analysis.form</field>
+        <field name="model">qms.context.analysis</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_generate_risks" type="object" string="Generar riesgos y oportunidades"
+                            class="btn-primary" invisible="pending_lines == 0"/>
+                    <button name="action_approve" type="object" string="Aprobar" invisible="state != 'draft'"
+                            groups="hseq_colombia.group_qms_manager,hseq_colombia.group_ems_manager"/>
+                    <button name="action_new_version" type="object" string="Nueva revisión" invisible="state != 'approved'"/>
+                    <button name="action_reset" type="object" string="Volver a borrador" invisible="state != 'approved'"
+                            groups="hseq_colombia.group_qms_manager,hseq_colombia.group_ems_manager"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_open_risks" type="object" class="oe_stat_button" icon="fa-exclamation-triangle"
+                                string="Riesgos y oportunidades"/>
+                    </div>
+                    <div class="oe_title"><h1><field name="name" placeholder="Ej.: Contexto estratégico 2027"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="management_system"/>
+                            <field name="analysis_type" widget="radio" options="{'horizontal': true}"/>
+                            <field name="date"/>
+                            <field name="responsible_id"/>
+                            <field name="process_ids" widget="many2many_tags"/>
+                        </group>
+                        <group>
+                            <field name="review_frequency"/>
+                            <field name="next_review_date"/>
+                            <field name="pending_lines"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Factores" name="lines">
+                            <field name="line_ids">
+                                <list editable="bottom" decoration-danger="category in ('weakness', 'threat') or pestel_effect == 'negative'"
+                                      decoration-success="category in ('strength', 'opportunity') or pestel_effect == 'positive'">
+                                    <field name="analysis_type" column_invisible="1"/>
+                                    <field name="sequence" widget="handle"/>
+                                    <field name="category"/>
+                                    <field name="origin"/>
+                                    <field name="pestel_effect" column_invisible="parent.analysis_type != 'pestel'"/>
+                                    <field name="name"/>
+                                    <field name="impact"/>
+                                    <field name="process_id"/>
+                                    <field name="needs_risk" column_invisible="1"/>
+                                    <field name="risk_id"/>
+                                    <button name="action_create_risk" type="object" icon="fa-plus-circle"
+                                            title="Crear riesgo u oportunidad" invisible="risk_id or not needs_risk"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Estrategias y conclusiones" name="conclusions">
+                            <field name="conclusions"/>
+                        </page>
+                        <page string="Acciones" name="actions">
+                            <field name="action_ids" context="{'default_context_analysis_id': id, 'default_management_system': 'quality', 'default_company_id': company_id}">
+                                <list editable="bottom">
+                                    <field name="name"/><field name="action_type"/><field name="assigned_to"/>
+                                    <field name="due_date"/><field name="state"/><field name="company_id" column_invisible="1"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_qms_context" model="ir.actions.act_window">
+        <field name="name">Contexto de la organización</field>
+        <field name="res_model">qms.context.analysis</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('management_system', 'in', ('quality', 'integrated'))]</field>
+        <field name="context">{'default_management_system': 'quality'}</field>
+        <field name="help" type="html"><p class="o_view_nocontent_smiling_face">Registre el análisis DOFA o PESTEL</p>
+            <p>Cada debilidad o amenaza se convierte en un riesgo, y cada fortaleza u oportunidad en una oportunidad, en la matriz de riesgos (ISO 9001, 4.1 y 6.1).</p></field>
+    </record>
+
+    <!-- ============================================== Partes interesadas -->
+    <record id="view_qms_stakeholder_list" model="ir.ui.view">
+        <field name="name">qms.stakeholder.list</field>
+        <field name="model">qms.stakeholder</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="stakeholder_type"/>
+                <field name="relevance"/>
+                <field name="followup_frequency"/>
+                <field name="last_review_date"/>
+                <field name="compliance_status" widget="badge" decoration-success="compliance_status == 'compliant'"
+                       decoration-warning="compliance_status == 'partial'" decoration-danger="compliance_status == 'non_compliant'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_qms_stakeholder_form" model="ir.ui.view">
+        <field name="name">qms.stakeholder.form</field>
+        <field name="model">qms.stakeholder</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="management_system"/>
+                            <field name="stakeholder_type"/>
+                            <field name="relevance"/>
+                            <field name="partner_category_id"/>
+                            <field name="partner_ids" widget="many2many_tags"/>
+                        </group>
+                        <group>
+                            <field name="followup_frequency"/>
+                            <field name="last_review_date"/>
+                            <field name="communication_method"/>
+                            <field name="compliance_status"/>
+                            <field name="process_ids" widget="many2many_tags"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <field name="requirement_ids">
+                        <list editable="bottom" decoration-danger="status == 'non_compliant'" decoration-success="status == 'compliant'">
+                            <field name="sequence" widget="handle"/>
+                            <field name="name"/>
+                            <field name="requirement_type"/>
+                            <field name="is_qms_requirement"/>
+                            <field name="is_compliance_obligation" optional="hide"/>
+                            <field name="regulation_id" optional="hide"/>
+                            <field name="how_addressed"/>
+                            <field name="process_id"/>
+                            <field name="status"/>
+                            <field name="evidence" optional="hide"/>
+                        </list>
+                    </field>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_qms_stakeholder" model="ir.actions.act_window">
+        <field name="name">Partes interesadas</field>
+        <field name="res_model">qms.stakeholder</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('management_system', 'in', ('quality', 'integrated'))]</field>
+        <field name="context">{'default_management_system': 'quality'}</field>
+    </record>
+
+    <!-- ============================================== Matriz de comunicaciones -->
+    <record id="view_qms_communication_list" model="ir.ui.view">
+        <field name="name">qms.communication.list</field>
+        <field name="model">qms.communication</field>
+        <field name="arch" type="xml">
+            <list editable="bottom">
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="direction"/>
+                <field name="management_system" optional="hide"/>
+                <field name="process_id"/>
+                <field name="sender_id"/>
+                <field name="audience"/>
+                <field name="stakeholder_id" optional="hide"/>
+                <field name="when"/>
+                <field name="channel"/>
+                <field name="record" optional="show"/>
+                <field name="company_id" column_invisible="1"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="action_qms_communication" model="ir.actions.act_window">
+        <field name="name">Matriz de comunicaciones</field>
+        <field name="res_model">qms.communication</field>
+        <field name="view_mode">list</field>
+        <field name="domain">[('management_system', 'in', ('quality', 'integrated'))]</field>
+        <field name="context">{'default_management_system': 'quality'}</field>
+        <field name="help" type="html"><p class="o_view_nocontent_smiling_face">Defina qué, cuándo, a quién, cómo y quién comunica (ISO 9001, 7.4)</p></field>
+    </record>
+</odoo>

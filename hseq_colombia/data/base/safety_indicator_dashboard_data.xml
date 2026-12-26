@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <record id="board_sst_operation" model="safety.dashboard.board">
+            <field name="name">Operación SST</field>
+            <field name="sequence">20</field>
+            <field name="description">Eventos, acciones, inspecciones y EPP</field>
+        </record>
+        <record id="chart_open_events" model="safety.dashboard.chart">
+            <field name="name">Eventos abiertos</field>
+            <field name="board_id" ref="board_sst_operation"/>
+            <field name="sequence">10</field>
+            <field name="chart_type">kpi</field>
+            <field name="size">sm</field>
+            <field name="model_name">safety.incident</field>
+            <field name="aggregator">count</field>
+            <field name="decimals">0</field>
+            <field name="months_back">0</field>
+            <field name="domain">[('state', 'in', ('draft', 'investigating', 'action'))]</field>
+        </record>
+        <record id="chart_overdue_actions" model="safety.dashboard.chart">
+            <field name="name">Acciones vencidas</field>
+            <field name="board_id" ref="board_sst_operation"/>
+            <field name="sequence">20</field>
+            <field name="chart_type">kpi</field>
+            <field name="size">sm</field>
+            <field name="model_name">safety.action</field>
+            <field name="aggregator">count</field>
+            <field name="decimals">0</field>
+            <field name="months_back">0</field>
+            <field name="domain">[('is_overdue', '=', True)]</field>
+        </record>
+        <record id="chart_actions_state" model="safety.dashboard.chart">
+            <field name="name">Acciones por estado</field>
+            <field name="board_id" ref="board_sst_operation"/>
+            <field name="sequence">30</field>
+            <field name="chart_type">doughnut</field>
+            <field name="size">sm</field>
+            <field name="model_name">safety.action</field>
+            <field name="aggregator">count</field>
+            <field name="groupby_field_id" ref="field_safety_action__state"/>
+            <field name="decimals">0</field>
+            <field name="months_back">0</field>
+        </record>
+        <record id="chart_events_month" model="safety.dashboard.chart">
+            <field name="name">Eventos por mes y tipo</field>
+            <field name="board_id" ref="board_sst_operation"/>
+            <field name="sequence">40</field>
+            <field name="chart_type">bar</field>
+            <field name="size">lg</field>
+            <field name="model_name">safety.incident</field>
+            <field name="aggregator">count</field>
+            <field name="groupby_field_id" ref="field_safety_incident__date"/>
+            <field name="interval">month</field>
+            <field name="series_field_id" ref="field_safety_incident__incident_type"/>
+            <field name="stacked" eval="True"/>
+            <field name="date_field_id" ref="field_safety_incident__date"/>
+            <field name="months_back">12</field>
+            <field name="decimals">0</field>
+            <field name="domain">[('state', '!=', 'cancelled')]</field>
+        </record>
+        <record id="chart_inspection_compliance" model="safety.dashboard.chart">
+            <field name="name">Cumplimiento de inspecciones (%)</field>
+            <field name="board_id" ref="board_sst_operation"/>
+            <field name="sequence">50</field>
+            <field name="chart_type">line</field>
+            <field name="size">md</field>
+            <field name="model_name">safety.inspection</field>
+            <field name="aggregator">avg</field>
+            <field name="measure_field_id" ref="field_safety_inspection__compliance_rate"/>
+            <field name="groupby_field_id" ref="field_safety_inspection__date"/>
+            <field name="interval">month</field>
+            <field name="date_field_id" ref="field_safety_inspection__date"/>
+            <field name="months_back">12</field>
+            <field name="domain">[('state', '=', 'done')]</field>
+            <field name="unit">%</field>
+            <field name="target_value">90</field>
+            <field name="target_mode">min</field>
+            <field name="target_label">Meta (ejemplo, ajústela)</field>
+        </record>
+        <record id="chart_events_cost" model="safety.dashboard.chart">
+            <field name="name">Costo de los eventos por mes</field>
+            <field name="board_id" ref="board_sst_operation"/>
+            <field name="sequence">60</field>
+            <field name="chart_type">bar</field>
+            <field name="size">md</field>
+            <field name="model_name">safety.incident</field>
+            <field name="aggregator">sum</field>
+            <field name="measure_field_id" ref="field_safety_incident__total_cost"/>
+            <field name="groupby_field_id" ref="field_safety_incident__date"/>
+            <field name="interval">month</field>
+            <field name="date_field_id" ref="field_safety_incident__date"/>
+            <field name="months_back">12</field>
+            <field name="decimals">0</field>
+        </record>
+        <record id="chart_ppe_month" model="safety.dashboard.chart">
+            <field name="name">EPP entregado por tipo de motivo</field>
+            <field name="board_id" ref="board_sst_operation"/>
+            <field name="sequence">70</field>
+            <field name="chart_type">pie</field>
+            <field name="size">sm</field>
+            <field name="model_name">safety.ppe.assignment</field>
+            <field name="aggregator">sum</field>
+            <field name="measure_field_id" ref="field_safety_ppe_assignment__quantity"/>
+            <field name="groupby_field_id" ref="field_safety_ppe_assignment__reason"/>
+            <field name="date_field_id" ref="field_safety_ppe_assignment__issue_date"/>
+            <field name="months_back">12</field>
+            <field name="decimals">0</field>
+            <field name="domain">[('state', '!=', 'draft')]</field>
+        </record>
+    </data>
+</odoo>

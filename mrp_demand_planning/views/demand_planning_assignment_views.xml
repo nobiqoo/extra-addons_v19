@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="demand_planning_assignment_view_list" model="ir.ui.view">
+        <field name="name">demand.planning.assignment.list</field>
+        <field name="model">demand.planning.assignment</field>
+        <field name="arch" type="xml">
+            <list editable="bottom">
+                <field name="sequence" widget="handle"/>
+                <field name="level"/>
+                <field name="categ_id"/>
+                <field name="abc_class"/>
+                <field name="xyz_class"/>
+                <field name="product_id"/>
+                <field name="warehouse_id"/>
+                <field name="profile_id"/>
+                <field name="company_id" groups="base.group_multi_company" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="demand_planning_assignment_view_search" model="ir.ui.view">
+        <field name="name">demand.planning.assignment.search</field>
+        <field name="model">demand.planning.assignment</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="profile_id"/>
+                <field name="product_id"/>
+                <field name="categ_id"/>
+                <filter name="group_level" string="Nivel" context="{'group_by': 'level'}"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_demand_planning_assignment" model="ir.actions.act_window">
+        <field name="name">Asignación de perfiles</field>
+        <field name="res_model">demand.planning.assignment</field>
+        <field name="view_mode">list</field>
+        <field name="context">{'search_default_group_level': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Asigne perfiles a sus productos</p>
+            <p>Gana el nivel más específico: producto por almacén, producto, segmento ABC/XYZ, categoría
+                (la más cercana) y por último la compañía. Deje todos los criterios vacíos para el perfil por
+                defecto de la compañía.</p>
+        </field>
+    </record>
+
+</odoo>

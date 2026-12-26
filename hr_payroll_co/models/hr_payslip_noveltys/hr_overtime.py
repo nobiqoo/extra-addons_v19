@@ -9,6 +9,7 @@ class HrOvertime(models.Model):
     _description = 'Hora Extra'
     _order = 'name'
 
+    name = fields.Char(string='Secuencia de horas extras')
     overtime_type_id = fields.Many2one(
         comodel_name='hr.overtime.type', string='Categoría Hora Extra', required=True)
     qty = fields.Float(string='Cantidad', required=True)

@@ -41,6 +41,40 @@ class PaymentReceiptReport(models.AbstractModel):
             [('student_ids', 'in', subject_ids)],
             limit=1, order='write_date desc')
 
+    def _wk_schedule_without_day(self, klass):
+        """Horario de la clase sin el día de la semana.
+
+        Sesión 12-nov-2026: en el recibo el cliente no quiere el día, solo la
+        franja («08:00-10:00»); si la clase tiene varios días con la misma
+        franja, esta sale una sola vez.
+        """
+        slots = []
+        for line in klass.weekly_schedule_ids:
+            if not line.timeslot_id:
+                continue
+            label = "%s-%s" % (
+                line._format_time_label(line.timeslot_id.start_time),
+                line._format_time_label(line.timeslot_id.end_time))
+            if label not in slots:
+                slots.append(label)
+        return ', '.join(slots)
+
+    def _wk_company_header(self, company):
+        """Ciudad, país y NIT con dígito de verificación del encabezado.
+
+        El dígito de verificación (l10n_co_verification_code, módulo
+        l10n_co_data_bloodo) solo se usa si el campo existe en la base.
+        """
+        partner = company.partner_id
+        place = ' - '.join(filter(None, [
+            (partner.city or '').upper(), (partner.country_id.name or '').upper()]))
+        nit = company.vat or ''
+        dv = ('l10n_co_verification_code' in partner._fields
+              and partner.l10n_co_verification_code)
+        if nit and dv and '-' not in nit:
+            nit = '%s-%s' % (nit, dv)
+        return {'place': place, 'nit': nit}
+
     def _get_report_values(self, docids, data=None):
         # sudo(): quien imprime la tirilla no necesariamente tiene acceso
         # de lectura a account.payment/account.partial.reconcile (ver
@@ -104,6 +138,8 @@ class PaymentReceiptReport(models.AbstractModel):
                 'student': fee_slip.student_id,
                 'enrollment': enrollment,
                 'school_class': self._wk_find_student_class(enrollment),
+                'schedule': False,
+                'header': self._wk_company_header(move.company_id),
                 'installment_plan': installment_plan,
                 'pending_lines': pending_lines,
                 'concept_lines': concept_lines,
@@ -111,6 +147,8 @@ class PaymentReceiptReport(models.AbstractModel):
                 'payment_method_name': payment_method_name,
                 'observaciones': observaciones,
             }
+            wk_data[move.id]['schedule'] = self._wk_schedule_without_day(
+                wk_data[move.id]['school_class'])
         return {
             'doc_ids': docids,
             'doc_model': 'account.move',

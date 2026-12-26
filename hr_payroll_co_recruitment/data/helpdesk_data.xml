@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <record id="helpdesk_stage_requisition_new" model="helpdesk.stage">
+            <field name="name">Nueva / En revisión RH</field>
+            <field name="sequence">1</field>
+        </record>
+        <record id="helpdesk_stage_requisition_approval" model="helpdesk.stage">
+            <field name="name">En aprobación</field>
+            <field name="sequence">2</field>
+        </record>
+        <record id="helpdesk_stage_requisition_recruiting" model="helpdesk.stage">
+            <field name="name">En proceso</field>
+            <field name="sequence">3</field>
+        </record>
+        <record id="helpdesk_stage_requisition_solved" model="helpdesk.stage">
+            <field name="name">Resuelta</field>
+            <field name="sequence">4</field>
+            <field name="fold" eval="True"/>
+        </record>
+        <record id="helpdesk_stage_requisition_cancelled" model="helpdesk.stage">
+            <field name="name">Cancelada</field>
+            <field name="sequence">5</field>
+            <field name="fold" eval="True"/>
+        </record>
+
+        <record id="helpdesk_team_personnel_requisition" model="helpdesk.team">
+            <field name="name">Requisiciones de personal</field>
+            <field name="use_personnel_requisition" eval="True"/>
+            <field name="stage_ids" eval="[(6, 0, [
+                ref('helpdesk_stage_requisition_new'),
+                ref('helpdesk_stage_requisition_approval'),
+                ref('helpdesk_stage_requisition_recruiting'),
+                ref('helpdesk_stage_requisition_solved'),
+                ref('helpdesk_stage_requisition_cancelled'),
+            ])]"/>
+            <field name="requisition_stage_map_ids" eval="[(5, 0, 0),
+                (0, 0, {'state': 'draft', 'stage_id': ref('helpdesk_stage_requisition_new')}),
+                (0, 0, {'state': 'to_approve_hr', 'stage_id': ref('helpdesk_stage_requisition_approval')}),
+                (0, 0, {'state': 'to_approve_final', 'stage_id': ref('helpdesk_stage_requisition_approval')}),
+                (0, 0, {'state': 'recruiting', 'stage_id': ref('helpdesk_stage_requisition_recruiting')}),
+                (0, 0, {'state': 'done', 'stage_id': ref('helpdesk_stage_requisition_solved')}),
+                (0, 0, {'state': 'rejected', 'stage_id': ref('helpdesk_stage_requisition_cancelled')}),
+                (0, 0, {'state': 'cancel', 'stage_id': ref('helpdesk_stage_requisition_cancelled')}),
+            ]"/>
+        </record>
+    </data>
+</odoo>

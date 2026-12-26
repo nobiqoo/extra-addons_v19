@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<odoo>
+    <record id="account_analytic_line_tree_managment" model="ir.ui.view">
+        <field name="name">account.analytic.line.tree.managment</field>
+        <field name="model">account.analytic.line</field>
+        <field name="arch" type="xml">
+            <list editable="bottom" create="false" edit="false" import="false">
+                <field name="company_id" column_invisible="1" />
+                <field name="employee_id" />
+                <field name="task_id" />
+                <field name="helpdesk_ticket_id" />
+                <field name="project_id" />
+                <field name="name" string="Descripción"/>
+                <field name="date" />
+                <field name="unit_amount" widget="timesheet_uom"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="account_analytic_line_search_managment" model="ir.ui.view">
+        <field name="name">account.analytic.line.search.managment</field>
+        <field name="model">account.analytic.line</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="employee_id" />
+                <field name="task_id" />
+                <field name="helpdesk_ticket_id" />
+                <field name="project_id" />
+                <field name="date" />
+                <separator/>
+                <filter name="filter_tasks" string="Tareas" domain="[('task_id','!=',False)]" help="Mostrar solo tareas" />
+                <filter name="filter_tickets" string="Tickets" domain="[('helpdesk_ticket_id','!=',False)]" help="Mostrar solo tickets" />
+                <separator invisible="1"/>
+                <filter string="Hoy" name="today_register" domain="[('date', '=', 'today')]" help="Solo hoy"/>
+                <filter string="Fecha" name="date" date="date"/>
+                <group>
+                    <filter string="Empleado" name="employees" context="{'group_by':'employee_id'}" />
+                    <filter string="Tarea" name="tasks" context="{'group_by':'task_id'}"/>
+                    <filter string="Ticket" name="tickets" context="{'group_by':'helpdesk_ticket_id'}" />
+                    <filter string="Proyecto" name="projects" context="{'group_by':'project_id'}" />
+                    <filter string="Fecha" name="date" context="{'group_by':'date'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_developer_analytic_management" model="ir.actions.act_window">
+        <field name="name">Registro de horas</field>
+        <field name="res_model">account.analytic.line</field>
+        <field name="view_mode">list</field>
+        <field name="search_view_id" ref="project_odone.account_analytic_line_search_managment"/>
+        <field name="view_ids" eval="[(5, 0, 0),
+            (0, 0, {'view_mode': 'list', 'view_id': ref('project_odone.account_analytic_line_tree_managment')})]" />
+        <field name="domain">['|',('helpdesk_ticket_id','!=',False), ('task_id', '!=', False)]</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Asignaciones de Tareas
+            </p>
+        </field>
+    </record>
+    
+    <menuitem
+        name="Registro de horas"
+        id="developer_analytic_management"
+        parent="project_odone.menu_task_management"
+        action="action_developer_analytic_management"
+        sequence="6" />
+</odoo>

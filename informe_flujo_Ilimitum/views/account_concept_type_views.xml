@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="view_account_concept_type_list" model="ir.ui.view">
+        <field name="name">account.concept.type.list</field>
+        <field name="model">account.concept.type</field>
+        <field name="arch" type="xml">
+            <list decoration-bf="not parent_id">
+                <field name="sequence" widget="handle"/>
+                <field name="complete_name" string="Tipo de Concepto"/>
+                <field name="parent_id"/>
+                <field name="level"/>
+                <field name="account_count"/>
+                <field name="company_id" groups="base.group_multi_company"/>
+                <field name="active" invisible="1"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_account_concept_type_form" model="ir.ui.view">
+        <field name="name">account.concept.type.form</field>
+        <field name="model">account.concept.type</field>
+        <field name="arch" type="xml">
+            <form string="Tipo de Concepto Presupuestal">
+                <sheet>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1><field name="name" placeholder="Ej. Ingresos, Recaudos del Mes, Tasa..."/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="parent_id"/>
+                            <field name="level" readonly="1"/>
+                            <field name="sequence"/>
+                        </group>
+                        <group>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="active"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Cuentas Contables">
+                            <p class="text-muted" invisible="not child_ids">
+                                Este concepto tiene sub-conceptos: las cuentas contables
+                                solo deben asociarse al último nivel (hijo final).
+                            </p>
+                            <field name="account_ids" invisible="child_ids" widget="many2many">
+                                <list>
+                                    <field name="code"/>
+                                    <field name="name"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Sub-conceptos" invisible="not child_ids">
+                            <field name="child_ids" readonly="1">
+                                <list>
+                                    <field name="complete_name" string="Tipo de Concepto"/>
+                                    <field name="level"/>
+                                    <field name="account_count"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_account_concept_type_search" model="ir.ui.view">
+        <field name="name">account.concept.type.search</field>
+        <field name="model">account.concept.type</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="complete_name" string="Tipo de Concepto"/>
+                <field name="parent_id"/>
+                <filter name="filter_active" string="Activos" domain="[('active', '=', True)]"/>
+                <filter name="filter_inactive" string="Inactivos" domain="[('active', '=', False)]"/>
+                <filter name="filter_root" string="Raíces" domain="[('parent_id', '=', False)]"/>
+                <group>
+                    <filter name="groupby_parent" string="Concepto Padre" context="{'group_by': 'parent_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_account_concept_type" model="ir.actions.act_window">
+        <field name="name">Tipos de Concepto Presupuestal</field>
+        <field name="res_model">account.concept.type</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'default_active': True}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Crea el primer Tipo de Concepto Presupuestal
+            </p>
+            <p>
+                Los Tipos de Concepto se organizan de forma jerárquica (Concepto
+                Padre / Hijo) y se usan para agrupar el Informe de Flujo de Caja
+                Presupuestal. Las cuentas contables solo deben asociarse al
+                último nivel de la jerarquía.
+            </p>
+        </field>
+    </record>
+
+    <menuitem id="menu_account_concept_type"
+              name="Tipos de Concepto Presupuestal"
+              action="action_account_concept_type"
+              parent="account.account_account_menu"
+              sequence="60"/>
+
+</odoo>

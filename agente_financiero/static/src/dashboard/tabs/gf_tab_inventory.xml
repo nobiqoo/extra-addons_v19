@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <t t-name="agente_financiero.GfTabInventory">
+        <div class="o_gf_tab o_gf_tab_inventory">
+            <div t-if="!inventory" class="alert alert-info">
+                <i class="fa fa-info-circle me-2" aria-hidden="true"/>
+                El análisis de inventario se calcula para la empresa completa: quita el filtro analítico para verlo.
+            </div>
+            <div t-elif="!inventory.available" class="text-center text-muted py-5">
+                <i class="fa fa-cubes fa-3x mb-3" aria-hidden="true"/>
+                <p class="lead mb-0">Requiere el módulo de Inventario.</p>
+            </div>
+            <t t-else="">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                    <div class="text-muted small">
+                        Valor total del inventario: <b class="text-body" t-esc="inventory.total_value_fmt"/>
+                        <t t-if="inventory.slow_value_fmt"> · para vender o liquidar: <b class="text-body" t-esc="inventory.slow_value_fmt"/></t>
+                        <t t-if="lastRefresh"> · calculado el <t t-esc="lastRefresh"/></t>
+                    </div>
+                    <button class="btn btn-sm btn-secondary" t-att-disabled="props.refreshing" t-on-click="() => props.api.refreshInventory()">
+                        <i class="fa fa-refresh me-1" t-att-class="{'fa-spin': props.refreshing}" aria-hidden="true"/>Recalcular inventario
+                    </button>
+                </div>
+
+                <!-- Signals -->
+                <h2 class="o_gf_section_title">¿Qué hacer con el inventario?</h2>
+                <div class="o_gf_grid o_gf_grid_tiles mb-3">
+                    <t t-foreach="inventory.signals or []" t-as="signal" t-key="signal.code">
+                        <div class="o_gf_card o_gf_signal card p-3" t-att-class="signalStyle(signal.code).cls"
+                             role="button" tabindex="0" t-att-title="signalTitle(signal)"
+                             t-on-click="() => this.openSignal(signal)"
+                             t-on-keydown="(ev) => this.onSignalKeydown(ev, signal)">
+                            <div class="d-flex align-items-center gap-2">
+                                <i t-attf-class="fa {{signalStyle(signal.code).icon}} fa-lg {{signalStyle(signal.code).text}}" aria-hidden="true"/>
+                                <span class="fw-semibold" t-esc="signal.name"/>
+                            </div>
+                            <div class="d-flex align-items-baseline gap-2 mt-2">
+                                <span class="fs-3 fw-bold" t-esc="signal.count"/>
+                                <span class="small text-muted">productos</span>
+                            </div>
+                            <div class="small text-muted"><t t-esc="signal.value_fmt"/> en inventario</div>
+                        </div>
+                    </t>
+                </div>
+
+                <div class="row g-3">
+                    <div class="col-12 col-xl-5">
+                        <div class="o_gf_card card h-100">
+                            <div class="card-body">
+                                <h2 class="o_gf_section_title mb-0">Matriz ABC-XYZ</h2>
+                                <p class="small text-muted mb-2">
+                                    A, B y C ordenan los productos por cuánto venden; X, Y y Z por qué tan estable es su demanda.
+                                    Cada casilla muestra cuántos productos hay y su valor en inventario.
+                                </p>
+                                <GfChart option="abcOption" height="300" symbol="symbol" ariaLabel="'ABC-XYZ'"/>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-12 col-xl-7">
+                        <div class="o_gf_card card h-100">
+                            <div class="card-body">
+                                <h2 class="o_gf_section_title mb-0">Días de cobertura por bodega</h2>
+                                <p class="small text-muted mb-2">
+                                    Cuántos días alcanza el inventario al ritmo de salidas de los últimos 90 días (los 15 productos de mayor valor).
+                                    Rojo: se puede agotar; azul: sobra inventario.
+                                </p>
+                                <GfChart t-if="heatOption" option="heatOption" height="heatHeight"/>
+                                <div t-else="" class="text-muted text-center py-5">Sin datos de existencias por bodega.</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div t-if="inventory.trm" class="o_gf_card card mt-3">
+                    <div class="card-body">
+                        <div class="d-flex flex-wrap justify-content-between gap-2">
+                            <div>
+                                <h2 class="o_gf_section_title mb-0">TRM y costo de reponer lo importado</h2>
+                                <p class="small text-muted mb-2">
+                                    Arriba, la tasa de cambio del último año. Abajo, cuánto costaría hoy reponer el inventario importado con cada TRM, frente a su costo en libros.
+                                </p>
+                            </div>
+                            <div class="d-flex gap-3 text-nowrap">
+                                <div>
+                                    <div class="small text-muted">TRM hoy</div>
+                                    <div class="fw-bold" t-esc="fmtTrm(inventory.trm.trm)"/>
+                                </div>
+                                <div>
+                                    <div class="small text-muted">Promedio 90 días</div>
+                                    <div class="fw-bold" t-esc="fmtTrm(inventory.trm.avg90)"/>
+                                </div>
+                                <div t-if="inventory.trm.budget">
+                                    <div class="small text-muted">Presupuestada</div>
+                                    <div class="fw-bold" t-esc="fmtTrm(inventory.trm.budget)"/>
+                                </div>
+                            </div>
+                        </div>
+                        <GfChart t-if="trmOption" option="trmOption" height="420" symbol="symbol" ariaLabel="'TRM'"/>
+                        <div t-else="" class="text-muted text-center py-4">No hay historial de tasas de cambio.</div>
+                    </div>
+                </div>
+            </t>
+        </div>
+    </t>
+
+</templates>

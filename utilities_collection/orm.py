@@ -6,12 +6,27 @@ for more information:
 import odoo
 import logging
 import psycopg2
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import datetime
 from psycopg2.extensions import AsIs
 from odoo.exceptions import UserError, ValidationError
 
 _logger = logging.getLogger(__name__)
 quote = '"{}"'.format
+# Set by no_commit(): the writes stay in the current transaction, so a caller
+# can run them inside a savepoint and roll them back (simulations).
+_no_commit = ContextVar('odone_orm_no_commit', default=False)
+
+
+@contextmanager
+def no_commit():
+    """Run the helpers of this module without committing the transaction."""
+    token = _no_commit.set(True)
+    try:
+        yield
+    finally:
+        _no_commit.reset(token)
 
 
 def log_message(message):
@@ -30,6 +45,8 @@ def create_cursor(cursor: odoo.sql_db.Cursor) -> psycopg2.extensions.cursor:
 
 
 def commit_cursor(cursor: psycopg2.extensions.cursor):
+    if _no_commit.get():
+        return
     cursor.connection.commit()
 
 

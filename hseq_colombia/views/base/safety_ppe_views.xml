@@ -1,0 +1,159 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_safety_ppe_list" model="ir.ui.view">
+        <field name="name">safety.ppe.list</field>
+        <field name="model">safety.ppe</field>
+        <field name="arch" type="xml">
+            <list decoration-danger="low_stock">
+                <field name="code" optional="show"/>
+                <field name="name"/>
+                <field name="ppe_type"/>
+                <field name="quantity"/>
+                <field name="min_quantity"/>
+                <field name="assigned_count"/>
+                <field name="lifespan_days" optional="show"/>
+                <field name="low_stock" column_invisible="1"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_safety_ppe_form" model="ir.ui.view">
+        <field name="name">safety.ppe.form</field>
+        <field name="model">safety.ppe</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <widget name="web_ribbon" title="Bajo el mínimo" bg_color="text-bg-warning" invisible="not low_stock"/>
+                    <div class="oe_title"><h1><field name="name"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="code"/>
+                            <field name="ppe_type"/>
+                            <field name="lifespan_days"/>
+                            <field name="department_id"/>
+                        </group>
+                        <group>
+                            <field name="quantity"/>
+                            <field name="min_quantity"/>
+                            <field name="assigned_count"/>
+                            <field name="low_stock" invisible="1"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <group>
+                        <field name="description"/>
+                        <field name="notes"/>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_safety_ppe_search" model="ir.ui.view">
+        <field name="name">safety.ppe.search</field>
+        <field name="model">safety.ppe</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="code"/>
+                <filter name="low" string="Bajo el mínimo" domain="[('low_stock', '=', True)]"/>
+                <filter name="archived" string="Archivados" domain="[('active', '=', False)]"/>
+                <group><filter name="group_type" string="Tipo" context="{'group_by': 'ppe_type'}"/></group>
+            </search>
+        </field>
+    </record>
+
+    <record id="view_safety_ppe_assignment_list" model="ir.ui.view">
+        <field name="name">safety.ppe.assignment.list</field>
+        <field name="model">safety.ppe.assignment</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="employee_id" widget="many2one_avatar_employee"/>
+                <field name="ppe_id"/>
+                <field name="quantity"/>
+                <field name="issue_date"/>
+                <field name="replacement_date"/>
+                <field name="reason" optional="show"/>
+                <field name="state" widget="badge" decoration-success="state == 'assigned'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_safety_ppe_assignment_form" model="ir.ui.view">
+        <field name="name">safety.ppe.assignment.form</field>
+        <field name="model">safety.ppe.assignment</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_assign" string="Confirmar entrega" type="object" class="btn-primary"
+                            invisible="state != 'draft'"/>
+                    <button name="action_return" string="Registrar devolución" type="object"
+                            invisible="state != 'assigned'"/>
+                    <button name="action_mark_damaged" string="Dañado" type="object" invisible="state != 'assigned'"/>
+                    <button name="action_mark_lost" string="Perdido" type="object" invisible="state != 'assigned'"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,assigned,returned"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="employee_id" readonly="state != 'draft'"/>
+                            <field name="department_id"/>
+                            <field name="ppe_id" readonly="state != 'draft'"/>
+                            <field name="quantity" readonly="state != 'draft'"/>
+                            <field name="reason"/>
+                        </group>
+                        <group>
+                            <field name="issue_date" readonly="state != 'draft'"/>
+                            <field name="replacement_date"/>
+                            <field name="return_date"/>
+                            <field name="condition_on_return" invisible="state == 'draft'"/>
+                            <field name="training_given"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <group string="Firma del trabajador">
+                        <field name="signature" widget="signature" nolabel="1" colspan="2"
+                               readonly="state != 'draft'"/>
+                        <field name="signed_on"/>
+                    </group>
+                    <field name="notes" placeholder="Notas"/>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_safety_ppe_assignment_search" model="ir.ui.view">
+        <field name="name">safety.ppe.assignment.search</field>
+        <field name="model">safety.ppe.assignment</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="employee_id"/>
+                <field name="ppe_id"/>
+                <filter name="active_assign" string="Vigentes" domain="[('state', '=', 'assigned')]"/>
+                <filter name="to_replace" string="Por reponer"
+                        domain="[('state', '=', 'assigned'), ('replacement_date', '&lt;=', (context_today() + relativedelta(days=30)).strftime('%Y-%m-%d'))]"/>
+                <group>
+                    <filter name="group_employee" string="Trabajador" context="{'group_by': 'employee_id'}"/>
+                    <filter name="group_ppe" string="EPP" context="{'group_by': 'ppe_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_safety_ppe" model="ir.actions.act_window">
+        <field name="name">Inventario de EPP</field>
+        <field name="res_model">safety.ppe</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <record id="action_safety_ppe_assignment" model="ir.actions.act_window">
+        <field name="name">Entregas de EPP</field>
+        <field name="res_model">safety.ppe.assignment</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_active_assign': 1}</field>
+    </record>
+</odoo>

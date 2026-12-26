@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="action_report_ticket_request" model="ir.actions.report">
+        <field name="name">Formato de solicitud de tiquetes</field>
+        <field name="model">safra.travel.ticket.request</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">safra_travel.report_ticket_request</field>
+        <field name="report_file">safra_travel.report_ticket_request</field>
+        <field name="print_report_name">'Solicitud de tiquetes - %s' % object.name</field>
+        <field name="binding_model_id" ref="model_safra_travel_ticket_request"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <template id="report_ticket_request">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <t t-call="web.external_layout">
+                    <div class="page" style="font-size: 12px;">
+                        <h4 class="text-center mb-3">SOLICITUD DE TIQUETES Y HOTEL</h4>
+                        <table class="table table-bordered table-sm">
+                            <tr>
+                                <th style="width: 25%;">Número</th><td><span t-field="o.name"/></td>
+                                <th style="width: 25%;">Fecha de solicitud</th><td><span t-field="o.request_date"/></td>
+                            </tr>
+                            <tr>
+                                <th>Viaje</th><td><span t-field="o.travel_id.name"/></td>
+                                <th>Departamento</th><td><span t-field="o.business_line"/></td>
+                            </tr>
+                            <tr>
+                                <th>Tipo de tiquete</th><td><span t-field="o.ticket_type"/></td>
+                                <th>Autoriza</th><td><span t-field="o.authorized_by_id.name"/></td>
+                            </tr>
+                        </table>
+                        <h6 class="mt-3">DATOS DEL PASAJERO</h6>
+                        <table class="table table-bordered table-sm">
+                            <tr>
+                                <th style="width: 25%;">Nombre</th><td><span t-field="o.passenger_name"/></td>
+                                <th style="width: 25%;">Cédula</th><td><span t-field="o.passenger_identification"/></td>
+                            </tr>
+                            <tr>
+                                <th>Fecha de nacimiento</th><td><span t-field="o.passenger_birthday"/></td>
+                                <th>Celular</th><td><span t-field="o.passenger_mobile"/></td>
+                            </tr>
+                            <tr>
+                                <th>Correo</th><td colspan="3"><span t-field="o.passenger_email"/></td>
+                            </tr>
+                        </table>
+                        <h6 class="mt-3">TRAYECTO</h6>
+                        <table class="table table-bordered table-sm">
+                            <tr>
+                                <th style="width: 25%;">Ciudad de origen</th><td><span t-field="o.origin_city"/></td>
+                                <th style="width: 25%;">Ciudad de destino</th><td><span t-field="o.destination_city"/></td>
+                            </tr>
+                            <tr>
+                                <th>Fecha de salida</th><td><span t-field="o.departure_date"/></td>
+                                <th>Franja de salida</th><td><span t-field="o.departure_slot"/></td>
+                            </tr>
+                            <tr>
+                                <th>Fecha de regreso</th><td><span t-field="o.return_date"/></td>
+                                <th>Franja de regreso</th><td><span t-field="o.return_slot"/></td>
+                            </tr>
+                            <tr>
+                                <th>Equipaje (cantidad)</th><td><span t-field="o.luggage_qty"/></td>
+                                <th>Equipaje (peso kg)</th><td><span t-field="o.luggage_weight"/></td>
+                            </tr>
+                        </table>
+                        <h6 class="mt-3">HOTEL</h6>
+                        <table class="table table-bordered table-sm">
+                            <tr>
+                                <th style="width: 25%;">Requiere hotel</th><td t-out="'Sí' if o.hotel_required else 'No'"/>
+                                <th style="width: 25%;">Sugerencia de hotel</th><td><span t-field="o.hotel_suggestion"/></td>
+                            </tr>
+                        </table>
+                        <t t-if="o.is_late">
+                            <h6 class="mt-3">SOLICITUD EXTEMPORÁNEA (<t t-out="o.notice_days"/> días de anticipación)</h6>
+                            <p t-field="o.late_justification"/>
+                        </t>
+                        <h6 class="mt-3">APROBACIONES</h6>
+                        <table class="table table-bordered table-sm">
+                            <thead>
+                                <tr><th>Fecha</th><th>Paso</th><th>Acción</th><th>Usuario</th><th>Comentario</th></tr>
+                            </thead>
+                            <t t-foreach="o.travel_id.approval_ids.filtered(lambda a: a.res_model == o._name and a.res_id == o.id).sorted('date')" t-as="a">
+                                <tr>
+                                    <td><span t-field="a.date"/></td>
+                                    <td><span t-field="a.step"/></td>
+                                    <td><span t-field="a.action"/></td>
+                                    <td><span t-field="a.user_id.name"/></td>
+                                    <td><span t-field="a.comment"/></td>
+                                </tr>
+                            </t>
+                        </table>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+</odoo>

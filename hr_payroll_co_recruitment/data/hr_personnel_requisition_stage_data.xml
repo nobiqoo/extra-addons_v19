@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <record id="stage_draft" model="hr.personnel.requisition.stage">
+            <field name="name">Borrador</field>
+            <field name="sequence">10</field>
+            <field name="state">draft</field>
+        </record>
+        <record id="stage_distributed" model="hr.personnel.requisition.stage">
+            <field name="name">Distribuida</field>
+            <field name="sequence">15</field>
+            <field name="state">distributed</field>
+        </record>
+        <record id="stage_to_approve_hr" model="hr.personnel.requisition.stage">
+            <field name="name">Aprobación RH</field>
+            <field name="sequence">20</field>
+            <field name="state">to_approve_hr</field>
+        </record>
+        <record id="stage_to_approve_final" model="hr.personnel.requisition.stage">
+            <field name="name">Aprobación final</field>
+            <field name="sequence">30</field>
+            <field name="state">to_approve_final</field>
+        </record>
+        <record id="stage_recruiting" model="hr.personnel.requisition.stage">
+            <field name="name">En reclutamiento</field>
+            <field name="sequence">40</field>
+            <field name="state">recruiting</field>
+        </record>
+        <record id="stage_done" model="hr.personnel.requisition.stage">
+            <field name="name">Cubierta</field>
+            <field name="sequence">50</field>
+            <field name="state">done</field>
+        </record>
+        <record id="stage_rejected" model="hr.personnel.requisition.stage">
+            <field name="name">Rechazada</field>
+            <field name="sequence">60</field>
+            <field name="state">rejected</field>
+            <field name="fold" eval="True"/>
+        </record>
+        <record id="stage_cancel" model="hr.personnel.requisition.stage">
+            <field name="name">Cancelada</field>
+            <field name="sequence">70</field>
+            <field name="state">cancel</field>
+            <field name="fold" eval="True"/>
+    </record>
+    </data>
+
+    <!-- Fuera de noupdate: se ejecuta en cada actualización y asigna etapa a las
+         requisiciones que existían antes de las etapas -->
+    <function model="hr.personnel.requisition" name="_assign_missing_stages"/>
+    <function model="hr.personnel.requisition.stage" name="_place_distributed_stage"/>
+    <!-- Requisiciones con hijas que quedaron en Borrador antes del estado Distribuida -->
+    <function model="hr.personnel.requisition" name="_migrate_distributed_state"/>
+</odoo>

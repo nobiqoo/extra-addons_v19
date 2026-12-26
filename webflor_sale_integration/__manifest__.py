@@ -7,9 +7,10 @@
     'author': 'Odone-S.A.S',
     'website': 'https://www.odone.com.co',
     'license': 'LGPL-3',
-    'depends': ['sale_management', 'l10n_co'],
+    'depends': ['sale_management', 'l10n_co', 'analytic'],
     'data': [
         'views/sale_order_views.xml',
+        'data/fix_analytic_codes.xml',
     ],
     'post_init_hook': '_post_init_hook',
     'installable': True,

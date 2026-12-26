@@ -39,9 +39,9 @@ class ReportAccountReportAccountAuxiliaryInvoices(models.AbstractModel):
         # Info
         worksheet.write(0, 0, _('Report'), format_old)
         report_name = objs.report_type == 'local' and \
-            'Auxiliary Book Invoices' or \
-            'Auxiliary Book Invoices NIIF'
-        worksheet.write(0, 1, _(report_name))
+            _('Auxiliar de impuestos') or \
+            _('Auxiliar de impuestos NIIF')
+        worksheet.write(0, 1, report_name)
         worksheet.write(1, 0, _('Type'), format_old)
         worksheet.write(1, 1, REPORT_TYPE.get(objs.report_type))
         worksheet.write(2, 0, _('Company'), format_old)

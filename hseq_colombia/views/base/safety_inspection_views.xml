@@ -1,0 +1,173 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_safety_inspection_template_list" model="ir.ui.view">
+        <field name="name">safety.inspection.template.list</field>
+        <field name="model">safety.inspection.template</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="inspection_type"/>
+                <field name="frequency"/>
+                <field name="next_date"/>
+                <field name="responsible_id"/>
+                <field name="company_id" groups="base.group_multi_company" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_safety_inspection_template_form" model="ir.ui.view">
+        <field name="name">safety.inspection.template.form</field>
+        <field name="model">safety.inspection.template</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <widget name="web_ribbon" title="Archivada" bg_color="text-bg-danger" invisible="active"/>
+                    <div class="oe_title"><h1><field name="name"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="inspection_type"/>
+                            <field name="location_id"/>
+                            <field name="active" invisible="1"/>
+                        </group>
+                        <group string="Programación">
+                            <field name="frequency"/>
+                            <field name="next_date" invisible="frequency == 'none'" required="frequency != 'none'"/>
+                            <field name="responsible_id" invisible="frequency == 'none'"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <field name="line_ids">
+                        <list editable="bottom">
+                            <field name="sequence" widget="handle"/>
+                            <field name="name"/>
+                            <field name="criteria"/>
+                            <field name="critical"/>
+                        </list>
+                    </field>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_safety_inspection_list" model="ir.ui.view">
+        <field name="name">safety.inspection.list</field>
+        <field name="model">safety.inspection</field>
+        <field name="arch" type="xml">
+            <list decoration-muted="state == 'cancelled'">
+                <field name="name"/>
+                <field name="date"/>
+                <field name="template_id"/>
+                <field name="location_id"/>
+                <field name="inspector_id" widget="many2one_avatar_user"/>
+                <field name="failed_items" sum="Total"/>
+                <field name="compliance_rate" widget="progressbar"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_safety_inspection_form" model="ir.ui.view">
+        <field name="name">safety.inspection.form</field>
+        <field name="model">safety.inspection</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_start" string="Iniciar" type="object" class="btn-primary"
+                            invisible="state != 'draft'"/>
+                    <button name="action_done" string="Terminar" type="object" class="btn-primary"
+                            invisible="state != 'in_progress'"/>
+                    <button name="action_generate_actions" string="Generar acciones" type="object"
+                            invisible="state not in ('in_progress', 'done') or failed_items == 0"/>
+                    <button name="action_cancel" string="Cancelar" type="object"
+                            invisible="state in ('done', 'cancelled')"/>
+                    <button name="action_reset" string="Volver a programada" type="object"
+                            invisible="state != 'cancelled'"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,in_progress,done"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="template_id" readonly="state != 'draft'"/>
+                            <field name="date"/>
+                            <field name="inspector_id"/>
+                            <field name="participant_ids" widget="many2many_tags"/>
+                        </group>
+                        <group>
+                            <field name="location_id"/>
+                            <field name="area"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="compliance_rate" widget="progressbar"/>
+                            <field name="failed_items"/>
+                            <field name="pending_items"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Ítems" name="items">
+                            <field name="item_ids" readonly="state in ('done', 'cancelled')">
+                                <list editable="bottom" decoration-danger="result == 'fail'" decoration-success="result == 'pass'">
+                                    <field name="sequence" widget="handle"/>
+                                    <field name="name"/>
+                                    <field name="critical" optional="show"/>
+                                    <field name="result" widget="radio" options="{'horizontal': true}"/>
+                                    <field name="observation"/>
+                                    <field name="photo" widget="image" options="{'size': [40, 40]}" optional="show"/>
+                                    <field name="action_id" optional="show"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Acciones" name="actions">
+                            <field name="action_ids" readonly="1"/>
+                        </page>
+                        <page string="Observaciones" name="notes">
+                            <field name="notes"/>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_safety_inspection_calendar" model="ir.ui.view">
+        <field name="name">safety.inspection.calendar</field>
+        <field name="model">safety.inspection</field>
+        <field name="arch" type="xml">
+            <calendar date_start="date" color="inspector_id" mode="month" quick_create="0">
+                <field name="template_id"/>
+                <field name="location_id"/>
+            </calendar>
+        </field>
+    </record>
+
+    <record id="view_safety_inspection_search" model="ir.ui.view">
+        <field name="name">safety.inspection.search</field>
+        <field name="model">safety.inspection</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="template_id"/>
+                <field name="inspector_id"/>
+                <filter name="pending" string="Pendientes" domain="[('state', 'in', ('draft', 'in_progress'))]"/>
+                <filter name="with_failures" string="Con hallazgos" domain="[('failed_items', '>', 0)]"/>
+                <filter name="mine" string="Mis inspecciones" domain="[('inspector_id', '=', uid)]"/>
+                <group>
+                    <filter name="group_template" string="Plantilla" context="{'group_by': 'template_id'}"/>
+                    <filter name="group_month" string="Mes" context="{'group_by': 'date:month'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_safety_inspection" model="ir.actions.act_window">
+        <field name="name">Inspecciones</field>
+        <field name="res_model">safety.inspection</field>
+        <field name="view_mode">list,calendar,form</field>
+    </record>
+
+    <record id="action_safety_inspection_template" model="ir.actions.act_window">
+        <field name="name">Plantillas de inspección</field>
+        <field name="res_model">safety.inspection.template</field>
+        <field name="view_mode">list,form</field>
+    </record>
+</odoo>

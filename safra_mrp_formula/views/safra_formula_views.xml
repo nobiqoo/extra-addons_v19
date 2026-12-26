@@ -1,0 +1,179 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_safra_formula_list" model="ir.ui.view">
+        <field name="name">safra.formula.list</field>
+        <field name="model">safra.formula</field>
+        <field name="arch" type="xml">
+            <list string="Fórmulas" editable="bottom" open_form_view="True" multi_edit="1"
+                  decoration-danger="test_state == 'error'" decoration-muted="not active">
+                <field name="field_id" options="{'no_create': True}"/>
+                <field name="sequence"/>
+                <field name="code"/>
+                <field name="name"/>
+                <field name="scope"/>
+                <field name="system_ids" widget="many2many_tags" optional="show"/>
+                <field name="condition" optional="show"/>
+                <field name="product_type"/>
+                <field name="product_id" optional="show"/>
+                <field name="product_expr" optional="show"/>
+                <field name="qty_expr"/>
+                <field name="uom_id" optional="hide"/>
+                <field name="rounding" optional="hide"/>
+                <field name="cut_width_expr" optional="hide"/>
+                <field name="cut_height_expr" optional="hide"/>
+                <field name="date_from" optional="hide"/>
+                <field name="date_to" optional="hide"/>
+                <field name="version" optional="show"/>
+                <field name="test_state" widget="badge" decoration-success="test_state == 'ok'"
+                       decoration-danger="test_state == 'error'" optional="show"/>
+                <field name="active" column_invisible="True"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_safra_formula_form" model="ir.ui.view">
+        <field name="name">safra.formula.form</field>
+        <field name="model">safra.formula</field>
+        <field name="arch" type="xml">
+            <form string="Fórmula">
+                <header>
+                    <button name="action_armar_con_listas" type="object" string="Armar con listas" class="btn-primary"/>
+                    <button name="action_escribir_con_ia" type="object" string="Escribir con IA" class="btn-secondary"/>
+                    <button name="action_probar" type="object" string="Probar con los casos" class="btn-secondary"/>
+                    <button name="action_nueva_version" type="object" string="Nueva versión"
+                            confirm="Se crea la versión siguiente con vigencia desde hoy y esta queda vigente hasta ayer. ¿Continuar?"/>
+                    <field name="test_state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <widget name="web_ribbon" title="Archivada" bg_color="text-bg-danger" invisible="active"/>
+                    <div class="alert alert-danger" role="alert" invisible="test_state != 'error'">
+                        <field name="test_message" nolabel="1"/>
+                    </div>
+                    <div class="oe_title">
+                        <label for="code"/>
+                        <h1><field name="code" placeholder="F-TUBO-01"/></h1>
+                        <field name="name" placeholder="Tubo según ancho"/>
+                    </div>
+                    <group>
+                        <group string="Dónde aplica">
+                            <field name="field_id" options="{'no_create': True}"/>
+                            <field name="scope"/>
+                            <field name="system_ids" widget="many2many_tags" invisible="scope == 'global'"
+                                   required="scope != 'global'"/>
+                            <field name="sequence"/>
+                            <field name="condition" placeholder="vacío = siempre; p. ej. not motorizado"/>
+                        </group>
+                        <group string="Vigencia">
+                            <field name="version"/>
+                            <field name="date_from"/>
+                            <field name="date_to"/>
+                            <field name="source" placeholder="ENROLLABLE VF E72:E77"/>
+                            <field name="active" invisible="1"/>
+                        </group>
+                    </group>
+                    <div class="border rounded p-2 mb-3 bg-light" invisible="not field_id">
+                        <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                            <b>Vista previa</b>
+                            <span class="text-muted small">se recalcula mientras escribe; no cambia la fórmula ni su versión</span>
+                            <div class="ms-auto d-flex align-items-center gap-2">
+                                <label for="preview_case_id" class="mb-0 small"/>
+                                <field name="preview_case_id" options="{'no_create': True, 'no_open': True}"
+                                       placeholder="Primer caso de los sistemas" class="w-auto"/>
+                            </div>
+                        </div>
+                        <field name="preview_system_ids" invisible="1"/>
+                        <field name="preview_html" nolabel="1" readonly="1"/>
+                    </div>
+                    <notebook>
+                        <page string="Producto y cantidad" name="calculo">
+                            <group>
+                                <group>
+                                    <field name="product_type"/>
+                                    <field name="product_id" invisible="product_type != 'fijo'"/>
+                                    <field name="validation_message" invisible="product_type != 'validacion'"
+                                           required="product_type == 'validacion'"
+                                           placeholder="La persiana no tiene perfil elegido en el portal."/>
+                                    <field name="product_expr" invisible="product_type in ('fijo', 'validacion')"
+                                           placeholder="grupo('Perfil cuadrado', color)"/>
+                                    <field name="product_rep_id" invisible="product_type in ('fijo', 'validacion')"/>
+                                    <field name="location_id" invisible="product_type == 'validacion'"
+                                           options="{'no_create': True}" placeholder="La del campo general o la del sistema"/>
+                                </group>
+                                <group invisible="product_type == 'validacion'">
+                                    <field name="qty_expr" placeholder="ancho - desc_tubo"/>
+                                    <field name="uom_id"/>
+                                    <field name="rounding"/>
+                                    <field name="rounding_digits" invisible="rounding != 'decimales'"/>
+                                </group>
+                            </group>
+                        </page>
+                        <page string="Cortes" name="cortes">
+                            <group>
+                                <group>
+                                    <field name="cut_qty_expr" placeholder="1"/>
+                                    <field name="cut_width_expr" placeholder="ancho - desc_tela"/>
+                                    <field name="cut_height_expr" placeholder="alto + alto_adic"/>
+                                </group>
+                                <group>
+                                    <field name="print_width_expr"/>
+                                    <field name="print_height_expr"/>
+                                    <field name="plant_note" placeholder="Con su coordinado"/>
+                                </group>
+                            </group>
+                        </page>
+                        <page string="Líneas de LdM" name="ldm">
+                            <field name="bom_line_ids" readonly="1">
+                                <list>
+                                    <field name="bom_id"/>
+                                    <field name="product_id"/>
+                                    <field name="operation_id"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Cómo escribir las fórmulas" name="ayuda">
+                            <field name="ayuda_formulas_ldm" nolabel="1" readonly="1"/>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_safra_formula_search" model="ir.ui.view">
+        <field name="name">safra.formula.search</field>
+        <field name="model">safra.formula</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="code"/>
+                <field name="name"/>
+                <field name="field_id"/>
+                <field name="system_ids" string="Sistema"/>
+                <field name="product_id"/>
+                <field name="product_expr"/>
+                <filter name="global" string="Globales" domain="[('scope', 'in', ('global', 'excepcion'))]"/>
+                <filter name="especificas" string="Específicas" domain="[('scope', 'in', ('reemplaza', 'adiciona'))]"/>
+                <separator/>
+                <filter name="con_error" string="Con error" domain="[('test_state', '=', 'error')]"/>
+                <filter name="sin_prueba" string="Sin caso de prueba" domain="[('test_state', '=', 'sin_prueba')]"/>
+                <separator/>
+                <filter name="inactive" string="Archivadas" domain="[('active', '=', False)]"/>
+                <group>
+                    <filter name="group_field" string="Campo general" context="{'group_by': 'field_id'}"/>
+                    <filter name="group_scope" string="Alcance" context="{'group_by': 'scope'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_safra_formula" model="ir.actions.act_window">
+        <field name="name">Fórmulas</field>
+        <field name="res_model">safra.formula</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_group_field': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Cree la primera fórmula o cárguelas desde Excel</p>
+            <p>Cada fórmula dice qué producto se lleva y cuánto se consume, para todos los sistemas o solo para algunos.</p>
+        </field>
+    </record>
+</odoo>

@@ -1,0 +1,294 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="view_l10n_co_tax_return_list" model="ir.ui.view">
+        <field name="name">l10n_co.tax.return.list</field>
+        <field name="model">l10n_co.tax.return</field>
+        <field name="arch" type="xml">
+            <list decoration-muted="superseded" decoration-danger="state == 'outdated'" decoration-success="state == 'filed'">
+                <field name="name"/>
+                <field name="company_id" groups="base.group_multi_company" optional="hide"/>
+                <field name="form_type" optional="hide"/>
+                <field name="city_id" optional="show"/>
+                <field name="period_name"/>
+                <field name="due_date"/>
+                <field name="amount_to_pay" sum="Total"/>
+                <field name="amount_in_favor" optional="show"/>
+                <field name="control_error_count" optional="show"/>
+                <field name="official_number" optional="show"/>
+                <field name="superseded" column_invisible="1"/>
+                <field name="state" widget="badge" decoration-info="state == 'draft'" decoration-warning="state in ('review', 'outdated')"
+                    decoration-success="state in ('approved', 'filed')"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_l10n_co_tax_return_form" model="ir.ui.view">
+        <field name="name">l10n_co.tax.return.form</field>
+        <field name="model">l10n_co.tax.return</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_compute" type="object" string="Calcular" class="btn-primary"
+                        invisible="state not in ('draft', 'review') or superseded or line_ids"/>
+                    <button name="action_compute" type="object" string="Recalcular"
+                        invisible="state not in ('draft', 'review') or superseded or not line_ids"/>
+                    <button name="action_submit_review" type="object" string="Enviar a revisión" class="btn-primary"
+                        invisible="state != 'draft' or not line_ids or superseded"/>
+                    <button name="action_approve" type="object" string="Aprobar" class="btn-primary"
+                        invisible="state != 'review' or superseded" groups="l10n_co_tax_assistant_ai.group_tax_return_approver"/>
+                    <button name="action_open_mark_filed" type="object" string="Marcar como presentada" class="btn-primary"
+                        invisible="state != 'approved' or superseded" groups="l10n_co_tax_assistant_ai.group_tax_return_approver"/>
+                    <button name="action_back_to_draft" type="object" string="Volver a borrador"
+                        invisible="state not in ('review', 'outdated') or superseded"/>
+                    <button name="action_new_version" type="object" string="Crear versión nueva"
+                        invisible="state not in ('approved', 'filed', 'outdated') or superseded"
+                        confirm="Se creará una versión nueva calculada con la contabilidad actual; esta se conserva."/>
+                    <button name="action_draft_pdf" type="object" string="Borrador PDF" icon="fa-file-pdf-o"
+                        invisible="not line_ids or not has_pdf_template"
+                        help="Formulario oficial con el valor de cada casilla y la marca de borrador."/>
+                    <field name="has_pdf_template" invisible="1"/>
+                    <button name="action_check_books" type="object" string="Verificar cambios en la contabilidad"
+                        invisible="state not in ('approved', 'filed')"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,review,approved,filed"/>
+                </header>
+                <div class="alert alert-warning mb-0" role="alert" invisible="not books_changed">
+                    La contabilidad del periodo cambió después de aprobar o presentar esta declaración.
+                </div>
+                <div class="alert alert-info mb-0" role="alert" invisible="not superseded">
+                    Esta versión fue reemplazada por una más reciente.
+                </div>
+                <div class="alert alert-danger mb-0" role="alert" invisible="not control_error_count">
+                    <field name="control_error_count" class="oe_inline"/> control(es) contable(s) no cuadran: vea la pestaña Controles contables.
+                </div>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_open_prorate_move" type="object" class="oe_stat_button" icon="fa-balance-scale"
+                            invisible="not prorate_move_id" string="Asiento de prorrateo"/>
+                    </div>
+                    <div class="oe_title">
+                        <h1><field name="name" readonly="1"/></h1>
+                    </div>
+                    <group>
+                        <group string="Periodo">
+                            <field name="form_type" readonly="line_ids"/>
+                            <field name="city_id" invisible="not is_municipal" required="is_municipal" readonly="line_ids"
+                                options="{'no_create': True}"/>
+                            <field name="is_municipal" invisible="1"/>
+                            <field name="year" options="{'enable_formatting': false}" readonly="line_ids"/>
+                            <field name="periodicity" readonly="line_ids"/>
+                            <field name="period" readonly="line_ids"/>
+                            <field name="date_from" readonly="1"/>
+                            <field name="date_to" readonly="1"/>
+                            <field name="company_id" groups="base.group_multi_company" readonly="line_ids"/>
+                        </group>
+                        <group string="Resultado">
+                            <field name="form_id" invisible="not form_id"/>
+                            <field name="amount_to_pay"/>
+                            <field name="amount_in_favor"/>
+                            <field name="due_date"/>
+                            <field name="filing_date"/>
+                            <field name="payment_date"/>
+                            <field name="version" invisible="version == 1"/>
+                            <field name="previous_version_id" invisible="not previous_version_id"/>
+                            <field name="computed_at"/>
+                            <field name="superseded" invisible="1"/>
+                            <field name="books_changed" invisible="1"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Renglones" name="lines">
+                            <field name="line_ids" readonly="state not in ('draft', 'review')">
+                                <list editable="bottom" create="0" delete="0" limit="300"
+                                    decoration-muted="is_auxiliary" decoration-bf="compute_method == 'formula' and not is_auxiliary">
+                                    <field name="display_type" column_invisible="1"/>
+                                    <field name="is_auxiliary" column_invisible="1"/>
+                                    <field name="code" readonly="1"/>
+                                    <field name="name" widget="section_and_note_text" readonly="1"/>
+                                    <field name="compute_method" optional="hide" readonly="1"/>
+                                    <field name="amount" readonly="1" invisible="display_type"/>
+                                    <field name="amount_manual" invisible="display_type or compute_method != 'manual'"
+                                        readonly="compute_method != 'manual'"/>
+                                    <field name="amount_corrected" optional="hide" readonly="1" invisible="display_type"/>
+                                    <field name="move_line_count" string="Apuntes" readonly="1" invisible="display_type or not move_line_count"/>
+                                    <field name="explanation" optional="hide" readonly="1"/>
+                                    <button name="action_open_move_lines" type="object" icon="fa-search-plus" title="Ver apuntes"
+                                        invisible="display_type or not move_line_count"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Avisos" name="warnings" invisible="not warning_ids">
+                            <field name="warning_ids" readonly="1">
+                                <list decoration-danger="severity == 'critical'" decoration-warning="severity == 'warning'">
+                                    <field name="severity"/>
+                                    <field name="message"/>
+                                    <field name="move_line_ids" column_invisible="1"/>
+                                    <button name="action_open_move_lines" type="object" icon="fa-search-plus" title="Ver apuntes"
+                                        invisible="not move_line_ids"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Controles contables" name="controls">
+                            <field name="control_ids" readonly="1">
+                                <list decoration-danger="state == 'error'" decoration-success="state == 'ok'">
+                                    <field name="name"/>
+                                    <field name="account_codes"/>
+                                    <field name="declared_amount"/>
+                                    <field name="books_amount"/>
+                                    <field name="difference"/>
+                                    <field name="state"/>
+                                    <field name="explanation" optional="hide"/>
+                                    <field name="move_line_ids" column_invisible="1"/>
+                                    <button name="action_open_move_lines" type="object" icon="fa-search-plus"
+                                        title="Apuntes que explican la diferencia" invisible="not move_line_ids"/>
+                                </list>
+                            </field>
+                            <group invisible="not control_error_count">
+                                <field name="control_override" placeholder="Si la diferencia es correcta, explique por qué. Sin esta justificación no se puede aprobar."/>
+                            </group>
+                        </page>
+                        <page string="Actividades ICA" name="ica" invisible="not activity_ids_ica">
+                            <field name="activity_ids_ica" readonly="1">
+                                <list>
+                                    <field name="classification_id"/>
+                                    <field name="income" sum="Total"/>
+                                    <field name="rate_per_mil"/>
+                                    <field name="tax" sum="Total"/>
+                                    <field name="source"/>
+                                </list>
+                            </field>
+                            <field name="municipality_id" readonly="1"/>
+                        </page>
+                        <page string="Valores fuera de libros" name="off_books">
+                            <group>
+                                <group string="Saldo anterior">
+                                    <field name="previous_return_id" options="{'no_create': True}"
+                                        domain="[('company_id', '=', company_id), ('form_type', '=', form_type), ('state', '=', 'filed')]"/>
+                                    <field name="previous_balance"/>
+                                </group>
+                                <group string="Sanción e intereses">
+                                    <field name="penalty_amount"/>
+                                    <field name="interest_amount"/>
+                                </group>
+                            </group>
+                            <group>
+                                <field name="penalty_detail" invisible="not penalty_detail"/>
+                                <field name="interest_detail" invisible="not interest_detail"/>
+                            </group>
+                        </page>
+                        <page string="Prorrateo de IVA" name="prorate" invisible="form_type != 'f300' or not prorate_denominator">
+                            <group>
+                                <group string="Porcentaje (art. 490 E.T.)">
+                                    <field name="prorate_numerator"/>
+                                    <field name="prorate_denominator"/>
+                                    <field name="prorate_percent"/>
+                                </group>
+                                <group string="IVA de las compras">
+                                    <field name="prorate_direct_taxable_vat"/>
+                                    <field name="prorate_direct_excluded_vat"/>
+                                    <field name="prorate_common_vat"/>
+                                    <field name="prorate_non_deductible"/>
+                                    <field name="prorate_move_id" invisible="not prorate_move_id"/>
+                                    <field name="prorate_booked_move_id" readonly="state not in ('draft', 'review')"
+                                        invisible="prorate_move_id" options="{'no_create': True}"/>
+                                    <field name="prorate_booked_amount" invisible="not prorate_booked_move_id"/>
+                                </group>
+                            </group>
+                            <div class="text-muted" invisible="prorate_move_id or prorate_booked_move_id">
+                                Si el IVA no descontable ya se registró en otro asiento (por ejemplo, en el cierre de IVA),
+                                indíquelo en "Prorrateo ya contabilizado en" y vuelva a calcular; si no, proponga el asiento de ajuste.
+                            </div>
+                            <button name="action_propose_prorate_move" type="object" string="Proponer asiento de ajuste"
+                                class="btn-secondary" invisible="state not in ('draft', 'review') or not prorate_non_deductible or prorate_booked_move_id"/>
+                        </page>
+                        <page string="Presentación" name="filing">
+                            <group>
+                                <group>
+                                    <field name="approved_by"/>
+                                    <field name="approved_at"/>
+                                    <field name="filed_by"/>
+                                </group>
+                                <group>
+                                    <field name="official_number"/>
+                                    <field name="official_pdf" filename="official_pdf_name"/>
+                                    <field name="official_pdf_name" invisible="1"/>
+                                </group>
+                            </group>
+                            <field name="note" placeholder="Notas"/>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_l10n_co_tax_return_search" model="ir.ui.view">
+        <field name="name">l10n_co.tax.return.search</field>
+        <field name="model">l10n_co.tax.return</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="city_id"/>
+                <field name="official_number"/>
+                <filter name="current" string="Vigentes" domain="[('superseded', '=', False)]"/>
+                <filter name="pending" string="Por presentar" domain="[('state', 'not in', ('filed',)), ('superseded', '=', False)]"/>
+                <filter name="outdated" string="Desactualizadas" domain="['|', ('state', '=', 'outdated'), ('books_changed', '=', True)]"/>
+                <separator/>
+                <filter name="group_form_type" string="Tipo" context="{'group_by': 'form_type'}"/>
+                <filter name="group_year" string="Año" context="{'group_by': 'year'}"/>
+                <filter name="group_state" string="Estado" context="{'group_by': 'state'}"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_l10n_co_tax_return" model="ir.actions.act_window">
+        <field name="name">Declaraciones</field>
+        <field name="res_model">l10n_co.tax.return</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_current': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Cree el borrador de una declaración</p>
+            <p>Elija el tipo, el periodo y el municipio (si es ICA o ReteICA) y pulse Calcular: cada renglón sale de la
+               contabilidad del periodo, con sus apuntes y los cuadres contra las cuentas de impuestos.</p>
+        </field>
+    </record>
+
+    <record id="view_l10n_co_tax_return_filing_wizard_form" model="ir.ui.view">
+        <field name="name">l10n_co.tax.return.filing.wizard.form</field>
+        <field name="model">l10n_co.tax.return.filing.wizard</field>
+        <field name="arch" type="xml">
+            <form>
+                <p class="text-muted">
+                    La declaración se presenta y se paga en el portal de la entidad. Aquí se registra el resultado:
+                    adjunte el formulario oficial en PDF y su número.
+                </p>
+                <group>
+                    <field name="return_id" readonly="1"/>
+                    <field name="official_number"/>
+                    <field name="filing_date"/>
+                    <field name="payment_date"/>
+                    <field name="official_pdf" filename="official_pdf_name"/>
+                    <field name="official_pdf_name" invisible="1"/>
+                </group>
+                <footer>
+                    <button name="action_confirm" type="object" string="Marcar como presentada" class="btn-primary"/>
+                    <button special="cancel" string="Cancelar"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <!-- Concepto tributario en los apuntes (ajustes manuales a cuentas de impuestos) -->
+    <record id="view_move_form_l10n_co_tax_concept" model="ir.ui.view">
+        <field name="name">account.move.form.l10n_co_tax_concept</field>
+        <field name="model">account.move</field>
+        <field name="inherit_id" ref="account.view_move_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//page[@id='aml_tab']//field[@name='line_ids']/list/field[@name='tax_ids']" position="after">
+                <field name="l10n_co_tax_concept_id" optional="hide" options="{'no_create': True}"/>
+            </xpath>
+        </field>
+    </record>
+
+</odoo>

@@ -14,22 +14,18 @@ patch(GradesheetPage.prototype, {
     },
 
     async _wk_generate_class_list() {
+        // Sesión 3 Colombo, punto 2: ya no se exige elegir una clase; se abre
+        // la consulta con filtros (docente, sede, programa, población,
+        // horario, periodo, nivel) y, si hay una clase elegida en esta
+        // pantalla, se precarga.
         const classDropdown = document.querySelector('#class_selection');
         const populateClassId = classDropdown ? parseInt(classDropdown.value) : -1;
-        if (!populateClassId || populateClassId === -1) {
-            const tableHeader = document.querySelector('.table_header');
-            const errorMessage = document.querySelector('.error_message');
-            this.state.error_message = "Seleccione primero una Clase ofertada";
-            if (tableHeader) {
-                tableHeader.classList.remove("d-none");
-            }
-            if (errorMessage) {
-                errorMessage.classList.remove("d-none");
-            }
-            return;
+        const context = {};
+        if (populateClassId && populateClassId !== -1) {
+            context.default_populate_class_id = populateClassId;
         }
-        await this.action.doAction("wk_school_colombo.class_list_wizard_action", {
-            additionalContext: { default_populate_class_id: populateClassId },
+        await this.action.doAction("wk_school_colombo.class_search_wizard_action", {
+            additionalContext: context,
         });
     },
 });

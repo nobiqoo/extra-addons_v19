@@ -6,7 +6,7 @@ class HRFiscalSubtype(models.Model):
     _name = 'hr.fiscal.subtype'
     _description = 'Subtipo de Cotizante'
 
-    name = fields.Char(string='Nombre', size=64, required=True)
+    name = fields.Char(string='Subtipo de cotizante', size=64, required=True)
     code = fields.Char(string='Código', size=64, required=True)
     note = fields.Text(string='Notas')
 

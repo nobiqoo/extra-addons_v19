@@ -58,13 +58,23 @@
 
                 <t t-if="state.wk_rows.length">
                     <h3 style="color:#1e3a5f;">Trayectoria académica</h3>
+                    <p class="text-muted mb-2">
+                        Marque los registros que quiere en el PDF (<t t-out="state.wk_checked.length"/> de
+                        <t t-out="state.wk_rows.length"/> seleccionados). La casilla del encabezado
+                        selecciona o quita todos.
+                    </p>
                     <div style="overflow-x:auto;">
                         <table class="table table-sm table-bordered table-hover">
                             <thead style="background-color:#f3f3f3;">
                                 <tr>
+                                    <th style="width:30px;" title="Seleccionar todos">
+                                        <input type="checkbox"
+                                               t-att-checked="state.wk_checked.length === state.wk_rows.length"
+                                               t-on-change="_wk_toggle_all"/>
+                                    </th>
                                     <th>Programa</th>
                                     <th>Periodo académico</th>
-                                    <th>Nivel / Módulo</th>
+                                    <th>Nivel</th>
                                     <th>Clase ofertada</th>
                                     <th>Inscripción</th>
                                     <th>Fecha inicio</th>
@@ -85,6 +95,11 @@
                                     <tr style="cursor:pointer;"
                                         t-att-class="wk_row_index === state.wk_selected_index ? 'table-active' : ''"
                                         t-on-click="() => this._wk_select_row(wk_row_index)">
+                                        <td>
+                                            <input type="checkbox"
+                                                   t-att-checked="state.wk_checked.includes(wk_row.subject_id)"
+                                                   t-on-change="() => this._wk_toggle_row(wk_row.subject_id)"/>
+                                        </td>
                                         <td><t t-out="wk_row.program"/></td>
                                         <td><t t-out="wk_row.period"/></td>
                                         <td><t t-out="wk_row.grade_module"/></td>

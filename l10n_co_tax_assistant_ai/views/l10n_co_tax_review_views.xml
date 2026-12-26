@@ -1,0 +1,280 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="view_l10n_co_tax_observation_list" model="ir.ui.view">
+        <field name="name">l10n_co.tax.return.observation.list</field>
+        <field name="model">l10n_co.tax.return.observation</field>
+        <field name="arch" type="xml">
+            <list create="0" decoration-danger="severity == 'critical' and state == 'open'"
+                decoration-warning="severity == 'warning' and state == 'open'" decoration-muted="state != 'open'">
+                <field name="return_id" optional="hide"/>
+                <field name="severity" widget="badge" decoration-danger="severity == 'critical'"
+                    decoration-warning="severity == 'warning'" decoration-info="severity == 'info'"/>
+                <field name="issue_type"/>
+                <field name="move_id"/>
+                <field name="partner_id"/>
+                <field name="description"/>
+                <field name="account_id" optional="hide"/>
+                <field name="base_amount" optional="show"/>
+                <field name="concept_caused_id"/>
+                <field name="concept_suggested_id"/>
+                <field name="difference" sum="Total"/>
+                <field name="confidence" widget="percentage" optional="show"/>
+                <field name="origin" optional="hide"/>
+                <field name="suggested_action" optional="hide"/>
+                <field name="state" widget="badge" decoration-success="state == 'accepted'" decoration-muted="state == 'discarded'"/>
+                <button name="action_accept" type="object" string="Aceptar" icon="fa-check" invisible="state != 'open'"/>
+                <button name="action_discard" type="object" string="Descartar" icon="fa-times" invisible="state != 'open'"/>
+                <button name="action_open_document" type="object" icon="fa-file-text-o" title="Abrir documento" invisible="not move_id"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_l10n_co_tax_observation_form" model="ir.ui.view">
+        <field name="name">l10n_co.tax.return.observation.form</field>
+        <field name="model">l10n_co.tax.return.observation</field>
+        <field name="arch" type="xml">
+            <form create="0">
+                <header>
+                    <button name="action_accept" type="object" string="Aceptar" class="btn-primary" invisible="state != 'open'"/>
+                    <button name="action_discard" type="object" string="Descartar" invisible="state != 'open'"/>
+                    <button name="action_open_document" type="object" string="Abrir documento" invisible="not move_id"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group string="Línea">
+                            <field name="return_id" readonly="1"/>
+                            <field name="move_id" readonly="1"/>
+                            <field name="partner_id" readonly="1"/>
+                            <field name="description" readonly="1"/>
+                            <field name="product_id" readonly="1"/>
+                            <field name="account_id" readonly="1"/>
+                            <field name="base_amount" readonly="1"/>
+                        </group>
+                        <group string="Observación">
+                            <field name="issue_type" readonly="1"/>
+                            <field name="severity" readonly="1"/>
+                            <field name="confidence" widget="percentage" readonly="1"/>
+                            <field name="low_confidence" readonly="1" invisible="not low_confidence"/>
+                            <field name="concept_caused_id" readonly="1"/>
+                            <field name="concept_suggested_id" readonly="1"/>
+                            <field name="difference" readonly="1"/>
+                            <field name="suggested_action" readonly="1"/>
+                            <field name="origin" readonly="1"/>
+                        </group>
+                    </group>
+                    <group string="Explicación">
+                        <field name="explanation" nolabel="1" readonly="1" colspan="2"/>
+                    </group>
+                    <group string="Decisión" invisible="state == 'open'">
+                        <field name="decision_reason" readonly="1"/>
+                        <field name="decided_by"/>
+                        <field name="decided_at"/>
+                        <field name="rule_id"/>
+                    </group>
+                    <group string="Efecto por renglón">
+                        <field name="effect" nolabel="1" readonly="1" colspan="2"/>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_l10n_co_tax_observation_search" model="ir.ui.view">
+        <field name="name">l10n_co.tax.return.observation.search</field>
+        <field name="model">l10n_co.tax.return.observation</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="partner_id"/>
+                <field name="move_id"/>
+                <field name="return_id"/>
+                <field name="concept_caused_id"/>
+                <filter name="open" string="Abiertas" domain="[('state', '=', 'open')]"/>
+                <filter name="critical" string="Críticas" domain="[('severity', '=', 'critical')]"/>
+                <filter name="ai" string="Del agente IA" domain="[('origin', '=', 'ai')]"/>
+                <separator/>
+                <filter name="group_severity" string="Severidad" context="{'group_by': 'severity'}"/>
+                <filter name="group_partner" string="Tercero" context="{'group_by': 'partner_id'}"/>
+                <filter name="group_concept" string="Concepto causado" context="{'group_by': 'concept_caused_id'}"/>
+                <filter name="group_return" string="Declaración" context="{'group_by': 'return_id'}"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_l10n_co_tax_observation" model="ir.actions.act_window">
+        <field name="name">Observaciones</field>
+        <field name="res_model">l10n_co.tax.return.observation</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_open': 1, 'search_default_group_severity': 1}</field>
+    </record>
+
+    <record id="view_l10n_co_tax_observation_decision_wizard_form" model="ir.ui.view">
+        <field name="name">l10n_co.tax.observation.decision.wizard.form</field>
+        <field name="model">l10n_co.tax.observation.decision.wizard</field>
+        <field name="arch" type="xml">
+            <form>
+                <p class="text-muted">
+                    La decisión se guarda como regla aprendida: la próxima línea igual no vuelve a la IA.
+                </p>
+                <group>
+                    <field name="decision" widget="radio"/>
+                    <field name="reason" required="decision == 'discarded'"/>
+                    <field name="observation_ids" widget="many2many_tags" readonly="1"/>
+                </group>
+                <footer>
+                    <button name="action_confirm" type="object" string="Confirmar" class="btn-primary"/>
+                    <button special="cancel" string="Cancelar"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_l10n_co_tax_observation_decide" model="ir.actions.act_window">
+        <field name="name">Aceptar o descartar</field>
+        <field name="res_model">l10n_co.tax.observation.decision.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+        <field name="binding_model_id" ref="model_l10n_co_tax_return_observation"/>
+        <field name="binding_view_types">list</field>
+        <field name="context">{'default_observation_ids': active_ids, 'default_decision': 'accepted'}</field>
+    </record>
+
+    <record id="view_l10n_co_tax_rule_list" model="ir.ui.view">
+        <field name="name">l10n_co.tax.rule.list</field>
+        <field name="model">l10n_co.tax.rule</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="state" widget="badge" decoration-success="state == 'learned'" decoration-muted="state == 'rejected'"/>
+                <field name="origin"/>
+                <field name="scope" optional="show"/>
+                <field name="issue_type" optional="show"/>
+                <field name="user_id" optional="show"/>
+                <field name="create_date" string="Fecha" optional="show"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_l10n_co_tax_rule_form" model="ir.ui.view">
+        <field name="name">l10n_co.tax.rule.form</field>
+        <field name="model">l10n_co.tax.rule</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <widget name="web_ribbon" title="Archivada" bg_color="text-bg-danger" invisible="active"/>
+                    <group>
+                        <group>
+                            <field name="state"/>
+                            <field name="origin"/>
+                            <field name="scope"/>
+                            <field name="partner_id"/>
+                            <field name="product_id"/>
+                            <field name="account_id"/>
+                            <field name="active" invisible="1"/>
+                        </group>
+                        <group>
+                            <field name="tax_kind"/>
+                            <field name="issue_type"/>
+                            <field name="concept_from_id"/>
+                            <field name="concept_to_id"/>
+                            <field name="user_id"/>
+                            <field name="observation_id"/>
+                        </group>
+                    </group>
+                    <field name="explanation" placeholder="Explicación"/>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_l10n_co_tax_rule" model="ir.actions.act_window">
+        <field name="name">Reglas aprendidas</field>
+        <field name="res_model">l10n_co.tax.rule</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- Declaración: generar con el agente, observaciones y valor con correcciones -->
+    <record id="view_l10n_co_tax_return_form_review" model="ir.ui.view">
+        <field name="name">l10n_co.tax.return.form.review</field>
+        <field name="model">l10n_co.tax.return</field>
+        <field name="inherit_id" ref="view_l10n_co_tax_return_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header/button[@name='action_compute'][1]" position="before">
+                <button name="action_generate_with_agent" type="object" string="Generar con el agente" class="btn-primary"
+                    icon="fa-magic" invisible="state not in ('draft', 'review') or superseded"
+                    help="Calcula la declaración y revisa con la IA el concepto de cada línea del periodo."/>
+            </xpath>
+            <xpath expr="//div[hasclass('oe_button_box')]" position="inside">
+                <button name="action_open_observations" type="object" class="oe_stat_button" icon="fa-exclamation-triangle">
+                    <field name="observation_open_count" widget="statinfo" string="Observaciones abiertas"/>
+                </button>
+                <button name="action_open_ai_runs" type="object" class="oe_stat_button" icon="fa-microchip" invisible="not ai_run_count">
+                    <field name="ai_run_count" widget="statinfo" string="Llamadas IA"/>
+                </button>
+            </xpath>
+            <xpath expr="//div[hasclass('alert-danger')]" position="after">
+                <div class="alert alert-danger mb-0" role="alert"
+                    invisible="not observation_open_critical_count or state not in ('draft', 'review')">
+                    <field name="observation_open_critical_count" class="oe_inline"/> observación(es) crítica(s) abierta(s):
+                    acéptelas o descártelas con motivo antes de aprobar.
+                </div>
+                <div class="alert alert-warning mb-0" role="alert" invisible="ai_review_state != 'partial'">
+                    <field name="ai_review_note" class="oe_inline"/>
+                </div>
+            </xpath>
+            <xpath expr="//field[@name='computed_at']" position="after">
+                <field name="ai_review_state"/>
+                <field name="ai_reviewed_at" invisible="not ai_reviewed_at"/>
+                <field name="ai_lines_sent" invisible="ai_review_state == 'none'"/>
+                <field name="ai_lines_skipped" invisible="not ai_lines_skipped"/>
+                <field name="corrections_total" invisible="not corrections_total"/>
+            </xpath>
+            <xpath expr="//field[@name='amount_corrected']" position="attributes">
+                <attribute name="optional">show</attribute>
+            </xpath>
+            <xpath expr="//page[@name='warnings']" position="before">
+                <page string="Observaciones" name="observations" invisible="not observation_ids">
+                    <field name="observation_ids" readonly="1">
+                        <list decoration-danger="severity == 'critical' and state == 'open'"
+                            decoration-warning="severity == 'warning' and state == 'open'" decoration-muted="state != 'open'">
+                            <field name="severity" widget="badge" decoration-danger="severity == 'critical'"
+                                decoration-warning="severity == 'warning'"/>
+                            <field name="issue_type"/>
+                            <field name="move_id"/>
+                            <field name="partner_id"/>
+                            <field name="description"/>
+                            <field name="concept_caused_id"/>
+                            <field name="concept_suggested_id"/>
+                            <field name="difference" sum="Total"/>
+                            <field name="confidence" widget="percentage" optional="show"/>
+                            <field name="explanation" optional="hide"/>
+                            <field name="state"/>
+                            <button name="action_accept" type="object" string="Aceptar" icon="fa-check" invisible="state != 'open'"/>
+                            <button name="action_discard" type="object" string="Descartar" icon="fa-times" invisible="state != 'open'"/>
+                        </list>
+                    </field>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Aviso en la factura con observaciones abiertas -->
+    <record id="view_move_form_l10n_co_tax_observation" model="ir.ui.view">
+        <field name="name">account.move.form.l10n_co_tax_observation</field>
+        <field name="model">account.move</field>
+        <field name="inherit_id" ref="account.view_move_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet" position="before">
+                <div class="alert alert-warning mb-0" role="alert" invisible="not l10n_co_tax_observation_count"
+                    groups="account.group_account_manager">
+                    Este documento tiene <field name="l10n_co_tax_observation_count" class="oe_inline"/> observación(es)
+                    tributaria(s) abierta(s) del asistente de impuestos.
+                    <button name="action_open_l10n_co_tax_observations" type="object" class="btn-link p-0" string="Ver observaciones"/>
+                </div>
+            </xpath>
+        </field>
+    </record>
+
+</odoo>

@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="action_report_safety_incident" model="ir.actions.report">
+        <field name="name">Reporte del evento</field>
+        <field name="model">safety.incident</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">hseq_colombia.report_safety_incident</field>
+        <field name="report_file">hseq_colombia.report_safety_incident</field>
+        <field name="print_report_name">'Evento %s' % object.reference</field>
+        <field name="binding_model_id" ref="model_safety_incident"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <template id="report_safety_incident">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <t t-call="web.external_layout">
+                    <div class="page">
+                        <h2>Reporte de evento <span t-field="o.reference"/></h2>
+                        <h4 t-field="o.name"/>
+                        <table class="table table-sm">
+                            <tr><th>Fecha y hora</th><td><span t-field="o.date"/></td>
+                                <th>Estado</th><td><span t-field="o.state"/></td></tr>
+                            <tr><th>Tipo</th><td><span t-field="o.incident_type"/></td>
+                                <th>Severidad</th><td><span t-field="o.severity"/></td></tr>
+                            <tr><th>Ubicación</th><td><span t-field="o.location_id"/> <span t-field="o.location_detail"/></td>
+                                <th>Departamento</th><td><span t-field="o.department_id"/></td></tr>
+                            <tr><th>Reportado por</th><td><span t-field="o.reporter_id"/></td>
+                                <th>Nivel de riesgo</th><td><span t-field="o.risk_level"/></td></tr>
+                        </table>
+                        <h5>Descripción</h5>
+                        <div t-field="o.description"/>
+                        <t t-if="o.injured_employee_ids">
+                            <h5>Lesionados</h5>
+                            <p><t t-esc="', '.join(o.injured_employee_ids.mapped('name'))"/></p>
+                        </t>
+                        <t t-if="o.investigation_findings">
+                            <h5>Hallazgos de la investigación</h5>
+                            <div t-field="o.investigation_findings"/>
+                        </t>
+                        <t t-if="o.action_ids">
+                            <h5>Acciones</h5>
+                            <table class="table table-sm">
+                                <thead><tr><th>Acción</th><th>Tipo</th><th>Responsable</th><th>Fecha límite</th><th>Estado</th></tr></thead>
+                                <tbody>
+                                    <tr t-foreach="o.action_ids" t-as="a">
+                                        <td><span t-field="a.name"/></td>
+                                        <td><span t-field="a.action_type"/></td>
+                                        <td><span t-field="a.assigned_to"/></td>
+                                        <td><span t-field="a.due_date"/></td>
+                                        <td><span t-field="a.state"/></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </t>
+                        <t t-if="o.preventive_measures">
+                            <h5>Medidas preventivas</h5>
+                            <p t-field="o.preventive_measures"/>
+                        </t>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+</odoo>

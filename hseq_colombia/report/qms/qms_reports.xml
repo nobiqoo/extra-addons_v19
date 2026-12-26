@@ -1,0 +1,194 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- El informe de auditoría se adapta a las auditorías de calidad ISO 9001 -->
+    <template id="report_hse_audit_qms" inherit_id="hseq_colombia.report_hse_audit">
+        <xpath expr="//h3" position="replace">
+            <h3 t-if="o.management_system == 'quality'">Informe de auditoría interna ISO 9001:2015 <span t-field="o.name"/></h3>
+            <h3 t-elif="o.management_system == 'environment'">Informe de auditoría interna ISO 14001:2015 <span t-field="o.name"/></h3>
+            <h3 t-elif="o.management_system == 'integrated'">Informe de auditoría integrada HSEQ <span t-field="o.name"/></h3>
+            <h3 t-else="">Informe de auditoría del SG-SST <span t-field="o.name"/></h3>
+            <p t-if="o.process_ids"><strong>Procesos auditados: </strong><t t-esc="', '.join(o.process_ids.mapped('display_name'))"/></p>
+            <p t-if="o.audit_team_ids"><strong>Equipo auditor: </strong><t t-esc="', '.join(o.audit_team_ids.mapped('name'))"/></p>
+        </xpath>
+        <xpath expr="//h5[1]" position="replace">
+            <h5 t-if="o.management_system == 'sst'">Resultado por aspecto (Decreto 1072, art. 2.2.4.6.30) – <t t-esc="'%.0f' % o.compliance_rate"/> % conforme</h5>
+            <h5 t-else="">Resultado por requisito – <t t-esc="'%.0f' % o.compliance_rate"/> % conforme</h5>
+        </xpath>
+        <xpath expr="//div[hasclass('row')]" position="replace">
+            <div class="row mt-5">
+                <div class="col-6 text-center">______________________<br/><t t-if="o.management_system in ('quality', 'environment')">Auditor líder</t><t t-else="">Auditor</t></div>
+                <div class="col-6 text-center">______________________<br/><t t-if="o.management_system == 'quality'">Responsable de calidad</t><t t-elif="o.management_system == 'environment'">Responsable ambiental</t><t t-else="">COPASST / vigía</t></div>
+            </div>
+        </xpath>
+    </template>
+
+    <!-- Caracterización del proceso -->
+    <record id="action_report_qms_process" model="ir.actions.report">
+        <field name="name">Caracterización del proceso</field>
+        <field name="model">qms.process</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">hseq_colombia.report_qms_process</field>
+        <field name="report_file">hseq_colombia.report_qms_process</field>
+        <field name="print_report_name">'Caracterización %s' % object.name</field>
+        <field name="binding_model_id" ref="model_qms_process"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <template id="report_qms_process">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <t t-call="web.external_layout">
+                    <div class="page">
+                        <h3>Caracterización del proceso <span t-field="o.display_name"/></h3>
+                        <table class="table table-sm">
+                            <tr><th>Tipo</th><td><span t-field="o.process_type"/></td>
+                                <th>Líder</th><td><span t-field="o.leader_id"/></td></tr>
+                            <tr><th>Objetivo</th><td colspan="3"><span t-field="o.objective"/></td></tr>
+                            <tr><th>Alcance</th><td colspan="3"><span t-field="o.scope"/></td></tr>
+                        </table>
+                        <table class="table table-sm table-bordered">
+                            <thead><tr><th>Proveedores</th><th>Entradas</th><th>Salidas</th><th>Clientes</th></tr></thead>
+                            <tbody><tr>
+                                <td><span t-field="o.supplier_info"/></td><td><span t-field="o.input_info"/></td>
+                                <td><span t-field="o.output_info"/></td><td><span t-field="o.customer_info"/></td>
+                            </tr></tbody>
+                        </table>
+                        <h5>Actividades (PHVA)</h5>
+                        <div t-field="o.activity_plan"/>
+                        <table class="table table-sm">
+                            <tr><th style="width:30%">Recursos</th><td><span t-field="o.resource_info"/></td></tr>
+                            <tr><th>Controles y seguimiento</th><td><span t-field="o.control_info"/></td></tr>
+                            <tr><th>Requisitos aplicables</th><td><span t-field="o.legal_requirements"/></td></tr>
+                        </table>
+                        <h5>Documentos vigentes</h5>
+                        <table class="table table-sm" t-if="o.document_ids">
+                            <thead><tr><th>Código</th><th>Documento</th><th>Versión</th><th>Tipo</th></tr></thead>
+                            <tbody><tr t-foreach="o.document_ids.filtered(lambda d: d.state == 'approved')" t-as="d">
+                                <td><span t-field="d.code"/></td><td><span t-field="d.name"/></td>
+                                <td><span t-field="d.version"/></td><td><span t-field="d.document_type"/></td>
+                            </tr></tbody>
+                        </table>
+                        <h5>Indicadores</h5>
+                        <table class="table table-sm" t-if="o.kpi_ids">
+                            <thead><tr><th>Objetivo</th><th>Indicador</th><th>Meta</th><th>Último resultado</th></tr></thead>
+                            <tbody><tr t-foreach="o.kpi_ids" t-as="k">
+                                <td><span t-field="k.name"/></td><td><span t-field="k.indicator"/></td>
+                                <td><span t-field="k.target_value"/> <span t-field="k.unit"/></td>
+                                <td><span t-field="k.last_value"/></td>
+                            </tr></tbody>
+                        </table>
+                        <h5>Riesgos y oportunidades</h5>
+                        <table class="table table-sm" t-if="o.risk_ids">
+                            <thead><tr><th>Tipo</th><th>Descripción</th><th>Nivel</th><th>Tratamiento</th></tr></thead>
+                            <tbody><tr t-foreach="o.risk_ids" t-as="r">
+                                <td><span t-field="r.record_type"/></td><td><span t-field="r.title"/></td>
+                                <td><span t-field="r.risk_level"/></td><td><span t-field="r.treatment"/></td>
+                            </tr></tbody>
+                        </table>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+
+    <!-- Acta de revisión por la dirección (ISO 9001, 9.3) -->
+    <record id="action_report_qms_review" model="ir.actions.report">
+        <field name="name">Acta de revisión por la dirección</field>
+        <field name="model">hse.management.review</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">hseq_colombia.report_qms_review</field>
+        <field name="report_file">hseq_colombia.report_qms_review</field>
+        <field name="print_report_name">'Acta %s' % object.name</field>
+        <field name="binding_model_id" ref="model_hse_management_review"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <template id="report_qms_review">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <t t-call="web.external_layout">
+                    <div class="page">
+                        <h3>Acta: <span t-field="o.name"/></h3>
+                        <table class="table table-sm">
+                            <tr><th>Fecha</th><td><span t-field="o.date"/></td><th>Preside</th><td><span t-field="o.chaired_by"/></td></tr>
+                            <tr><th>Participantes</th><td colspan="3"><t t-esc="', '.join(o.participant_ids.mapped('name') + o.participant_user_ids.mapped('name'))"/></td></tr>
+                        </table>
+                        <t t-if="o.management_system != 'sst'">
+                            <h5>Datos de entrada</h5>
+                            <table class="table table-sm">
+                                <tr><th>Satisfacción del cliente</th><td><t t-esc="'%.1f' % o.qms_satisfaction"/> %</td>
+                                    <th>Objetivos de calidad en meta</th><td><t t-esc="'%.0f' % o.qms_objective_rate"/> %</td></tr>
+                                <tr><th>Quejas y reclamos</th><td><span t-field="o.qms_complaint_count"/></td>
+                                    <th>Producto no conforme</th><td><span t-field="o.qms_pnc_count"/></td></tr>
+                                <tr><th>No conformidades de auditoría</th><td><span t-field="o.qms_audit_nc_count"/></td>
+                                    <th>Proveedores críticos aprobados</th><td><t t-esc="'%.0f' % o.qms_supplier_rate"/> %</td></tr>
+                                <tr><th>Cumplimiento ISO 9001</th><td><t t-esc="'%.0f' % o.qms_assessment_score"/> %</td>
+                                    <th>Acciones abiertas</th><td><span t-field="o.qms_open_action_count"/></td></tr>
+                            </table>
+                        </t>
+                        <h5>Temas revisados</h5>
+                        <table class="table table-sm">
+                            <thead><tr><th style="width:40%">Tema</th><th>Análisis / decisión</th></tr></thead>
+                            <tbody><tr t-foreach="o.line_ids" t-as="l">
+                                <td><span t-field="l.topic_id"/></td><td><span t-field="l.conclusion"/></td>
+                            </tr></tbody>
+                        </table>
+                        <h5>Conclusiones</h5>
+                        <p><strong>Recursos: </strong><span t-field="o.resources_sufficient"/></p>
+                        <div t-field="o.conclusions"/>
+                        <h5 t-if="o.action_ids">Acciones</h5>
+                        <table class="table table-sm" t-if="o.action_ids">
+                            <thead><tr><th>Acción</th><th>Responsable</th><th>Fecha límite</th></tr></thead>
+                            <tbody><tr t-foreach="o.action_ids" t-as="a">
+                                <td><span t-field="a.name"/></td><td><span t-field="a.assigned_to"/></td><td><span t-field="a.due_date"/></td>
+                            </tr></tbody>
+                        </table>
+                        <div class="row mt-5">
+                            <div class="col-6 text-center">______________________<br/>Alta dirección</div>
+                            <div class="col-6 text-center">______________________<br/>Responsable del sistema</div>
+                        </div>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+
+    <!-- Evaluación de proveedor -->
+    <record id="action_report_qms_supplier_eval" model="ir.actions.report">
+        <field name="name">Evaluación de proveedor</field>
+        <field name="model">qms.supplier.evaluation</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">hseq_colombia.report_qms_supplier_eval</field>
+        <field name="report_file">hseq_colombia.report_qms_supplier_eval</field>
+        <field name="print_report_name">'Evaluación %s' % object.name</field>
+        <field name="binding_model_id" ref="model_qms_supplier_evaluation"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <template id="report_qms_supplier_eval">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <t t-call="web.external_layout">
+                    <div class="page">
+                        <h3>Evaluación de proveedor <span t-field="o.name"/></h3>
+                        <table class="table table-sm">
+                            <tr><th>Proveedor</th><td><span t-field="o.partner_id"/></td><th>Tipo</th><td><span t-field="o.evaluation_type"/></td></tr>
+                            <tr><th>Periodo</th><td><span t-field="o.date_from"/> – <span t-field="o.date_to"/></td>
+                                <th>Evaluador</th><td><span t-field="o.evaluator_id"/></td></tr>
+                        </table>
+                        <table class="table table-sm">
+                            <thead><tr><th>Criterio</th><th class="text-end">Peso (%)</th><th class="text-end">Puntaje</th><th>Evidencia</th></tr></thead>
+                            <tbody><tr t-foreach="o.line_ids" t-as="l">
+                                <td><span t-field="l.criterion_id"/></td><td class="text-end"><span t-field="l.weight"/></td>
+                                <td class="text-end"><span t-field="l.score"/></td><td><span t-field="l.evidence"/></td>
+                            </tr></tbody>
+                        </table>
+                        <h4>Puntaje: <t t-esc="'%.1f' % o.score"/> – <span t-field="o.status"/></h4>
+                        <p t-if="o.conditions"><strong>Condiciones: </strong><span t-field="o.conditions"/></p>
+                        <p t-if="o.notes"><strong>Observaciones: </strong><span t-field="o.notes"/></p>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+</odoo>

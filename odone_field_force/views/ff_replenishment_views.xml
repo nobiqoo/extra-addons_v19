@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <record id="view_ff_replenishment_list" model="ir.ui.view">
+        <field name="name">ff.replenishment.list</field>
+        <field name="model">ff.replenishment</field>
+        <field name="arch" type="xml">
+            <list decoration-muted="state == 'discarded'" decoration-warning="no_executive and state == 'new'">
+                <field name="name"/>
+                <field name="create_date" string="Creada"/>
+                <field name="partner_id"/>
+                <field name="customer_id"/>
+                <field name="field_user_id" optional="show"/>
+                <field name="executive_id" widget="many2one_avatar_user"/>
+                <field name="no_executive" optional="hide"/>
+                <field name="sale_order_id"/>
+                <field name="closed_date" optional="show"/>
+                <field name="state" widget="badge" decoration-info="state == 'new'"
+                       decoration-success="state in ('order_confirmed', 'replenished')"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_ff_replenishment_form" model="ir.ui.view">
+        <field name="name">ff.replenishment.form</field>
+        <field name="model">ff.replenishment</field>
+        <field name="arch" type="xml">
+            <form create="0">
+                <header>
+                    <button name="action_view_sale_order" type="object" string="Abrir pedido sugerido"
+                            class="oe_highlight" invisible="not sale_order_id or state != 'new'"/>
+                    <button name="action_discard" type="object" string="Descartar"
+                            invisible="state != 'new'"/>
+                    <button name="action_mark_replenished" type="object" string="Marcar surtida"
+                            invisible="state not in ('new', 'order_confirmed')"/>
+                    <field name="state" widget="statusbar" statusbar_visible="new,order_confirmed,replenished"/>
+                </header>
+                <sheet>
+                    <widget name="web_ribbon" title="Sin ejecutivo" bg_color="text-bg-warning"
+                            invisible="not no_executive"/>
+                    <div class="oe_title">
+                        <h1><field name="name" readonly="1"/></h1>
+                    </div>
+                    <div class="alert alert-info" role="alert" invisible="not own_point">
+                        Punto propio: la regla de surtido para puntos propios está pendiente de definir,
+                        por eso esta orden no generó pedido de venta.
+                    </div>
+                    <group>
+                        <group>
+                            <field name="partner_id" readonly="1"/>
+                            <field name="customer_id"/>
+                            <field name="visit_id" readonly="1"/>
+                            <field name="field_user_id" readonly="1"/>
+                        </group>
+                        <group>
+                            <field name="executive_id"/>
+                            <field name="sale_order_id" readonly="1"/>
+                            <field name="cancel_reason_id" readonly="state != 'new'"/>
+                            <field name="closed_date"/>
+                            <field name="own_point" invisible="1"/>
+                            <field name="no_executive" invisible="1"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Agotados">
+                            <field name="stockout_ids" readonly="1">
+                                <list>
+                                    <field name="product_id"/>
+                                    <field name="kind"/>
+                                    <field name="qty_to_order"/>
+                                    <field name="note"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_ff_replenishment_search" model="ir.ui.view">
+        <field name="name">ff.replenishment.search</field>
+        <field name="model">ff.replenishment</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="partner_id"/>
+                <field name="customer_id"/>
+                <field name="executive_id"/>
+                <filter name="mine" string="Mis órdenes" domain="[('executive_id', '=', uid)]"/>
+                <separator/>
+                <filter name="new" string="Nuevas" domain="[('state', '=', 'new')]"/>
+                <filter name="confirmed" string="Pedido confirmado" domain="[('state', '=', 'order_confirmed')]"/>
+                <filter name="discarded" string="Descartadas" domain="[('state', '=', 'discarded')]"/>
+                <separator/>
+                <filter name="no_executive" string="Sin ejecutivo" domain="[('no_executive', '=', True)]"/>
+                <group>
+                    <filter name="group_executive" string="Responsable" context="{'group_by': 'executive_id'}"/>
+                    <filter name="group_customer" string="Cliente" context="{'group_by': 'customer_id'}"/>
+                    <filter name="group_state" string="Estado" context="{'group_by': 'state'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_ff_replenishment" model="ir.actions.act_window">
+        <field name="name">Órdenes de surtido</field>
+        <field name="res_model">ff.replenishment</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_new': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No hay órdenes de surtido</p>
+            <p>Se crean solas cuando una visita reporta agotados: traen el pedido de venta sugerido
+               para que el ejecutivo lo ajuste y lo confirme con el cliente.</p>
+        </field>
+    </record>
+
+    <record id="view_ff_stockout_list" model="ir.ui.view">
+        <field name="name">ff.stockout.list</field>
+        <field name="model">ff.stockout</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0">
+                <field name="date"/>
+                <field name="customer_id"/>
+                <field name="partner_id"/>
+                <field name="product_id"/>
+                <field name="kind"/>
+                <field name="qty_to_order" sum="Total"/>
+                <field name="field_user_id" optional="show"/>
+                <field name="replenishment_id" optional="show"/>
+                <field name="note" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_ff_stockout_pivot" model="ir.ui.view">
+        <field name="name">ff.stockout.pivot</field>
+        <field name="model">ff.stockout</field>
+        <field name="arch" type="xml">
+            <pivot string="Agotados">
+                <field name="product_id" type="row"/>
+                <field name="kind" type="col"/>
+                <field name="qty_to_order" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="view_ff_stockout_search" model="ir.ui.view">
+        <field name="name">ff.stockout.search</field>
+        <field name="model">ff.stockout</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="product_id"/>
+                <field name="customer_id"/>
+                <field name="partner_id"/>
+                <filter name="date" string="Fecha" date="date"/>
+                <separator/>
+                <filter name="total" string="Agotado total" domain="[('kind', '=', 'total')]"/>
+                <filter name="low" string="Bajo inventario" domain="[('kind', '=', 'low')]"/>
+                <filter name="excess" string="Sobreinventario" domain="[('kind', '=', 'excess')]"/>
+                <group>
+                    <filter name="group_product" string="Producto" context="{'group_by': 'product_id'}"/>
+                    <filter name="group_customer" string="Cliente" context="{'group_by': 'customer_id'}"/>
+                    <filter name="group_partner" string="Punto de venta" context="{'group_by': 'partner_id'}"/>
+                    <filter name="group_date" string="Fecha" context="{'group_by': 'date:week'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_ff_stockout" model="ir.actions.act_window">
+        <field name="name">Agotados</field>
+        <field name="res_model">ff.stockout</field>
+        <field name="view_mode">list,pivot</field>
+    </record>
+</odoo>

@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="project_odone.SellableCapacity">
+        <table class="table table-sm table-bordered o_sellable_table mb-0">
+            <thead>
+                <tr>
+                    <th>Especialidad</th>
+                    <th class="text-center">Consultores</th>
+                    <t t-foreach="sellable.horizons" t-as="horizon" t-key="horizon">
+                        <th class="text-center text-nowrap"><t t-esc="horizon"/> semanas</th>
+                    </t>
+                </tr>
+            </thead>
+            <tbody>
+                <tr t-foreach="sellable.rows" t-as="row" t-key="row.process_id">
+                    <td class="text-nowrap" t-esc="row.name"/>
+                    <td class="text-center" t-esc="row.consultants"/>
+                    <t t-foreach="row.cells" t-as="cell" t-key="cell.horizon">
+                        <td t-attf-class="text-center text-nowrap o_heatmap_cell o_sellable_{{cell.status}}"
+                            t-att-title="cell.ratio + ' % de la capacidad neta (' + cell.net + ' h)'"
+                            t-on-click="() => this.openSellable(row, cell)">
+                            <t t-esc="cell.free"/> h
+                        </td>
+                    </t>
+                </tr>
+            </tbody>
+        </table>
+        <div t-if="!sellable.rows.length" class="text-muted mt-2">No hay consultores con especialidad en la capacidad semanal.</div>
+    </t>
+
+    <t t-name="project_odone.PmoDashboard">
+        <div class="o_capacity_heatmap o_pmo_dashboard o_action h-100 overflow-auto p-3">
+            <div class="d-flex flex-wrap gap-3 align-items-end mb-3">
+                <h2 class="mb-0 me-auto" t-esc="onlySellable ? 'Capacidad vendible' : 'Tablero PMO'"/>
+                <div t-if="!onlySellable and state.data">
+                    <label class="form-label mb-0">Gerente de proyecto</label>
+                    <select class="form-select o_pmo_manager" t-on-change="onManagerChange">
+                        <option value="">Todos</option>
+                        <t t-foreach="state.data.managers" t-as="manager" t-key="manager.id">
+                            <option t-att-value="manager.id" t-att-selected="manager.id == state.managerId" t-esc="manager.name"/>
+                        </t>
+                    </select>
+                </div>
+                <button t-if="!onlySellable" class="btn btn-secondary o_pmo_refresh" t-att-disabled="state.loading" t-on-click="onRecompute">
+                    <i class="fa fa-refresh me-1"/>Recalcular
+                </button>
+            </div>
+            <t t-if="state.data">
+                <t t-if="!onlySellable">
+                    <div class="row g-3 mb-4 o_pmo_kpis">
+                        <t t-foreach="state.data.kpis" t-as="kpi" t-key="kpi.key">
+                            <div class="col-6 col-md o_pmo_kpi_col">
+                                <div t-attf-class="card h-100 o_pmo_kpi {{kpi.danger ? 'border-danger' : ''}}" t-on-click="() => this.openWindow(kpi.action)">
+                                    <div class="card-body text-center">
+                                        <div t-attf-class="fs-2 fw-bold {{kpi.danger ? 'text-danger' : ''}}" t-esc="kpi.value"/>
+                                        <div class="text-muted small" t-esc="kpi.label"/>
+                                    </div>
+                                </div>
+                            </div>
+                        </t>
+                    </div>
+                    <div class="row g-4">
+                        <div class="col-xl-6">
+                            <h4>Fases retrasadas</h4>
+                            <table class="table table-sm table-hover o_pmo_delayed">
+                                <thead>
+                                    <tr><th>Proyecto</th><th>Fase</th><th>Gerente</th><th>Fin</th><th class="text-end">Días</th><th class="text-end">% avance</th></tr>
+                                </thead>
+                                <tbody>
+                                    <tr t-foreach="state.data.delayed_phases" t-as="phase" t-key="phase.id" class="o_pmo_row" t-on-click="() => this.openRecord('project.task', phase.id)">
+                                        <td t-esc="phase.project"/>
+                                        <td t-esc="phase.phase"/>
+                                        <td t-esc="phase.manager"/>
+                                        <td class="text-nowrap" t-esc="phase.deadline"/>
+                                        <td class="text-end text-danger" t-esc="phase.days_late"/>
+                                        <td class="text-end"><t t-esc="phase.progress"/> %</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                            <div t-if="!state.data.delayed_phases.length" class="text-muted">No hay fases retrasadas.</div>
+                        </div>
+                        <div class="col-xl-6">
+                            <h4>Utilización de la semana del <t t-esc="state.data.week_label"/></h4>
+                            <table class="table table-sm table-hover o_pmo_consultants">
+                                <thead>
+                                    <tr><th>Consultor</th><th>Especialidad</th><th class="text-end">Planificadas</th><th class="text-end">Registradas</th><th class="text-end">Capacidad</th><th class="text-end">% facturable</th><th class="text-center">% asignación</th></tr>
+                                </thead>
+                                <tbody>
+                                    <tr t-foreach="state.data.consultants" t-as="row" t-key="row.id" class="o_pmo_row" t-on-click="() => this.openRecord('project.capacity.week', row.id)">
+                                        <td t-esc="row.name"/>
+                                        <td class="text-muted" t-esc="row.process"/>
+                                        <td class="text-end"><t t-esc="row.planned"/> h</td>
+                                        <td class="text-end"><t t-esc="row.registered"/> h</td>
+                                        <td class="text-end"><t t-esc="row.net"/> h</td>
+                                        <td class="text-end"><t t-esc="row.billability"/> %</td>
+                                        <td t-attf-class="text-center o_heatmap_cell o_heatmap_{{row.status}}" t-att-title="row.status_label"><t t-esc="row.rate"/> %</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                            <div t-if="!state.data.consultants.length" class="text-muted">No hay capacidad calculada para esta semana.</div>
+                        </div>
+                    </div>
+                    <h4 class="mt-4">Capacidad vendible</h4>
+                </t>
+                <t t-call="project_odone.SellableCapacity">
+                    <t t-set="sellable" t-value="state.data.sellable"/>
+                </t>
+                <div class="text-muted small mt-2">
+                    Horas libres de los consultores con la especialidad (principal o secundaria) desde esta semana.
+                    Verde: 25 % o más de su capacidad libre; amarillo: 10 a 25 %; rojo: menos del 10 %.
+                </div>
+            </t>
+        </div>
+    </t>
+</templates>

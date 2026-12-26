@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="action_report_hse_investigation" model="ir.actions.report">
+        <field name="name">Informe de investigación (Res. 1401)</field>
+        <field name="model">safety.incident</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">hseq_colombia.report_hse_investigation</field>
+        <field name="report_file">hseq_colombia.report_hse_investigation</field>
+        <field name="print_report_name">'Investigación %s' % object.reference</field>
+        <field name="binding_model_id" ref="hseq_colombia.model_safety_incident"/>
+        <field name="binding_type">report</field>
+        <field name="group_ids" eval="[(4, ref('hseq_colombia.group_safety_user'))]"/>
+    </record>
+
+    <template id="report_hse_investigation">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <t t-call="web.external_layout">
+                    <div class="page">
+                        <h3>Informe de investigación de <span t-field="o.hse_event_class"/></h3>
+                        <p><strong t-field="o.reference"/> – <span t-field="o.name"/></p>
+                        <h5>1. Datos del evento</h5>
+                        <table class="table table-sm">
+                            <tr><th>Fecha y hora</th><td><span t-field="o.date"/></td>
+                                <th>Gravedad</th><td><span t-field="o.hse_at_severity"/></td></tr>
+                            <tr><th>Trabajador</th><td><span t-field="o.hse_employee_id"/></td>
+                                <th>Centro de trabajo</th><td><span t-field="o.hse_work_center_id"/></td></tr>
+                            <tr><th>ARL</th><td><span t-field="o.hse_arl_id"/></td>
+                                <th>Radicado FURAT/FUREL</th><td><span t-field="o.hse_furat_number"/></td></tr>
+                            <tr><th>Tipo de accidente</th><td><span t-field="o.hse_at_type"/></td>
+                                <th>Labor habitual</th><td><t t-esc="'Sí' if o.hse_in_usual_work else 'No'"/></td></tr>
+                            <tr><th>Tipo de lesión</th><td><t t-esc="', '.join(o.hse_injury_type_ids.mapped('display_name')) or o.hse_injury_type or ''"/></td>
+                                <th>Parte del cuerpo</th><td><t t-esc="', '.join(o.hse_body_part_ids.mapped('display_name')) or o.hse_body_part or ''"/></td></tr>
+                            <tr><th>Agente</th><td><t t-esc="o.hse_agent_id.display_name or o.hse_agent or ''"/></td>
+                                <th>Mecanismo</th><td><t t-esc="o.hse_mechanism_id.display_name or o.hse_mechanism or ''"/></td></tr>
+                            <tr><th>Sitio</th><td><t t-esc="o.hse_site_id.display_name or ''"/></td>
+                                <th>Jornada / lugar</th><td><span t-field="o.hse_workday"/> <span t-field="o.hse_inside_company"/></td></tr>
+                        </table>
+                        <h5>2. Descripción de los hechos</h5>
+                        <div t-field="o.description"/>
+                        <h5>3. Equipo investigador</h5>
+                        <table class="table table-sm">
+                            <tr><th>Jefe inmediato o supervisor</th><td><span t-field="o.hse_inv_supervisor_id"/></td></tr>
+                            <tr><th>Representante del COPASST o vigía</th><td><span t-field="o.hse_inv_copasst_id"/></td></tr>
+                            <tr><th>Encargado del SG-SST</th><td><span t-field="o.hse_inv_sst_id"/></td></tr>
+                            <tr t-if="o.hse_inv_professional"><th>Profesional con licencia en SST</th><td><span t-field="o.hse_inv_professional"/></td></tr>
+                        </table>
+                        <h5>4. Análisis de causas</h5>
+                        <table class="table table-sm">
+                            <tr><th style="width:35%">Actos subestándar</th><td><span t-field="o.hse_immediate_acts"/></td></tr>
+                            <tr><th>Condiciones subestándar</th><td><span t-field="o.hse_immediate_conditions"/></td></tr>
+                            <tr><th>Factores personales</th><td><span t-field="o.hse_basic_personal"/></td></tr>
+                            <tr><th>Factores del trabajo</th><td><span t-field="o.hse_basic_job"/></td></tr>
+                        </table>
+                        <h5>5. Medidas de intervención</h5>
+                        <table class="table table-sm" t-if="o.action_ids">
+                            <thead><tr><th>Acción</th><th>Tipo</th><th>Responsable</th><th>Fecha límite</th><th>Estado</th></tr></thead>
+                            <tbody>
+                                <tr t-foreach="o.action_ids" t-as="a">
+                                    <td><span t-field="a.name"/></td><td><span t-field="a.action_type"/></td>
+                                    <td><span t-field="a.assigned_to"/></td><td><span t-field="a.due_date"/></td>
+                                    <td><span t-field="a.state"/></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                        <p t-if="o.preventive_measures"><strong>Medidas preventivas: </strong><span t-field="o.preventive_measures"/></p>
+                        <h5>6. Reportes</h5>
+                        <table class="table table-sm">
+                            <tr><th>Plazo de reporte</th><td><span t-field="o.hse_report_deadline"/></td>
+                                <th>Reporte a la ARL</th><td><span t-field="o.hse_arl_report_date"/></td></tr>
+                            <tr><th>Reporte a la EPS</th><td><span t-field="o.hse_eps_report_date"/></td>
+                                <th>Dirección Territorial</th><td><span t-field="o.hse_mintrabajo_report_date"/></td></tr>
+                        </table>
+                        <div class="row mt-5">
+                            <div class="col-4 text-center">______________________<br/>Jefe inmediato</div>
+                            <div class="col-4 text-center">______________________<br/>COPASST / vigía</div>
+                            <div class="col-4 text-center">______________________<br/>Encargado SG-SST</div>
+                        </div>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+
+    <record id="action_report_hse_assessment" model="ir.actions.report">
+        <field name="name">Autoevaluación de estándares mínimos</field>
+        <field name="model">hse.self.assessment</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">hseq_colombia.report_hse_assessment</field>
+        <field name="report_file">hseq_colombia.report_hse_assessment</field>
+        <field name="print_report_name">'Autoevaluación %s' % object.year</field>
+        <field name="binding_model_id" ref="model_hse_self_assessment"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <template id="report_hse_assessment">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <t t-call="web.external_layout">
+                    <div class="page">
+                        <h3><span t-field="o.name"/></h3>
+                        <p>
+                            Trabajadores: <span t-field="o.worker_count"/> ·
+                            Clase de riesgo más alta: <span t-field="o.risk_class"/> ·
+                            Aplican: <span t-field="o.standard_group"/>
+                        </p>
+                        <h4>Puntaje: <t t-esc="'%.2f' % o.score"/> % – <span t-field="o.valuation"/></h4>
+                        <p t-field="o.valuation_note"/>
+                        <table class="table table-sm">
+                            <thead><tr><th>Ítem</th><th>Estándar</th><th class="text-end">Peso</th><th>Resultado</th><th class="text-end">Calificación</th><th>Justificación / evidencias</th></tr></thead>
+                            <tbody>
+                                <tr t-foreach="o.line_ids" t-as="l">
+                                    <td><span t-field="l.code"/></td>
+                                    <td><span t-field="l.standard_id.name"/></td>
+                                    <td class="text-end"><t t-esc="'%.2f' % l.weight"/></td>
+                                    <td><span t-field="l.result"/></td>
+                                    <td class="text-end"><t t-esc="'%.2f' % l.score"/></td>
+                                    <td><span t-field="l.justification"/> <span t-field="l.observations"/></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+</odoo>

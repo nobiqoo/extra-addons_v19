@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="demand_planning_peak_view_list" model="ir.ui.view">
+        <field name="name">demand.planning.peak.list</field>
+        <field name="model">demand.planning.peak</field>
+        <field name="arch" type="xml">
+            <list decoration-muted="state != 'pending'">
+                <field name="kind"/>
+                <field name="product_id"/>
+                <field name="warehouse_id" optional="hide"/>
+                <field name="date"/>
+                <field name="order_id" optional="show"/>
+                <field name="partner_id" optional="show"/>
+                <field name="qty"/>
+                <field name="expected_qty"/>
+                <field name="deviation" string="Veces"/>
+                <field name="proposed_qty"/>
+                <field name="state" widget="badge" decoration-warning="state == 'pending'" decoration-success="state != 'pending'"/>
+                <field name="activity_ids" widget="list_activity" optional="show"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="demand_planning_peak_view_form" model="ir.ui.view">
+        <field name="name">demand.planning.peak.form</field>
+        <field name="model">demand.planning.peak</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_accept" type="object" string="Aceptar propuesta" class="btn-primary"
+                            invisible="state != 'pending'" groups="mrp_demand_planning.group_demand_planner"/>
+                    <button name="action_keep" type="object" string="Es demanda real: conservar"
+                            invisible="state != 'pending'" groups="mrp_demand_planning.group_demand_planner"/>
+                    <button name="action_open_edit" type="object" string="Otro valor"
+                            invisible="state != 'pending'" groups="mrp_demand_planning.group_demand_planner"/>
+                    <button name="action_reopen" type="object" string="Reabrir"
+                            invisible="state == 'pending'" groups="mrp_demand_planning.group_demand_planner"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_title">
+                        <h1><field name="name"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="kind"/>
+                            <field name="item_id"/>
+                            <field name="date"/>
+                            <field name="history_id" invisible="kind != 'history'"/>
+                            <field name="order_id" invisible="kind != 'order'"/>
+                            <field name="partner_id" invisible="kind != 'order'"/>
+                            <field name="user_id" invisible="kind != 'order'"/>
+                        </group>
+                        <group>
+                            <field name="qty"/>
+                            <field name="expected_qty"/>
+                            <field name="limit_qty"/>
+                            <field name="deviation"/>
+                            <field name="proposed_qty"/>
+                            <field name="decision_reason" invisible="state == 'pending'"/>
+                            <field name="decided_by" invisible="state == 'pending'"/>
+                            <field name="decided_on" invisible="state == 'pending'"/>
+                        </group>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="demand_planning_peak_view_search" model="ir.ui.view">
+        <field name="name">demand.planning.peak.search</field>
+        <field name="model">demand.planning.peak</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="product_id"/>
+                <field name="partner_id"/>
+                <field name="order_id"/>
+                <filter name="pending" string="Por revisar" domain="[('state', '=', 'pending')]"/>
+                <filter name="orders" string="Pedidos no recurrentes" domain="[('kind', '=', 'order')]"/>
+                <filter name="my_activities" string="Mis actividades" domain="[('activity_user_id', '=', uid)]"/>
+                <filter name="group_product" string="Producto" context="{'group_by': 'product_id'}"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_demand_planning_peak" model="ir.actions.act_window">
+        <field name="name">Picos de demanda</field>
+        <field name="res_model">demand.planning.peak</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_pending': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No hay picos por revisar</p>
+            <p>Aquí llegan los periodos atípicos de la historia y los pedidos mucho mayores a lo habitual, para
+                decidir si se excluyen de la base del pronóstico.</p>
+        </field>
+    </record>
+
+    <record id="demand_planning_peak_decide_view_form" model="ir.ui.view">
+        <field name="name">demand.planning.peak.decide.form</field>
+        <field name="model">demand.planning.peak.decide</field>
+        <field name="arch" type="xml">
+            <form>
+                <group>
+                    <field name="peak_id" readonly="1"/>
+                    <field name="qty"/>
+                    <field name="reason"/>
+                </group>
+                <footer>
+                    <button name="action_apply" type="object" string="Aplicar" class="btn-primary"/>
+                    <button special="cancel" string="Cancelar"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+</odoo>

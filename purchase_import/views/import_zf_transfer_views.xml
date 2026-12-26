@@ -1,0 +1,266 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_import_zf_transfer_form" model="ir.ui.view">
+        <field name="name">import.zf.transfer.form</field>
+        <field name="model">import.zf.transfer</field>
+        <field name="arch" type="xml">
+            <form string="Traslado parcial desde Zona Franca">
+                <header>
+                    <button name="action_nationalize" type="object" string="Nacionalizar" class="btn-primary"
+                        invisible="state != 'draft'" />
+                    <button name="action_open_lot_import" type="object" string="Importar números de serie o lote"
+                        invisible="state not in ('draft', 'nationalized') or not has_lot_products"
+                        groups="stock.group_stock_user" />
+                    <field name="has_lot_products" invisible="1" />
+                    <field name="single_product" invisible="1" />
+                    <button name="action_ingress" type="object" string="Ingresar a bodega" class="btn-primary"
+                        invisible="state != 'nationalized'" groups="stock.group_stock_user"
+                        confirm="Se valida la recepción solo por las cantidades y lotes del traslado, se libera la mercancía en tránsito y se crea el costo en destino. ¿Continuar?" />
+                    <button name="action_register_invoice" type="object" string="Registrar factura"
+                        invisible="state == 'cancel'" groups="account.group_account_invoice" />
+                    <button name="action_draft" type="object" string="Volver a borrador"
+                        invisible="state != 'nationalized'" />
+                    <button name="action_cancel" type="object" string="Cancelar"
+                        invisible="state not in ('draft', 'nationalized')" />
+                    <field name="state" widget="statusbar" statusbar_visible="draft,nationalized,done" />
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_pickings" type="object" class="oe_stat_button" icon="fa-truck"
+                            invisible="not picking_ids">
+                            <span>Recepción</span>
+                        </button>
+                        <button name="action_view_landed_costs" type="object" class="oe_stat_button"
+                            icon="fa-plus-square" invisible="state != 'done'">
+                            <span>Costos en destino</span>
+                        </button>
+                        <button name="action_view_invoices" type="object" class="oe_stat_button" icon="fa-pencil-square-o"
+                            invisible="not invoice_count">
+                            <field name="invoice_count" widget="statinfo" string="Facturas" />
+                        </button>
+                    </div>
+                    <div class="oe_title">
+                        <h1><field name="name" /></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="import_id" readonly="state != 'draft' or id"
+                                options="{'no_create': True}" />
+                            <field name="declaration_number" readonly="state in ('done', 'cancel')" />
+                            <field name="release_date" readonly="state in ('done', 'cancel')" />
+                            <field name="date_done" invisible="not date_done" />
+                            <field name="picking_ids" widget="many2many_tags" invisible="not picking_ids" />
+                            <field name="landed_cost_ids" widget="many2many_tags" invisible="not landed_cost_ids" />
+                            <field name="company_id" invisible="1" />
+                            <field name="company_currency_id" invisible="1" />
+                        </group>
+                        <group string="Costo del traslado">
+                            <field name="quantity" />
+                            <field name="roll_count" invisible="not has_lot_products" />
+                            <field name="initial_value" />
+                            <field name="common_amount" />
+                            <field name="specific_amount" />
+                            <field name="total_cost" />
+                            <field name="unit_cost" class="fw-bold" invisible="not single_product" />
+                        </group>
+                    </group>
+                    <div class="text-muted small mb-2" invisible="state == 'done'">
+                        Antes del ingreso los gastos comunes son una estimación con el saldo pendiente y la
+                        cantidad que sigue en Zona Franca.
+                    </div>
+                    <notebook>
+                        <page string="Productos" name="lines">
+                            <field name="line_ids" readonly="state not in ('draft', 'nationalized')">
+                                <list editable="bottom">
+                                    <field name="import_id" column_invisible="1" />
+                                    <field name="zf_product_id" options="{'no_create': True}" />
+                                    <field name="purchase_id" optional="hide" />
+                                    <field name="product_id" optional="hide" />
+                                    <field name="quantity" sum="Cantidad" />
+                                    <field name="product_uom_id" />
+                                    <field name="tracking" column_invisible="1" />
+                                    <field name="qty_lots" invisible="tracking == 'none'" sum="Cant. en lotes"
+                                        decoration-warning="qty_lots != quantity" />
+                                    <field name="roll_count" invisible="tracking == 'none'" />
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Costos" name="costs">
+                            <div class="text-muted small mb-2" invisible="state == 'done'">
+                                Estimado con las facturas publicadas hasta hoy sobre la cantidad de este traslado:
+                                gastos comunes de la importación en su porción más los específicos del traslado.
+                            </div>
+                            <field name="line_ids" readonly="1">
+                                <list create="0" delete="0">
+                                    <field name="currency_id" column_invisible="1" />
+                                    <field name="company_currency_id" column_invisible="1" />
+                                    <field name="product_id" />
+                                    <field name="purchase_id" optional="hide" />
+                                    <field name="quantity" sum="Cantidad" />
+                                    <field name="product_uom_id" />
+                                    <field name="price_unit" optional="show" />
+                                    <field name="price_unit_currency" optional="hide" />
+                                    <field name="price_cost" sum="Costo" optional="hide" />
+                                    <field name="price_cost_currency" sum="Costo en moneda" optional="show" />
+                                    <field name="price_insurance" sum="Seguro" optional="hide" />
+                                    <field name="price_insurance_currency" sum="Seguro en moneda" optional="show" />
+                                    <field name="price_freight" sum="Flete" optional="hide" />
+                                    <field name="price_freight_currency" sum="Flete en moneda" optional="show" />
+                                    <field name="price_cif" sum="CIF" optional="hide" />
+                                    <field name="price_cif_currency" sum="CIF en moneda" optional="hide" />
+                                    <field name="price_tariff" sum="Arancel" optional="hide" />
+                                    <field name="price_tariff_currency" sum="Arancel en moneda" optional="show" />
+                                    <field name="price_import_tax" sum="Impuestos" optional="hide" />
+                                    <field name="price_import_tax_currency" sum="Impuestos en moneda" optional="show" />
+                                    <field name="price_expense" sum="Gasto" optional="hide" />
+                                    <field name="price_expense_currency" sum="Gasto en moneda" optional="show" />
+                                    <field name="common_amount" sum="Comunes" optional="show" />
+                                    <field name="specific_amount" sum="Específicos" optional="show" />
+                                    <field name="price_subtotal" sum="Subtotal" optional="hide" />
+                                    <field name="price_subtotal_currency" sum="Subtotal en moneda" optional="show" />
+                                    <field name="price_total" sum="Total" optional="hide" />
+                                    <field name="price_total_currency" sum="Total en moneda" optional="show" />
+                                    <field name="price_total_unit" optional="hide" />
+                                    <field name="price_total_unit_currency" optional="show" />
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Lotes y series" name="lots" invisible="not has_lot_products">
+                            <field name="lot_ids" readonly="state not in ('draft', 'nationalized')">
+                                <list editable="bottom" create="0">
+                                    <field name="purchase_id" />
+                                    <field name="product_id" />
+                                    <field name="lot_name" />
+                                    <field name="quantity" sum="1" />
+                                    <field name="product_uom_id" />
+                                    <field name="comment" />
+                                    <field name="dim" />
+                                    <field name="loaded" />
+                                    <field name="lot_id" optional="hide" />
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Facturas" name="invoices">
+                            <field name="cost_line_ids" readonly="1"
+                                context="{'list_view_ref': 'purchase_import.view_import_zf_invoice_line_list'}" />
+                            <group>
+                                <group string="Arancel">
+                                    <field name="tariff_theoretical" />
+                                    <field name="tariff_invoiced" />
+                                    <field name="tariff_difference" decoration-danger="tariff_difference != 0" />
+                                </group>
+                                <group string="IVA de la declaración">
+                                    <field name="vat_theoretical" />
+                                    <field name="vat_invoiced" />
+                                    <field name="vat_difference" decoration-danger="vat_difference != 0" />
+                                </group>
+                            </group>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter />
+            </form>
+        </field>
+    </record>
+
+    <record id="view_import_zf_transfer_list" model="ir.ui.view">
+        <field name="name">import.zf.transfer.list</field>
+        <field name="model">import.zf.transfer</field>
+        <field name="arch" type="xml">
+            <list string="Traslados parciales" decoration-muted="state == 'cancel'"
+                decoration-success="state == 'done'">
+                <field name="company_currency_id" column_invisible="1" />
+                <field name="name" />
+                <field name="import_id" />
+                <field name="declaration_number" />
+                <field name="release_date" />
+                <field name="quantity" />
+                <field name="roll_count" />
+                <field name="initial_value" />
+                <field name="common_amount" />
+                <field name="specific_amount" />
+                <field name="total_cost" />
+                <field name="single_product" column_invisible="1" />
+                <field name="unit_cost" invisible="not single_product" optional="show" />
+                <field name="state" widget="badge" decoration-info="state == 'nationalized'"
+                    decoration-success="state == 'done'" />
+            </list>
+        </field>
+    </record>
+
+    <record id="view_import_zf_transfer_search" model="ir.ui.view">
+        <field name="name">import.zf.transfer.search</field>
+        <field name="model">import.zf.transfer</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name" />
+                <field name="import_id" />
+                <field name="declaration_number" />
+                <filter name="open" string="Abiertos" domain="[('state', 'in', ('draft', 'nationalized'))]" />
+                <filter name="done" string="En bodega" domain="[('state', '=', 'done')]" />
+                <group>
+                    <filter name="group_import" string="Importación" context="{'group_by': 'import_id'}" />
+                    <filter name="group_state" string="Estado" context="{'group_by': 'state'}" />
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_import_zf_transfer" model="ir.actions.act_window">
+        <field name="name">Traslados Zona Franca</field>
+        <field name="res_model">import.zf.transfer</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_open': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Sin traslados parciales</p>
+            <p>Los traslados se crean desde la pestaña «Costos Zona Franca» de la importación.</p>
+        </field>
+    </record>
+
+    <record id="view_import_zf_invoice_line_list" model="ir.ui.view">
+        <field name="name">purchase.import.transit.line.zf.invoice.list</field>
+        <field name="model">purchase.import.transit.line</field>
+        <field name="priority">90</field>
+        <field name="arch" type="xml">
+            <list string="Facturas Zona Franca" create="0" delete="0" default_order="zf_transfer_id, invoice_date, id"
+                decoration-success="state == 'released'" decoration-muted="state == 'cancel'">
+                <field name="company_currency_id" column_invisible="1" />
+                <field name="zf_transfer_id" />
+                <field name="invoice_id" />
+                <field name="invoice_date" optional="show" />
+                <field name="partner_id" />
+                <field name="cost_type" />
+                <field name="product_id" />
+                <field name="transit_account_id" optional="show" />
+                <field name="amount" string="Facturado" sum="1" />
+                <field name="amount_released" string="Cargado al costo" sum="1" />
+                <field name="amount_pending" string="Pendiente" sum="1" />
+                <field name="state" widget="badge" />
+            </list>
+        </field>
+    </record>
+
+    <record id="view_import_zf_product_list" model="ir.ui.view">
+        <field name="name">import.zf.product.list</field>
+        <field name="model">import.zf.product</field>
+        <field name="arch" type="xml">
+            <list editable="bottom" create="0" delete="0">
+                <field name="company_currency_id" column_invisible="1" />
+                <field name="purchase_id" readonly="1" />
+                <field name="product_id" readonly="1" />
+                <field name="qty_ordered" />
+                <field name="qty_invoiced" />
+                <field name="qty_zf" />
+                <field name="product_uom_id" />
+                <field name="qty_transferred" optional="show" />
+                <field name="qty_in_warehouse" />
+                <field name="qty_remaining" />
+                <field name="unit_value" optional="show" />
+                <field name="value_remaining" sum="1" />
+                <field name="qty_zf_manual" column_invisible="1" />
+                <button name="action_reset_qty_zf" type="object" icon="fa-undo"
+                    title="Volver a la cantidad facturada" invisible="not qty_zf_manual" />
+            </list>
+        </field>
+    </record>
+</odoo>

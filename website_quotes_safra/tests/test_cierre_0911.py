@@ -166,6 +166,34 @@ class TestCierre0911(SafraCommon):
         self.prod_sin_datos.active = False
         self.assertTrue(quote._no_disponibles_portal())
 
+    def test_codigo_compartido_no_confunde_el_aviso(self):
+        """El código de una línea puede repetirse: mismo producto con otra
+        etiqueta (configuración de Safra) o líneas de referencias inactivas
+        (p. ej. «Sin cenefa»). Solo se avisa si ninguna de las líneas que el
+        portal ofrece en ese campo para el sistema está activa."""
+        Fabric, Color = self.env['safra.fabric'], self.env['safra.fabric.color']
+        prod = self.env['product.template'].create({'name': 'Motor Compartido', 'safra_code': 'ZTDUP',
+                                                    'safra_is_color': True})
+        activa = Color.create({'fabric_id': self.ref_motores.id, 'product_tmpl_id': prod.id,
+                               'code': 'ZTDUP', 'etiqueta': 'Compartido A'})
+        otra_etiqueta = Color.create({'fabric_id': self.ref_motores.id, 'product_tmpl_id': prod.id,
+                                      'code': 'ZTDUP', 'etiqueta': 'Compartido B'})
+        # La misma línea en una referencia inactiva de la misma categoría.
+        inactiva = Fabric.create({'code': 'ZT-MOT-INACT', 'name': 'Motores viejos', 'active': False,
+                                  'category_id': self.ref_motores.category_id.id})
+        Color.create({'fabric_id': inactiva.id, 'product_tmpl_id': prod.id, 'code': 'ZTDUP',
+                      'etiqueta': 'Viejo'})
+        quote = self.cotizacion(has_motor=True, motor='ZTDUP')
+        self.assertFalse(quote._no_disponibles_portal())
+        # Una de las dos con etiqueta se inactiva: la otra sigue sirviendo.
+        activa.active = False
+        self.assertFalse(quote._no_disponibles_portal())
+        # Ninguna de las del campo está activa: ahora sí se avisa.
+        otra_etiqueta.active = False
+        avisos = quote._no_disponibles_portal()
+        self.assertEqual(len(avisos), 1)
+        self.assertIn('fue inactivado', avisos[0])
+
     def test_todas_las_telas_se_revisan(self):
         quote = self.cotizacion(fabric_id_2=self.tela_sheer.id, color_id_2=self.sheer.id)
         self.assertFalse(quote._no_disponibles_portal())

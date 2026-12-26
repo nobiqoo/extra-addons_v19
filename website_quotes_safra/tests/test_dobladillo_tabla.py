@@ -35,10 +35,10 @@ class TestDobladilloTabla(SafraCommon):
         cls.env['safra.system.field.option'].create([
             dict({'system_field_id': mapping.id, 'value': valor, 'name': nombre}, **extra)
             for valor, nombre, extra in (
-                ('BN_FLTE', 'Bajo filete', {'consumo_dobladillo': 0.06, 'formula': R17.DOBLADILLO_30OCT}),
-                ('BN_03', 'Dobladillo de 3 cm', {'consumo_dobladillo': 0.07, 'formula': R17.DOBLADILLO_30OCT}),
-                ('BN_10', 'Dobladillo de 10 cm', {'consumo_dobladillo': 0.15, 'formula': R17.DOBLADILLO_30OCT}),
-                ('BN_15', 'Dobladillo de 15 cm', {'consumo_dobladillo': 0.21, 'formula': R17.DOBLADILLO_30OCT}),
+                ('BN_FLTE', 'Bajo filete', {'consumo_dobladillo': 0.06, 'formula': R17.DOBLADILLO_20NOV}),
+                ('BN_03', 'Dobladillo de 3 cm', {'consumo_dobladillo': 0.07, 'formula': R17.DOBLADILLO_20NOV}),
+                ('BN_10', 'Dobladillo de 10 cm', {'consumo_dobladillo': 0.15, 'formula': R17.DOBLADILLO_20NOV}),
+                ('BN_15', 'Dobladillo de 15 cm', {'consumo_dobladillo': 0.21, 'formula': R17.DOBLADILLO_20NOV}),
                 ('BN_FALSO', 'Bajo falso', {'formula': falso[0], 'auto_formula': falso[1]}),
             )])
 
@@ -54,15 +54,18 @@ class TestDobladilloTabla(SafraCommon):
         # Alto 2,00: caben todos; el bajo falso no.
         self.assertEqual(res['opciones']['bajofalso'], ['BN_FLTE', 'BN_03', 'BN_10', 'BN_15'])
 
-    def test_solo_los_dobladillos_que_alcanzan(self):
-        """Alto 2,40: filete (2,415) y 3 cm (2,405) Sí; 10 y 15 cm No. El
-        corte es normal (cabe con el que menos consume)."""
+    def test_si_no_cabe_el_de_15_cm_es_bajo_falso(self):
+        """20-nov (Safra, «Cortinas Cálculo Tipo de Corte Tela»): el corte
+        normal se evalúa con el dobladillo de mayor consumo (15 cm, hasta
+        2,265 con rollo 2,50). Con 2,40 el filete cabría, pero es bajo falso
+        y se elige solo (como Imperio, rollo 2,80, con 2,70 m)."""
         res = self.formulas(2.4)
-        self.assertEqual(res['opciones']['bajofalso'], ['BN_FLTE', 'BN_03'])
-        self.assertNotIn('bajofalso', res['auto'])
-        linea = self.Line.new({'system_id': self.cortina.id, 'fabric_id': self.tela.id,
-                               'color_id': self.blanco.id, 'width': 2.0, 'height': 2.4})
-        self.assertEqual(linea._corte_tela()['tipo'], 'normal')
+        self.assertEqual(res['opciones']['bajofalso'], ['BN_FALSO'])
+        self.assertEqual(res['auto']['bajofalso'], 'BN_FALSO')
+        self.assertEqual(self.linea(2.4)._corte_tela()['tipo'], 'bajo_falso')
+        # Hasta 2,265 es corte normal y salen todos los dobladillos.
+        self.assertEqual(self.linea(2.265)._corte_tela()['tipo'], 'normal')
+        self.assertEqual(self.formulas(2.265)['opciones']['bajofalso'], ['BN_FLTE', 'BN_03', 'BN_10', 'BN_15'])
 
     def test_ninguno_alcanza_bajo_falso(self):
         """Alto 2,45: ningún dobladillo alcanza; hasta 2,62 (rollo + 12 cm)
@@ -82,7 +85,12 @@ class TestDobladilloTabla(SafraCommon):
         opt.consumo_dobladillo = 0.05
         res = self.formulas(2.4)
         self.assertEqual(res['maximos']['bajofalso']['BN_10'], 2.425)
-        self.assertIn('BN_10', res['opciones']['bajofalso'])
+        # El de 15 cm sigue mandando en el corte normal: con 2,40 es bajo falso.
+        self.assertEqual(res['opciones']['bajofalso'], ['BN_FALSO'])
+        # Con el de 15 cm también en 5 cm, el que más consume es el de 3 cm
+        # (2,405): con 2,40 es corte normal y salen todos.
+        opt.search([('system_field_id.system_id', '=', self.cortina.id), ('value', '=', 'BN_15')]).consumo_dobladillo = 0.05
+        self.assertEqual(self.formulas(2.4)['opciones']['bajofalso'], ['BN_FLTE', 'BN_03', 'BN_10', 'BN_15'])
 
     def test_sin_consumos_usa_el_maximo_de_ajustes(self):
         """Sin consumos en las opciones, el corte normal usa el dobladillo
@@ -100,13 +108,14 @@ class TestDobladilloTabla(SafraCommon):
     def test_formula_del_alto_maximo_en_ajustes(self):
         Param = self.env['ir.config_parameter'].sudo()
         Param.set_param('safra.formula.alto_maximo_dobladillo', 'result = ancho_rollo - consumo')
-        res = self.formulas(2.4)
+        res = self.formulas(2.25)
         self.assertEqual(res['maximos']['bajofalso']['BN_FLTE'], 2.44)
-        self.assertEqual(res['opciones']['bajofalso'], ['BN_FLTE', 'BN_03'])
-        # Restando 2 cm más: filete 2,42 y 3 cm 2,41; con 2,415 solo alcanza el filete.
+        # El de 15 cm permite hasta 2,29: con 2,25 es corte normal.
+        self.assertEqual(res['opciones']['bajofalso'], ['BN_FLTE', 'BN_03', 'BN_10', 'BN_15'])
+        # Restando 2 cm más, el de 15 cm llega a 2,27: con 2,28 ya es bajo falso.
         Param.set_param('safra.formula.alto_maximo_dobladillo', 'result = ancho_rollo - consumo - 0.02')
-        self.assertEqual(self.formulas(2.4)['opciones']['bajofalso'], ['BN_FLTE', 'BN_03'])
-        self.assertEqual(self.formulas(2.415)['opciones']['bajofalso'], ['BN_FLTE'])
+        self.assertEqual(self.formulas(2.27)['opciones']['bajofalso'], ['BN_FLTE', 'BN_03', 'BN_10', 'BN_15'])
+        self.assertEqual(self.formulas(2.28)['opciones']['bajofalso'], ['BN_FALSO'])
 
     def test_formulas_de_corte_normal_y_bajo_falso_en_ajustes(self):
         Param = self.env['ir.config_parameter'].sudo()
@@ -162,9 +171,24 @@ class TestDobladilloTabla(SafraCommon):
         propia.formula = 'result = alto < 2'
         self.env['safra.validation.rule']._ajuste_dobladillo_consumo()
         filete = campo.option_ids.filtered(lambda o: o.value == 'BN_FLTE')
-        self.assertEqual((filete.consumo_dobladillo, filete.formula), (0.06, R17.DOBLADILLO_30OCT))
+        self.assertEqual((filete.consumo_dobladillo, filete.formula), (0.06, R17.DOBLADILLO_20NOV))
         # La fórmula que se cambió a mano se respeta; el consumo sí se pone.
         self.assertEqual((propia.consumo_dobladillo, propia.formula), (0.15, 'result = alto < 2'))
+
+    def test_ajuste_bajo_falso_cambia_la_formula_del_30_oct(self):
+        # 20-nov: las opciones con la fórmula del 30-oct pasan a la nueva; con
+        # 2,40 (rollo 2,50) solo queda el bajo falso. La cambiada a mano se deja.
+        Option = self.env['safra.system.field.option']
+        opciones = Option.search([('system_field_id.system_id', '=', self.cortina.id),
+                                  ('value', 'in', ('BN_FLTE', 'BN_03', 'BN_10', 'BN_15'))])
+        opciones.formula = R17.DOBLADILLO_30OCT
+        propia = opciones.filtered(lambda o: o.value == 'BN_15')
+        propia.formula = 'result = True'
+        self.assertEqual(self.formulas(2.4)['opciones']['bajofalso'], ['BN_FLTE', 'BN_03', 'BN_15', 'BN_FALSO'])
+        self.env['safra.validation.rule']._ajuste_dobladillo_bajo_falso()
+        self.assertEqual((opciones - propia).mapped('formula'), [R17.DOBLADILLO_20NOV] * 3)
+        self.assertEqual(propia.formula, 'result = True')
+        self.assertEqual(self.formulas(2.4)['opciones']['bajofalso'], ['BN_15', 'BN_FALSO'])
 
 
 @tagged('post_install', '-at_install', 'safra')

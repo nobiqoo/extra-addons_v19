@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<templates>
+    <t t-name="account_reports_statement_cw.StatementCwReportFilters" t-inherit="account_reports.AgedPartnerBalanceFilters" t-inherit-mode="primary">
+        <xpath expr="//div[@id='filter_partner']" position="after">
+            <t t-if="'salesman_cw_ids' in controller.cachedFilterOptions">
+                <div id="filter_salesman_cw">
+                    <t t-call="account_reports_statement_cw.FilterSalesmanCw"/>
+                </div>
+            </t>
+        </xpath>
+    </t>
+
+    <t t-name="account_reports_statement_cw.FilterSalesmanCw">
+        <Dropdown menuClass="'account_report_filter partner salesman_cw'">
+            <button class="btn btn-secondary">
+                <i class="fa fa-user me-1"/>Vendedor CW<t t-if="controller.cachedFilterOptions.salesman_cw_ids.length">: <t t-esc="controller.cachedFilterOptions.selected_salesman_cw_names.join(', ')"/></t>
+            </button>
+
+            <t t-set-slot="content">
+                <div class="dropdown-item gap-2 align-items-center">
+                    <label>Vendedor CW</label>
+                    <MultiRecordSelector
+                        t-props="getMultiRecordSelectorProps('res.partner', 'salesman_cw_ids')"
+                        domain="controller.cachedFilterOptions.salesman_cw_domain"/>
+                </div>
+            </t>
+        </Dropdown>
+    </t>
+</templates>

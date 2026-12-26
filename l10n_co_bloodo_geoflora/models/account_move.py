@@ -1,11 +1,16 @@
 # -*- coding: utf-8 -*-
+import html
 import re
+
+from markupsafe import Markup
 
 from odoo import _, models
 from odoo.exceptions import UserError
-from odoo.tools import format_date
+from odoo.tools import format_date, html_sanitize
 
 NO_CATEGORY_LABEL = 'Otros'
+# Etiqueta HTML guardada como texto: "&lt;div", "&lt;/p", "&amp;lt;br"...
+ESCAPED_TAG_RE = re.compile(r'&(?:amp;)*lt;/?[a-zA-Z]')
 # Dígitos con los que se compara el valor unitario al agrupar. price_unit no
 # se redondea en la línea, así que 0,329 y 0,33 deben quedar en grupos aparte.
 PRICE_GROUP_DIGITS = 6
@@ -162,8 +167,22 @@ class AccountMove(models.Model):
         es de habla inglesa y el campo en inglés tiene contenido, se usa ese."""
         self.ensure_one()
         if self._rg_is_english() and record[field_name + '_en']:
-            return record[field_name + '_en']
-        return record[field_name]
+            return self._rg_html(record[field_name + '_en'])
+        return self._rg_html(record[field_name])
+
+    def _rg_html(self, value):
+        """Texto HTML listo para la RG. Si la compañía lo pide, interpreta las
+        etiquetas que quedaron guardadas escapadas (una o varias veces, p. ej.
+        "&amp;lt;div&amp;gt;") para que el texto conserve su formato."""
+        self.ensure_one()
+        if not value or not self.company_id.rg_fix_escaped_html:
+            return value
+        text = str(value)
+        for _i in range(10):
+            if not ESCAPED_TAG_RE.search(text):
+                break
+            text = html.unescape(text)
+        return Markup(html_sanitize(text))
 
     def _get_rg_amount_in_words(self):
         self.ensure_one()
@@ -216,18 +235,53 @@ class AccountMove(models.Model):
     # Detalle agrupado y WebFlor
     # ------------------------------------------------------------------
 
+    def _get_rg_line_attribute_value(self, line, attribute):
+        """Nombre del valor del atributo en la línea facturada: primero en la
+        variante del producto y, si el atributo no crea variantes, en la línea
+        del pedido de venta de origen. Vacío si la línea no tiene el atributo."""
+        ptav = line.product_id.product_template_attribute_value_ids.filtered(
+            lambda v: v.attribute_id == attribute)
+        if not ptav and 'sale_line_ids' in line._fields:
+            ptav = line.sale_line_ids.product_no_variant_attribute_value_ids.filtered(
+                lambda v: v.attribute_id == attribute)
+        return ptav[:1].product_attribute_value_id.name or ''
+
     def _get_rg_grouped_lines(self):
         """Agrupa las líneas de producto para la representación gráfica:
-        nivel 1 por categoría (nombre en factura) y nivel 2 por valor unitario,
-        unidad de medida y descuento. Los subtotales son la suma de los
-        subtotales de las líneas, así cuadran con los totales certificados."""
+        nivel 1 por el criterio de la compañía (categoría o valor de un
+        atributo) y nivel 2 por valor unitario, unidad de medida y descuento.
+        Con criterio atributo, las líneas sin ese atributo se muestran una a
+        una al final. Los subtotales son la suma de los subtotales de las
+        líneas, así cuadran con los totales certificados."""
         self.ensure_one()
+        company = self.company_id
+        attribute = company.rg_group_by == 'attribute' and company.rg_group_attribute_id
+        if attribute:
+            attribute = attribute.with_context(lang=self._get_rg_lang())
+            header_prefix = '%s: ' % attribute.name.upper()
+        else:
+            header_prefix = self._rg_text('CATEGORÍA: ')
+
         categories = {}
-        for line in self.invoice_line_ids.filtered(
-                lambda l: l.display_type == 'product'):
-            categ = line.product_id.categ_id
-            label = (categ.invoice_label or categ.name) if categ else self._rg_text(NO_CATEGORY_LABEL)
+        individual_lines = []
+        lines = self.invoice_line_ids.filtered(lambda l: l.display_type == 'product')
+        for line in lines.sorted(lambda l: (l.sequence, l.id)):
             price = round(line.price_unit, PRICE_GROUP_DIGITS)
+            if attribute:
+                label = self._get_rg_line_attribute_value(line, attribute)
+                if not label:
+                    individual_lines.append({
+                        'description': line.name or line.product_id.display_name or '',
+                        'price_unit': price,
+                        'uom': line.product_uom_id.name or '',
+                        'discount': line.discount,
+                        'quantity': line.quantity,
+                        'subtotal': line.price_subtotal,
+                    })
+                    continue
+            else:
+                categ = line.product_id.categ_id
+                label = (categ.invoice_label or categ.name) if categ else self._rg_text(NO_CATEGORY_LABEL)
             key = (price, line.product_uom_id.id, line.discount)
             category = categories.setdefault(label, {'name': label, 'groups': {}})
             group = category['groups'].setdefault(key, {
@@ -249,9 +303,21 @@ class AccountMove(models.Model):
             uoms = {g['uom'] for g in groups}
             result.append({
                 'name': label,
+                'header': header_prefix + label.upper(),
+                'individual': False,
                 'groups': groups,
                 'quantity': sum(g['quantity'] for g in groups) if len(uoms) == 1 else False,
                 'subtotal': sum(g['subtotal'] for g in groups),
+            })
+        if individual_lines:
+            # Líneas sin el atributo: sin encabezado ni subtotal de grupo.
+            result.append({
+                'name': '',
+                'header': '',
+                'individual': True,
+                'groups': individual_lines,
+                'quantity': False,
+                'subtotal': sum(g['subtotal'] for g in individual_lines),
             })
         return result
 
@@ -276,7 +342,9 @@ class AccountMove(models.Model):
                 rows.append((self._rg_text(label), ', '.join(values)))
             return rows
 
-        general = collect(WEBFLOR_GENERAL_FIELDS)
+        # La compañía puede ocultar la tabla de Información WebFlor; en ese
+        # caso solo se muestra la de logística.
+        general = [] if self.company_id.rg_hide_webflor_info else collect(WEBFLOR_GENERAL_FIELDS)
         logistic = collect(WEBFLOR_LOGISTIC_FIELDS)
         if not any(value for _label, value in general + logistic):
             return {}

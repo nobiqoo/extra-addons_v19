@@ -41,7 +41,10 @@ def _get_client(api_key):
     # Imported here: the module is also imported on databases where it is not
     # installed, in which case external_dependencies was never checked.
     import anthropic  # noqa: PLC0415
-    return anthropic.Anthropic(api_key=api_key)
+    # Without brotli: httpx2 2.16 calls brotli.Decompressor.process() with a keyword that
+    # brotli < 1.2 does not accept (odoo.sh ships 1.1), so every compressed 200 response
+    # failed with "Connection error" (TypeError: process() takes no keyword arguments)
+    return anthropic.Anthropic(api_key=api_key, default_headers={'Accept-Encoding': 'gzip, deflate'})
 
 
 def _build_file(file):
@@ -56,25 +59,41 @@ def _build_file(file):
     raise UserError(_("Claude does not support files of type %s", mimetype))
 
 
+def _text_content(content):
+    """Content as a list of blocks, without empty text blocks (the API rejects them).
+
+    Odoo's chat sends an empty first message (session context) to agents that are not
+    "Ask AI", and messages with only attachments have no text.
+    """
+    if isinstance(content, str):
+        return [{'type': 'text', 'text': content}] if content.strip() else []
+    return [block for block in content
+            if not (isinstance(block, dict) and block.get('type') == 'text' and not (block.get('text') or '').strip())]
+
+
 def _build_messages(user_prompts, files, inputs):
     """
     Build the request messages. The service appends one input per tool result, while
     the API expects all the results of a turn in a single user message.
     """
     content = [_build_file(file) for file in files or ()]
-    content += [{'type': 'text', 'text': prompt} for prompt in user_prompts or ()]
+    content += [{'type': 'text', 'text': prompt} for prompt in user_prompts or () if prompt and prompt.strip()]
     messages = [{'role': 'user', 'content': content}] if content else []
     for message in inputs or ():
-        if messages and message['role'] == 'user' and messages[-1]['role'] == 'user':
+        if message['role'] == 'assistant' and not isinstance(message['content'], str):
+            # Echoed unchanged: thinking blocks are only valid in their original form
+            messages.append(message)
+            continue
+        current = _text_content(message['content'])
+        if not current:
+            continue
+        if messages and messages[-1]['role'] == message['role']:
             previous = messages[-1]['content']
             if isinstance(previous, str):
                 previous = [{'type': 'text', 'text': previous}]
-            current = message['content']
-            if isinstance(current, str):
-                current = [{'type': 'text', 'text': current}]
-            messages[-1] = {'role': 'user', 'content': previous + current}
+            messages[-1] = {'role': message['role'], 'content': previous + current}
         else:
-            messages.append(message)
+            messages.append(dict(message, content=current))
     return messages
 
 
@@ -174,14 +193,21 @@ def _request_llm_anthropic_helper(self, body, inputs=()):
     return response, to_call, next_inputs, token_usage
 
 
+def _provider_definition():
+    Provider = llm_providers.Provider
+    values = (PROVIDER_NAME, 'Anthropic', '', {}, MODELS)
+    # Some Odoo 19 revisions add two capability fields to the provider tuple.
+    if len(Provider._fields) == 7:
+        values += ([], {})
+    return Provider(*values)
+
+
 def _patch():
     service = llm_api_service.LLMApiService
     if hasattr(service, '_request_llm_anthropic'):
         return
 
-    llm_providers.PROVIDERS.append(llm_providers.Provider(
-        PROVIDER_NAME, 'Anthropic', '', {}, MODELS, [], {},
-    ))
+    llm_providers.PROVIDERS.append(_provider_definition())
 
     original_init = service.__init__
     original_get_api_token = service._get_api_token

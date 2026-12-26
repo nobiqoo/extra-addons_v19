@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_hse_psy_form" model="ir.ui.view">
+        <field name="name">view_hse_psy_form</field>
+        <field name="model">hse.psychosocial.evaluation</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_apply" type="object" string="Iniciar aplicación" class="btn-primary" invisible="state != 'planned'"/>
+                    <button name="action_done" type="object" string="Registrar informe" class="btn-primary" invisible="state != 'applying'"/>
+                    <button name="action_cancel" type="object" string="Cancelar" invisible="state in ('done', 'cancelled')"/>
+                    <field name="state" widget="statusbar" statusbar_visible="planned,applying,done"/>
+                </header>
+                <sheet>
+                    <div class="alert alert-warning" role="alert">Los consentimientos y resultados individuales solo los ve el psicólogo especialista en SST (Res. 2646 de 2008). La empresa conoce el informe agregado.</div>
+                    <div class="oe_title"><h1><field name="name"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="date_start"/>
+                            <field name="date_end"/>
+                            <field name="psychologist_id"/>
+                            <field name="psychologist_license"/>
+                            <field name="population"/>
+                            <field name="participants"/>
+                            <field name="participation"/>
+                        </group>
+                        <group>
+                            <field name="intra_level"/>
+                            <field name="extra_level"/>
+                            <field name="stress_level"/>
+                            <field name="max_level"/>
+                            <field name="intervention_start"/>
+                            <field name="next_evaluation_date"/>
+                            <field name="sve_program_id"/>
+                            <field name="executive_report" filename="executive_report_name"/>
+                            <field name="executive_report_name" invisible="1"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Resultados por dominio" name="aggregate">
+                            <field name="aggregate_ids">
+                                <list editable="bottom" decoration-danger="priority"><field name="instrument"/><field name="domain"/><field name="level"/><field name="pct_high"/><field name="priority"/></list>
+                            </field>
+                        </page>
+                        <page string="Plan de intervención" name="actions">
+                            <field name="action_ids" context="{'default_company_id': company_id, 'default_hse_psychosocial_id': id}">
+                                <list editable="bottom"><field name="name"/><field name="assigned_to"/><field name="due_date"/><field name="state"/><field name="company_id" column_invisible="1"/></list>
+                            </field>
+                        </page>
+                        <page string="Consentimientos" name="consents" groups="hseq_colombia.group_hse_psychosocial">
+                            <field name="consent_ids"><list editable="bottom"><field name="employee_id"/><field name="accepted"/><field name="date"/></list></field>
+                        </page>
+                        <page string="Resultados individuales" name="results" groups="hseq_colombia.group_hse_psychosocial">
+                            <field name="result_ids"><list editable="bottom"><field name="employee_id"/><field name="form"/><field name="intra_level"/><field name="extra_level"/><field name="stress_level"/><field name="follow_up"/><field name="notes"/></list></field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="view_hse_psy_list" model="ir.ui.view">
+        <field name="name">view_hse_psy_list</field>
+        <field name="model">hse.psychosocial.evaluation</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="date_start"/>
+                <field name="psychologist_id"/>
+                <field name="participation"/>
+                <field name="max_level"/>
+                <field name="next_evaluation_date"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+    <record id="action_hse_psychosocial" model="ir.actions.act_window">
+        <field name="name">Batería de riesgo psicosocial</field>
+        <field name="res_model">hse.psychosocial.evaluation</field>
+        <field name="view_mode">list,form</field>
+    </record>
+</odoo>

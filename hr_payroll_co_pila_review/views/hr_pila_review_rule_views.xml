@@ -1,0 +1,281 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Reglas -->
+    <record id="hr_pila_review_rule_list" model="ir.ui.view">
+        <field name="name">hr.pila.review.rule.list</field>
+        <field name="model">hr.pila.review.rule</field>
+        <field name="arch" type="xml">
+            <list editable="bottom" create="0">
+                <field name="sequence" widget="handle"/>
+                <field name="code" readonly="1"/>
+                <field name="name" readonly="1"/>
+                <field name="rule_group" readonly="1"/>
+                <field name="default_severity" readonly="1"/>
+                <field name="severity"/>
+                <field name="tolerance"/>
+                <field name="enabled" widget="boolean_toggle"/>
+                <field name="norm_ids" widget="many2many_tags"/>
+                <field name="finding_count" string="Abiertos"/>
+            </list>
+        </field>
+    </record>
+    <record id="hr_pila_review_rule_form" model="ir.ui.view">
+        <field name="name">hr.pila.review.rule.form</field>
+        <field name="model">hr.pila.review.rule</field>
+        <field name="arch" type="xml">
+            <form create="0">
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_findings" type="object" class="oe_stat_button" icon="fa-search">
+                            <field name="finding_count" widget="statinfo" string="Hallazgos abiertos"/>
+                        </button>
+                    </div>
+                    <div class="oe_title"><h2><field name="code" readonly="1"/> · <field name="name" readonly="1"/></h2></div>
+                    <group>
+                        <group>
+                            <field name="rule_group" readonly="1"/>
+                            <field name="default_severity" readonly="1"/>
+                            <field name="severity"/>
+                        </group>
+                        <group>
+                            <field name="enabled"/>
+                            <field name="tolerance"/>
+                        </group>
+                    </group>
+                    <group string="Qué valida"><field name="description" nolabel="1" readonly="1" colspan="2"/></group>
+                    <div class="alert alert-info" role="alert">
+                        Una regla solo se ejecuta si al menos una de sus normas está vigente en el periodo de la planilla.
+                    </div>
+                    <field name="norm_ids">
+                        <list>
+                            <field name="code"/>
+                            <field name="name"/>
+                            <field name="article"/>
+                            <field name="state"/>
+                            <field name="date_from"/>
+                            <field name="date_to"/>
+                        </list>
+                    </field>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="hr_pila_review_rule_action" model="ir.actions.act_window">
+        <field name="name">Reglas de revisión PILA</field>
+        <field name="res_model">hr.pila.review.rule</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- Normas -->
+    <record id="hr_pila_norm_list" model="ir.ui.view">
+        <field name="name">hr.pila.norm.list</field>
+        <field name="model">hr.pila.norm</field>
+        <field name="arch" type="xml">
+            <list decoration-muted="state in ('derogada', 'suspendida')" decoration-warning="state == 'pendiente'">
+                <field name="sequence" widget="handle"/>
+                <field name="code"/>
+                <field name="name"/>
+                <field name="article"/>
+                <field name="norm_type"/>
+                <field name="date_from"/>
+                <field name="date_to"/>
+                <field name="state" widget="badge" decoration-success="state == 'vigente'" decoration-warning="state == 'pendiente'"/>
+                <field name="source"/>
+                <field name="dev_required"/>
+            </list>
+        </field>
+    </record>
+    <record id="hr_pila_norm_form" model="ir.ui.view">
+        <field name="name">hr.pila.norm.form</field>
+        <field name="model">hr.pila.norm</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_mark_vigente" type="object" string="Aprobar como vigente" class="btn-primary"
+                            invisible="state == 'vigente'"/>
+                    <button name="action_mark_derogada" type="object" string="Marcar derogada" invisible="state == 'derogada'"
+                            confirm="Las reglas que solo dependan de esta norma dejarán de ejecutarse desde la fecha de fin. ¿Continuar?"/>
+                    <field name="state" widget="statusbar" statusbar_visible="pendiente,vigente,derogada"/>
+                </header>
+                <sheet>
+                    <div class="alert alert-danger" role="alert" invisible="not dev_required">
+                        Esta norma cambia la lógica de cálculo: requiere desarrollo en hr_payroll_co o en el motor de reglas.
+                    </div>
+                    <div class="oe_title"><h2><field name="code" placeholder="Código único, ej. RES1234_2026"/></h2>
+                        <h3><field name="name" placeholder="Título"/></h3></div>
+                    <group>
+                        <group>
+                            <field name="norm_type"/>
+                            <field name="issuer"/>
+                            <field name="number"/>
+                            <field name="year"/>
+                            <field name="article"/>
+                            <field name="url" widget="url"/>
+                        </group>
+                        <group>
+                            <field name="date_from"/>
+                            <field name="date_to"/>
+                            <field name="replaced_by_id"/>
+                            <field name="source"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="approved_by_id"/>
+                            <field name="approved_date"/>
+                        </group>
+                    </group>
+                    <group string="Regla aplicable (lo que se cita en cada hallazgo)">
+                        <field name="summary" nolabel="1" colspan="2"/>
+                    </group>
+                    <notebook>
+                        <page string="Reglas que sustenta"><field name="rule_ids" widget="many2many_tags"/></page>
+                        <page string="Parámetros"><field name="parameter_ids"/></page>
+                        <page string="Texto relevante"><field name="full_text"/></page>
+                        <page string="Desarrollo">
+                            <group><field name="dev_required"/></group>
+                            <field name="dev_note"/>
+                        </page>
+                        <page string="Notas"><field name="notes"/></page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="hr_pila_norm_search" model="ir.ui.view">
+        <field name="name">hr.pila.norm.search</field>
+        <field name="model">hr.pila.norm</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="code"/>
+                <field name="name"/>
+                <field name="summary"/>
+                <filter name="vigentes" string="Vigentes" domain="[('state', '=', 'vigente')]"/>
+                <filter name="pendientes" string="Pendientes" domain="[('state', '=', 'pendiente')]"/>
+                <filter name="dev" string="Requieren desarrollo" domain="[('dev_required', '=', True)]"/>
+                <group><filter name="g_type" string="Tipo" context="{'group_by': 'norm_type'}"/></group>
+            </search>
+        </field>
+    </record>
+    <record id="hr_pila_norm_action" model="ir.actions.act_window">
+        <field name="name">Base normativa PILA</field>
+        <field name="res_model">hr.pila.norm</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- Parámetros -->
+    <record id="hr_pila_parameter_list" model="ir.ui.view">
+        <field name="name">hr.pila.parameter.list</field>
+        <field name="model">hr.pila.parameter</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="code"/>
+                <field name="name"/>
+                <field name="value_float"/>
+                <field name="value_json" optional="show"/>
+                <field name="date_from"/>
+                <field name="date_to"/>
+                <field name="norm_id"/>
+                <field name="source"/>
+            </list>
+        </field>
+    </record>
+    <record id="hr_pila_parameter_form" model="ir.ui.view">
+        <field name="name">hr.pila.parameter.form</field>
+        <field name="model">hr.pila.parameter</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="code"/>
+                            <field name="name"/>
+                            <field name="value_float" invisible="code in ('ARL_TABLE', 'FSP_TABLE')"/>
+                            <field name="norm_id"/>
+                        </group>
+                        <group>
+                            <field name="date_from"/>
+                            <field name="date_to"/>
+                            <field name="source"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <group string="Tabla (JSON)" invisible="code not in ('ARL_TABLE', 'FSP_TABLE')">
+                        <field name="value_json" nolabel="1" colspan="2"/>
+                    </group>
+                    <group string="Nota"><field name="note" nolabel="1" colspan="2"/></group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="hr_pila_parameter_action" model="ir.actions.act_window">
+        <field name="name">Parámetros normativos PILA</field>
+        <field name="res_model">hr.pila.parameter</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- Asistente de actualización normativa -->
+    <record id="hr_pila_norm_update_wizard_form" model="ir.ui.view">
+        <field name="name">hr.pila.norm.update.wizard.form</field>
+        <field name="model">hr.pila.norm.update.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Actualizar base normativa">
+                <field name="state" invisible="1"/>
+                <div invisible="state != 'input'">
+                    <div class="alert alert-info" role="alert">
+                        Cargue la norma nueva (ley, decreto, resolución, circular, concepto o sentencia). La IA propone qué
+                        normas deroga o modifica, qué parámetros cambian y a qué reglas se vincula. Nada se aplica sin su aprobación.
+                    </div>
+                    <group>
+                        <group>
+                            <field name="hint_type"/>
+                            <field name="hint_number"/>
+                            <field name="hint_year"/>
+                            <field name="hint_date_from"/>
+                        </group>
+                        <group>
+                            <field name="url" widget="url"/>
+                            <field name="source_file" filename="source_file_name"/>
+                            <field name="source_file_name" invisible="1"/>
+                        </group>
+                    </group>
+                    <field name="source_text" placeholder="Pegue aquí el texto de la norma o los artículos relevantes..."/>
+                </div>
+                <div invisible="state != 'proposal'">
+                    <p class="text-muted">Propuesta generada con <field name="ai_info" class="oe_inline"/>. Revise y ajuste antes de aplicar.</p>
+                    <field name="proposal_html"/>
+                    <group>
+                        <field name="approve_impacts"/>
+                        <field name="approve_parameters"/>
+                        <field name="approve_rules"/>
+                    </group>
+                    <group string="Propuesta editable (JSON)" groups="base.group_no_one">
+                        <field name="proposal_json" nolabel="1" colspan="2"/>
+                    </group>
+                </div>
+                <footer>
+                    <button name="action_analyze" type="object" string="Analizar con IA" class="btn-primary" invisible="state != 'input'"/>
+                    <button name="action_apply" type="object" string="Aprobar y aplicar" class="btn-primary" invisible="state != 'proposal'"
+                            confirm="Se actualizará la base normativa con la propuesta aprobada. ¿Continuar?"/>
+                    <button string="Cancelar" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+    <record id="hr_pila_norm_update_wizard_action" model="ir.actions.act_window">
+        <field name="name">Actualizar normativa con IA</field>
+        <field name="res_model">hr.pila.norm.update.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+    <!-- Menús -->
+    <menuitem id="menu_pila_review_root" name="Revisión PILA" parent="hr_payroll_co.contribution_menu_categ" sequence="20"/>
+    <menuitem id="menu_pila_review_findings" name="Hallazgos" parent="menu_pila_review_root"
+              action="hr_pila_review_finding_action" sequence="1"/>
+    <menuitem id="menu_pila_review_rules" name="Reglas de revisión" parent="menu_pila_review_root"
+              action="hr_pila_review_rule_action" sequence="10" groups="hr_payroll_co.manager_payslip"/>
+    <menuitem id="menu_pila_norms" name="Base normativa" parent="menu_pila_review_root"
+              action="hr_pila_norm_action" sequence="20"/>
+    <menuitem id="menu_pila_parameters" name="Parámetros normativos" parent="menu_pila_review_root"
+              action="hr_pila_parameter_action" sequence="30" groups="hr_payroll_co.manager_payslip"/>
+    <menuitem id="menu_pila_norm_update" name="Actualizar normativa con IA" parent="menu_pila_review_root"
+              action="hr_pila_norm_update_wizard_action" sequence="40" groups="hr_payroll_co.manager_payslip"/>
+</odoo>

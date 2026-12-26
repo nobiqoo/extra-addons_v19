@@ -14,7 +14,7 @@ class HrPayslipLine(models.Model):
     _description = 'Linea de Nómina'
     _order = 'name'
 
-    name = fields.Char(string='Nombre')
+    name = fields.Char(string='Nombre de concepto')
     payslip_id = fields.Many2one(
         comodel_name='hr.payslip', string='Nómina', required=True, index=True)
     category = fields.Selection(
@@ -35,6 +35,8 @@ class HrPayslipLine(models.Model):
         comodel_name='hr.novelty', string='Novedad')
     overtime_id = fields.Many2one(
         comodel_name='hr.overtime', string='Hora Extra')
+    hour_leave_id = fields.Many2one(
+        comodel_name='hr.hour.leave', string='Ausencia por horas')
     embargo_id = fields.Many2one(
         comodel_name='hr.embargo', string='Garnishment')
     log_ids = fields.One2many(

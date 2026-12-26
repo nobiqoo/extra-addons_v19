@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="account_loan_charge_type_view_list" model="ir.ui.view">
+        <field name="name">account.loan.charge.type.list</field>
+        <field name="model">account.loan.charge.type</field>
+        <field name="arch" type="xml">
+            <list string="Conceptos de préstamos">
+                <field name="sequence" widget="handle"/>
+                <field name="currency_id" column_invisible="1"/>
+                <field name="name"/>
+                <field name="account_id"/>
+                <field name="amount_type"/>
+                <field name="fixed_amount"/>
+                <field name="has_vat"/>
+                <field name="vat_percent" optional="show"/>
+                <field name="apply_on"/>
+                <field name="company_id" groups="base.group_multi_company" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="account_loan_charge_type_view_form" model="ir.ui.view">
+        <field name="name">account.loan.charge.type.form</field>
+        <field name="model">account.loan.charge.type</field>
+        <field name="arch" type="xml">
+            <form string="Concepto de préstamo">
+                <sheet>
+                    <widget name="web_ribbon" title="Archivado" bg_color="text-bg-danger" invisible="active"/>
+                    <field name="active" invisible="1"/>
+                    <field name="currency_id" invisible="1"/>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1><field name="name" placeholder="p. ej. Cuota de manejo"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="account_id" options="{'no_create': True}"/>
+                            <field name="amount_type" widget="radio"/>
+                            <field name="fixed_amount" invisible="amount_type != 'fixed'"/>
+                            <field name="apply_on" widget="radio"/>
+                        </group>
+                        <group>
+                            <field name="has_vat"/>
+                            <field name="vat_percent" invisible="not has_vat"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <field name="note" placeholder="Notas internas..."/>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="account_loan_charge_type_view_search" model="ir.ui.view">
+        <field name="name">account.loan.charge.type.search</field>
+        <field name="model">account.loan.charge.type</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="account_id"/>
+                <filter string="En la cuota" name="installment" domain="[('apply_on', 'in', ('installment', 'both'))]"/>
+                <filter string="En el desembolso" name="disbursement" domain="[('apply_on', 'in', ('disbursement', 'both'))]"/>
+                <separator/>
+                <filter string="Archivados" name="inactive" domain="[('active', '=', False)]"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_account_loan_charge_type" model="ir.actions.act_window">
+        <field name="name">Conceptos de préstamos</field>
+        <field name="path">loan-charges</field>
+        <field name="res_model">account.loan.charge.type</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Cree los conceptos que cobran los bancos</p>
+            <p>Comisiones, seguros, cuota de manejo, GMF, intereses de mora... Cada concepto tiene su cuenta,
+               si es fijo o variable, si genera IVA y si se cobra en la cuota o en el desembolso.</p>
+        </field>
+    </record>
+
+    <menuitem
+        id="menu_account_loan_charge_type"
+        name="Conceptos de préstamos"
+        parent="account.account_account_menu"
+        action="action_account_loan_charge_type"
+        sequence="60"
+        groups="account.group_account_manager"
+    />
+
+    <!-- Concepto del crédito (formulario para "Agregar concepto" desde el plan) -->
+    <record id="account_loan_charge_view_form" model="ir.ui.view">
+        <field name="name">account.loan.charge.form</field>
+        <field name="model">account.loan.charge</field>
+        <field name="arch" type="xml">
+            <form string="Concepto del crédito">
+                <field name="loan_id" invisible="1"/>
+                <field name="company_id" invisible="1"/>
+                <field name="currency_id" invisible="1"/>
+                <group>
+                    <group>
+                        <field name="charge_type_id" options="{'no_create': True}"/>
+                        <field name="name"/>
+                        <field name="account_id" options="{'no_create': True}"/>
+                    </group>
+                    <group>
+                        <field name="amount_type" widget="radio"/>
+                        <field name="fixed_amount" invisible="amount_type != 'fixed'"/>
+                        <field name="has_vat"/>
+                        <field name="vat_percent" invisible="not has_vat"/>
+                    </group>
+                </group>
+            </form>
+        </field>
+    </record>
+</odoo>

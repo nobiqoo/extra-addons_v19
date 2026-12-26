@@ -107,16 +107,43 @@ class BiometricDeviceDetails(models.Model):
     last_heartbeat = fields.Datetime(string='Último Latido (Heartbeat)', readonly=True)
     
     status = fields.Selection([
-        ('idle', 'Idle'),
-        ('ok', 'OK'),
-        ('error', 'Error'),
-        ('syncing', 'Syncing')
+        ('idle', 'En Espera'),
+        ('ok', 'En Línea'),
+        ('unstable', 'Intermitente'),
+        ('error', 'Desconectado'),
+        ('syncing', 'Sincronizando')
     ], default='idle', readonly=True)
 
     connection_state = fields.Selection([
         ('online', 'En Línea'),
         ('offline', 'Fuera de Línea')
     ], string='Estado Conexión', compute='_compute_connection_state', store=False)
+
+    server_domain = fields.Char(
+        string='Dominio / Host del Servidor',
+        compute='_compute_server_connection_info'
+    )
+    server_port = fields.Char(
+        string='Puerto del Servidor',
+        compute='_compute_server_connection_info'
+    )
+    server_https = fields.Char(
+        string='Habilitar HTTPS',
+        compute='_compute_server_connection_info'
+    )
+
+    def _compute_server_connection_info(self):
+        from urllib.parse import urlparse
+        base_url = self.env['ir.config_parameter'].sudo().get_param('web.base.url') or ''
+        parsed = urlparse(base_url)
+        hostname = parsed.hostname or 'gjsrsoluciones.com'
+        is_https = parsed.scheme == 'https'
+        port = parsed.port or (443 if is_https else 80)
+
+        for dev in self:
+            dev.server_domain = hostname
+            dev.server_port = str(port)
+            dev.server_https = _('Activado (ON)') if is_https else _('Desactivado (OFF)')
 
     authorized = fields.Boolean(
         string='Autorizado',
@@ -125,6 +152,7 @@ class BiometricDeviceDetails(models.Model):
     )
 
     last_error = fields.Text(string='Último Error', readonly=True)
+    last_adms_log = fields.Text(string='Diagnóstico de Tráfico ADMS', readonly=True)
     pull_fail_count = fields.Integer(string='Fallos Consecutivos (Pull)', default=0, readonly=True)
     pull_next_retry = fields.Datetime(string='Próximo Reintento (Pull)', readonly=True)
 
@@ -167,7 +195,7 @@ class BiometricDeviceDetails(models.Model):
 
     @api.depends('last_heartbeat', 'status', 'protocol_type')
     def _compute_connection_state(self):
-        limit = fields.Datetime.now() - timedelta(minutes=5)
+        limit = fields.Datetime.now() - timedelta(minutes=15)
         for dev in self:
             if dev.protocol_type == 'adms':
                 if dev.last_heartbeat and dev.last_heartbeat > limit:
@@ -175,7 +203,7 @@ class BiometricDeviceDetails(models.Model):
                 else:
                     dev.connection_state = 'offline'
             else:
-                dev.connection_state = 'online' if dev.status == 'ok' else 'offline'
+                dev.connection_state = 'online' if dev.status in ('ok', 'unstable') else 'offline'
 
     # ----------------------------------------------------
     # HELPERS
@@ -239,16 +267,20 @@ class BiometricDeviceDetails(models.Model):
     def action_test_connection(self):
         self.ensure_one()
         if self.protocol_type == 'adms':
-            limit = fields.Datetime.now() - timedelta(minutes=5)
-            if self.last_heartbeat and self.last_heartbeat > limit:
+            now = fields.Datetime.now()
+            if self.last_heartbeat and self.last_heartbeat > now - timedelta(minutes=3):
                 self.write({'status': 'ok', 'last_error': False})
                 return self._display_notification(
                     _('Dispositivo En Línea y comunicando activamente por ADMS.'), 'success'
                 )
-            else:
-                msg = _('El dispositivo no ha reportado latidos en los últimos 5 minutos. Verifique en el reloj la configuración de Servidor en la Nube (ADMS).')
-                self.write({'status': 'idle'})
+            elif self.last_heartbeat and self.last_heartbeat > now - timedelta(minutes=15):
+                msg = _('Dispositivo con comunicación Intermitente (Último latido hace más de 3 minutos).')
+                self.write({'status': 'unstable', 'last_error': msg})
                 return self._display_notification(msg, 'warning')
+            else:
+                msg = _('El dispositivo no ha reportado latidos en más de 15 minutos. Se encuentra Desconectado.')
+                self.write({'status': 'error', 'last_error': msg})
+                return self._display_notification(msg, 'danger')
         else:
             success, error_msg = self._test_connection_logic()
             if success:
@@ -278,7 +310,10 @@ class BiometricDeviceDetails(models.Model):
                     raise UserError(str(e))
             raise UserError(_('No se pudo conectar al dispositivo'))
         else:
-            cmd_str = f"SET TIME {now_local.strftime('%Y-%m-%d %H:%M:%S')}"
+            if self._is_adms_v3_device():
+                cmd_str = f"SET OPTIONS DateTime={now_local.strftime('%Y-%m-%d %H:%M:%S')}"
+            else:
+                cmd_str = f"SET TIME {now_local.strftime('%Y-%m-%d %H:%M:%S')}"
             self.env['biometric.device.command'].create({
                 'device_id': self.id,
                 'command': cmd_str,
@@ -288,6 +323,12 @@ class BiometricDeviceDetails(models.Model):
                 _('Comando de sincronización de hora (%s) encolado para el biométrico.') % now_local.strftime('%Y-%m-%d %H:%M:%S'), 'success'
             )
 
+    def _is_adms_v3_device(self):
+        """Determina si el biométrico ADMS opera bajo protocolo PUSH v3 (SpeedFace/Horus/etc.)."""
+        self.ensure_one()
+        sn = (self.sn or '').strip().upper()
+        return sn.startswith(("WCF", "H", "SF", "PF", "VF", "UFACE"))
+
     def action_download_attendance(self):
         for dev in self:
             if not dev.authorized:
@@ -295,6 +336,16 @@ class BiometricDeviceDetails(models.Model):
                 continue
             if dev.protocol_type == 'pull':
                 dev._download_pull_attendance()
+            elif dev._is_adms_v3_device():
+                for cmd_str in (
+                    'DATA QUERY tablename=transaction,fielddesc=*,filter=*',
+                    'CHECK',
+                ):
+                    dev.env['biometric.device.command'].create({
+                        'device_id': dev.id,
+                        'command': cmd_str,
+                        'state': 'draft'
+                    })
             else:
                 dev.env['biometric.device.command'].create({
                     'device_id': dev.id,
@@ -510,15 +561,20 @@ class BiometricDeviceDetails(models.Model):
         else:
             # ADMS:
             # 1. Encolar consulta de usuarios al reloj en segundo plano para refrescar la lista
+            cmd_query_users = (
+                'DATA QUERY tablename=user,fielddesc=*,filter=*'
+                if self._is_adms_v3_device()
+                else 'DATA QUERY USERINFO'
+            )
             pending_query = self.env['biometric.device.command'].search([
                 ('device_id', '=', self.id),
-                ('command', '=', 'DATA QUERY tablename=user,fielddesc=*,filter=*'),
+                ('command', '=', cmd_query_users),
                 ('state', '=', 'draft')
             ], limit=1)
             if not pending_query:
                 self.env['biometric.device.command'].create({
                     'device_id': self.id,
-                    'command': 'DATA QUERY tablename=user,fielddesc=*,filter=*',
+                    'command': cmd_query_users,
                     'state': 'draft'
                 })
 
@@ -589,7 +645,11 @@ class BiometricDeviceDetails(models.Model):
         if self.protocol_type != 'adms':
             raise UserError(_("La consulta de usuarios por ADMS solo aplica a dispositivos SpeedFace / Cloud."))
 
-        cmd_str = "DATA QUERY tablename=user,fielddesc=*,filter=*"
+        cmd_str = (
+            "DATA QUERY tablename=user,fielddesc=*,filter=*"
+            if self._is_adms_v3_device()
+            else "DATA QUERY USERINFO"
+        )
         self.env['biometric.device.command'].create({
             'device_id': self.id,
             'command': cmd_str,
@@ -683,12 +743,16 @@ class BiometricDeviceDetails(models.Model):
         if self.protocol_type == 'pull':
             return self._sync_pull_user(pin_str, clean_name, action)
 
+        is_v3 = self._is_adms_v3_device()
         if action == 'enable':
-            cmd_str = f"DATA UPDATE user Pin={pin_str}\tCardNo=\tPassword=\tGroup=1\tStartTime=0\tEndTime=0\tName={clean_name}\tPrivilege=0" if clean_name else f"DATA UPDATE user Pin={pin_str}\tDisable=0"
+            if is_v3:
+                cmd_str = f"DATA UPDATE user Pin={pin_str}\tCardNo=\tPassword=\tGroup=1\tStartTime=0\tEndTime=0\tName={clean_name}\tPrivilege=0" if clean_name else f"DATA UPDATE user Pin={pin_str}\tDisable=0"
+            else:
+                cmd_str = f"DATA UPDATE USERINFO PIN={pin_str}\tName={clean_name}\tPri=0\tPasswd=\tCard=\tGrp=1" if clean_name else f"DATA UPDATE USERINFO PIN={pin_str}\tGrp=1"
         elif action == 'disable':
-            cmd_str = f"DATA UPDATE user Pin={pin_str}\tDisable=1"
+            cmd_str = f"DATA UPDATE user Pin={pin_str}\tDisable=1" if is_v3 else f"DATA UPDATE USERINFO PIN={pin_str}\tGrp=0"
         elif action == 'delete':
-            cmd_str = f"DATA DELETE user Pin={pin_str}"
+            cmd_str = f"DATA DELETE user Pin={pin_str}" if is_v3 else f"DATA DELETE USERINFO PIN={pin_str}"
         else:
             return
 
@@ -762,6 +826,27 @@ class BiometricDeviceDetails(models.Model):
     @api.model
     def cron_download(self):
         now = fields.Datetime.now()
+
+        # 1. Auditar biométricos ADMS según su último latido
+        timeout_unstable = now - timedelta(minutes=3)
+        timeout_error = now - timedelta(minutes=15)
+
+        adms_devices = self.search([('protocol_type', '=', 'adms')])
+        for dev in adms_devices:
+            if not dev.last_heartbeat or dev.last_heartbeat <= timeout_error:
+                if dev.status != 'error':
+                    dev.write({
+                        'status': 'error',
+                        'last_error': _('Dispositivo desconectado (Sin comunicación ADMS hace más de 15 minutos).')
+                    })
+            elif dev.last_heartbeat <= timeout_unstable:
+                if dev.status != 'unstable':
+                    dev.write({
+                        'status': 'unstable',
+                        'last_error': _('Conexión intermitente (Sin latido reciente hace más de 3 minutos).')
+                    })
+
+        # 2. Descarga de biométricos Pull
         pull_devices = self.search([
             ('protocol_type', '=', 'pull'),
             ('authorized', '=', True),
@@ -804,8 +889,9 @@ class BiometricDeviceDetails(models.Model):
         else:
             fails = (self.pull_fail_count or 0) + 1
             idx = min(fails - 1, len(self.PULL_BACKOFF_MINUTES) - 1)
+            status_val = 'unstable' if fails < 3 else 'error'
             self.write({
-                'status': 'error',
+                'status': status_val,
                 'last_error': error_msg or _('Connection failed'),
                 'pull_fail_count': fails,
                 'pull_next_retry': fields.Datetime.now() + timedelta(minutes=self.PULL_BACKOFF_MINUTES[idx]),
@@ -887,7 +973,11 @@ class BiometricDeviceDetails(models.Model):
             check_in = log.check_in
             check_out = log.check_out
             
-            if log.is_danger or is_global_danger:
+            # Si ya tenemos marcación de salida en Odoo, se aplica siempre.
+            # Solo se mantiene abierta si la sesión carece de salida o presenta anomalía.
+            if log.is_danger:
+                check_out = False
+            elif is_global_danger and not log.check_out:
                 check_out = False
             
             company_tz_name = 'America/Bogota'
@@ -907,7 +997,8 @@ class BiometricDeviceDetails(models.Model):
             
             for att in matches:
                 att_local = pytz.utc.localize(att.check_in).astimezone(emp_tz)
-                if att_local.date() == log.punching_day or att.check_in == log.check_in:
+                att_shift_day = (att_local - timedelta(hours=4)).date()
+                if att_shift_day == log.punching_day or att.check_in == log.check_in:
                     target_attendance = att
                     break
             
@@ -918,7 +1009,7 @@ class BiometricDeviceDetails(models.Model):
                 for att in sorted_candidates:
                     if limit_prox_start <= att.check_in <= limit_prox_end:
                         closest_local = pytz.utc.localize(att.check_in).astimezone(emp_tz)
-                        if closest_local.date() == log.punching_day:
+                        if (closest_local - timedelta(hours=4)).date() == log.punching_day:
                             target_attendance = att
                             break
 
@@ -930,8 +1021,10 @@ class BiometricDeviceDetails(models.Model):
                     last_open_att = emp_opens[0]
                 
                 if last_open_att:
+                    open_local = pytz.utc.localize(last_open_att.check_in).astimezone(emp_tz)
+                    open_shift_day = (open_local - timedelta(hours=4)).date()
                     time_diff = check_in - last_open_att.check_in
-                    if abs(time_diff.total_seconds()) < 24 * 3600:
+                    if open_shift_day == log.punching_day and abs(time_diff.total_seconds()) < 16 * 3600:
                         target_attendance = last_open_att
                     else:
                         for open_att in emp_opens:
@@ -969,10 +1062,13 @@ class BiometricDeviceDetails(models.Model):
 
                 if open_blocker:
                     if open_blocker.check_in < check_in:
-                        # Asistencia abierta anterior a esta sesión: cerrarla al inicio de la nueva
+                        # Asistencia abierta anterior de otro día operativo: cerrarla sin inflar horas
                         try:
                             with self.env.cr.savepoint():
-                                open_blocker.write({'check_out': check_in})
+                                blocker_local = pytz.utc.localize(open_blocker.check_in).astimezone(emp_tz)
+                                same_shift = (blocker_local - timedelta(hours=4)).date() == log.punching_day
+                                close_dt = check_in if same_shift else (open_blocker.check_in + timedelta(minutes=1))
+                                open_blocker.write({'check_out': close_dt})
                         except Exception:
                             pass
                     elif not check_out:

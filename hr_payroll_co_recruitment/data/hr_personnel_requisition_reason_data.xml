@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Motivos base: el cliente puede renombrarlos, desactivarlos o crear otros -->
+    <data noupdate="1">
+        <record id="requisition_reason_replacement" model="hr.personnel.requisition.reason">
+            <field name="name">Reemplazo</field>
+            <field name="sequence">1</field>
+            <field name="behavior">replacement</field>
+        </record>
+        <record id="requisition_reason_new_position" model="hr.personnel.requisition.reason">
+            <field name="name">Cargo nuevo</field>
+            <field name="sequence">2</field>
+            <field name="behavior">new_position</field>
+        </record>
+        <record id="requisition_reason_headcount_increase" model="hr.personnel.requisition.reason">
+            <field name="name">Incremento de planta</field>
+            <field name="sequence">3</field>
+            <field name="behavior">headcount_increase</field>
+        </record>
+    </data>
+
+    <!-- Fuera de noupdate (idempotente): las requisiciones que tenían el motivo
+         como lista fija quedan con su motivo del catálogo -->
+    <function model="hr.personnel.requisition" name="_assign_missing_reasons"/>
+</odoo>

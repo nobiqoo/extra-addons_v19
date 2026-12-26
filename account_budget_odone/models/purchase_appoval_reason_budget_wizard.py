@@ -23,10 +23,11 @@ class PurchaseAppovalReasonBudgetWizard(models.TransientModel):
                         'falta de presupuesto por la siguiente razón: {reason}'.format(
                             reason=move.reason_approval_by_budget)
                 )
+                move._action_done_approval_budget_activity()
                 move.approval_by_budget_confirm = True
                 move.state = 'draft'
                 move.action_post()
-        
+
         else:
             order = self.order_id
             if self.env.user.id in order.user_approvals_by_budget.ids:
@@ -41,3 +42,4 @@ class PurchaseAppovalReasonBudgetWizard(models.TransientModel):
                     order.state = 'purchase'
                 else:
                     order.state = 'approved'
+                order._close_resolved_approval_activities()

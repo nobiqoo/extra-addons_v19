@@ -1,0 +1,81 @@
+<p>La app <strong>SST Móvil</strong> (Android e iOS) lleva al campo las tareas operativas del SG-SST y funciona sin conexión: cada registro se guarda primero en el teléfono y se envía a Odoo cuando vuelve la señal. Se conecta con la API incluida en el módulo <code>hseq_colombia</code>.</p>
+<h2 id="funciones">28.1 Funciones</h2>
+<ul>
+<li><strong>Reportar evento</strong> con tipo, severidad, ubicación, lesionados, testigos, fotos y GPS; si es accidente, pide las variables FURAT (Res. 156 de 2005).</li>
+<li><strong>Inspecciones</strong> asignadas o nuevas desde plantilla: cumple, no cumple o no aplica, con observación y foto por ítem; al terminar, Odoo genera las acciones.</li>
+<li><strong>Mis acciones</strong>: avance o cierre con evidencia fotográfica.</li>
+<li><strong>Permisos de trabajo</strong>: solicitud y verificación de la lista de chequeo (la aprobación sigue en Odoo con todas sus validaciones).</li>
+<li><strong>PESV</strong>: preoperacional diario con firma del conductor y aviso de licencia o documentos vencidos, alcoholimetría con consentimiento y firma, y jornadas de conducción.</li>
+<li><strong>Equipos de emergencia</strong>: se escanea el QR de la etiqueta y se registra la inspección.</li>
+<li><strong>Entrega de EPP</strong> y <strong>asistencia a capacitaciones</strong> con firma del trabajador.</li>
+<li><strong>Ingreso de contratistas</strong> por número de documento o lector de código de barras: la app valida sin conexión con los datos descargados (estado y fecha "habilitado hasta") y Odoo confirma al sincronizar.</li>
+<li><strong>Sustancias químicas</strong>: palabra de advertencia, pictogramas, frases H y P, EPP, primeros auxilios y la FDS, que queda guardada para consultarla sin señal.</li>
+<li><strong>Divulgación de políticas</strong> con firma de enterado.</li>
+</ul>
+<h2 id="cómo-funciona-la-sincronización">28.2 Cómo funciona la sincronización</h2>
+<ul>
+<li>Al iniciar sesión, Odoo emite una clave de acceso para el dispositivo que vence a los 90 días. Se revoca al cerrar sesión o desde <em>SST &gt; Configuración &gt; App móvil &gt; Dispositivos</em>.</li>
+<li>Cada registro lleva un identificador único: si el teléfono lo reenvía (por ejemplo, porque se cortó la señal), Odoo no lo duplica.</li>
+<li>Los registros se envían en lotes; uno con error no detiene los demás y queda en <em>Pendientes</em> con el motivo.</li>
+<li>Todo se ejecuta con el usuario del teléfono: aplican sus permisos y reglas de compañía. En un dispositivo compartido, con el usuario responsable del dispositivo, y cada registro queda marcado con el trabajador que se identificó con su PIN.</li>
+<li>Por diseño no se descargan al teléfono evaluaciones médicas, resultados psicosociales ni quejas de convivencia.</li>
+</ul>
+<p><img style="max-width:100%;border:1px solid #ddd" src="/hseq_colombia/static/manual/img/rId284.jpg"  alt="Figura 68. Dispositivos con la app: última sincronización, vencimiento de la clave y operaciones recibidas." /><br />
+Figura 68. Dispositivos con la app: última sincronización, vencimiento de la clave y operaciones recibidas.</p>
+<p>En <em>Operaciones recibidas</em> se ve cada registro que llegó desde un teléfono, con su resultado o el error.</p>
+<h2 id="dispositivos-compartidos-trabajadores-con-pin">28.3 Dispositivos compartidos (trabajadores con PIN)</h2>
+<p>Para frentes de obra donde los trabajadores no tienen usuario de Odoo, un celular o tablet se registra como dispositivo compartido. Cada trabajador se identifica con su nombre y su PIN de empleado; no consume una licencia de usuario de Odoo.</p>
+<ul>
+<li><strong>En Odoo:</strong> <em>SST &gt; Configuración &gt; App móvil &gt; Dispositivos compartidos</em>. Cree el dispositivo, su usuario responsable (debe tener acceso a SST; los registros quedan creados con ese usuario) y, si quiere, un centro de trabajo. Pulse <strong>Generar código de activación</strong>: vale 24 horas y una sola vez.</li>
+<li><strong>Trabajadores:</strong> en la ficha del empleado, pestaña SST, marque <em>Usa la app SST en dispositivos compartidos</em> y asigne el <em>PIN para la app</em>.</li>
+<li><strong>En la app:</strong> en la pantalla de ingreso elija <em>Dispositivo compartido</em>, escriba la dirección de Odoo y el código, y pulse <em>Activar dispositivo</em> (necesita conexión solo esta vez).</li>
+<li><strong>Uso diario:</strong> <em>¿Quién registra?</em> &gt; nombre &gt; PIN. El PIN se verifica en el teléfono, sin señal. <em>Cambiar de trabajador</em> deja el dispositivo listo para el siguiente.</li>
+<li>Odoo valida cada registro (trabajador habilitado y de la compañía), agrega una nota con el trabajador y el dispositivo, y muestra el <em>Trabajador en campo</em> en <em>Operaciones recibidas</em>.</li>
+<li>En un dispositivo compartido no están <em>Mis acciones</em>, <em>Alcoholimetría</em> ni <em>Nuevo permiso</em>, porque son personales o reservadas; el servidor también las rechaza.</li>
+<li><strong>Seguridad:</strong> el PIN identifica a quién registra en un dispositivo ya autorizado; no es una contraseña fuerte. Un dispositivo perdido se revoca desde Odoo. La clave vence a los 90 días y se renueva con un código nuevo.</li>
+</ul>
+<p><img style="max-width:100%;border:1px solid #ddd" src="/hseq_colombia/static/manual/img/rId288.jpg"  alt="Figura 69. Dispositivo compartido con su código de activación" /><br />
+Figura 69. Dispositivo compartido con su código de activación</p>
+<h2 id="instalación-y-publicación">28.4 Instalación y publicación</h2>
+<p>El proyecto de la app (carpeta <code>sst_mobile_app</code>) se compila con Expo EAS para Google Play y App Store; el archivo <code>README.md</code> trae los comandos. Antes de publicar, ajuste el identificador del paquete con la cuenta de desarrollador de la empresa.</p>
+<table style="width:99%;">
+<colgroup>
+<col style="width: 28%" />
+<col style="width: 41%" />
+<col style="width: 29%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;"><strong>Norma</strong></th>
+<th style="text-align: left;"><strong>Qué exige</strong></th>
+<th style="text-align: left;"><strong>Cómo lo cubre la app</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Res. 40595 de 2022, paso 16</td>
+<td style="text-align: left;">Inspección preoperacional diaria</td>
+<td style="text-align: left;">Preoperacional con firma y ubicación, sin conexión</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Decreto 1072 de 2015, art. 2.2.4.6.28</td>
+<td style="text-align: left;">Verificar a los contratistas antes y durante el contrato</td>
+<td style="text-align: left;">Control de ingreso en portería</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Res. 773 de 2021</td>
+<td style="text-align: left;">FDS disponible en el lugar de trabajo</td>
+<td style="text-align: left;">Consulta de sustancias y FDS guardada en el teléfono</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Res. 0312 de 2019, estándares 2.1.1, 3.2.1, 4.2.4, 4.2.6 y 5.1.1</td>
+<td style="text-align: left;">Divulgación de la política, reporte de AT, inspecciones, entrega de EPP y equipos de emergencia</td>
+<td style="text-align: left;">Registro en campo con firma y evidencia</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Ley 1581 de 2012</td>
+<td style="text-align: left;">Protección de datos sensibles</td>
+<td style="text-align: left;">Sin datos médicos ni psicosociales en el teléfono; clave revocable</td>
+</tr>
+</tbody>
+</table>

@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <record id="res_config_settings_view_form_supplier_archive" model="ir.ui.view">
+        <field name="name">res.config.settings.view.form.supplier.archive</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="account.res_config_settings_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//block[@id='account_vendor_bills']" position="after">
+                <block title="Archivado de proveedores inactivos" id="supplier_auto_archive">
+                    <setting id="supplier_archive_enabled" company_dependent="1"
+                             help="Archiva cada día los proveedores sin facturas de proveedor dentro del periodo configurado. Archivar no elimina: el histórico queda intacto y el contacto se puede reactivar.">
+                        <field name="supplier_archive_enabled"/>
+                        <div class="content-group mt16">
+                            <div class="row">
+                                <label for="supplier_archive_period" class="col-lg-5 o_light_label"/>
+                                <div class="col-lg-7">
+                                    <field name="supplier_archive_period" class="oe_inline" style="width: 4rem;"/>
+                                    <field name="supplier_archive_period_unit" class="oe_inline ms-2"/>
+                                </div>
+                            </div>
+                            <div class="text-muted small">
+                                Cambiar el periodo afecta solo las ejecuciones siguientes; no reactiva contactos ya archivados.
+                            </div>
+                        </div>
+                    </setting>
+                    <setting id="supplier_archive_simulation" company_dependent="1"
+                             help="Genera el listado de candidatos sin archivar, para revisión previa.">
+                        <field name="supplier_archive_simulation"/>
+                    </setting>
+                    <setting id="supplier_archive_include_refunds" company_dependent="1"
+                             help="Si está activo, una nota crédito de proveedor cuenta como actividad.">
+                        <field name="supplier_archive_include_refunds"/>
+                    </setting>
+                    <setting id="supplier_archive_exclude_balance" company_dependent="1"
+                             help="No archiva contactos con facturas o pagos sin conciliar.">
+                        <field name="supplier_archive_exclude_balance"/>
+                    </setting>
+                    <setting id="supplier_archive_exclude_open_po" company_dependent="1"
+                             help="No archiva contactos con órdenes de compra confirmadas sin facturar por completo.">
+                        <field name="supplier_archive_exclude_open_po"/>
+                    </setting>
+                    <setting id="supplier_archive_actions" string="Ejecución manual"
+                             groups="account.group_account_manager"
+                             help="Siempre excluye: la compañía propia, contactos con usuario de Odoo, contactos creados dentro del periodo y contactos marcados “No archivar automáticamente”.">
+                        <div class="mt8 d-flex flex-wrap gap-2">
+                            <button name="action_supplier_archive_run" type="object" string="Ejecutar ahora"
+                                    class="btn-primary" icon="fa-archive"
+                                    confirm="Se guardarán los ajustes y se archivarán los proveedores inactivos (o solo se listarán si el modo simulación está activo). ¿Desea continuar?"/>
+                            <button name="action_supplier_archive_candidates" type="object" string="Ver candidatos"
+                                    class="btn-secondary" icon="fa-search"/>
+                            <button name="action_supplier_archive_logs" type="object" string="Ver ejecuciones"
+                                    class="btn-link" icon="fa-history"/>
+                        </div>
+                    </setting>
+                </block>
+            </xpath>
+        </field>
+    </record>
+</odoo>

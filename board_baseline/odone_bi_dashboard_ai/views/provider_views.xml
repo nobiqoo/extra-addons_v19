@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_ai_provider_list" model="ir.ui.view">
+        <field name="name">bi.ai.provider.list</field><field name="model">bi.ai.provider</field>
+        <field name="arch" type="xml"><list>
+            <field name="sequence" widget="handle"/><field name="name"/><field name="provider"/><field name="protocol"/>
+            <field name="configured"/><field name="enabled"/><field name="active" optional="hide"/>
+        </list></field>
+    </record>
+    <record id="view_ai_provider_form" model="ir.ui.view">
+        <field name="name">bi.ai.provider.form</field><field name="model">bi.ai.provider</field>
+        <field name="arch" type="xml"><form>
+            <header><button name="action_fetch_models" type="object" string="Consultar modelos del proveedor" class="btn-primary"/></header>
+            <sheet>
+                <widget name="web_ribbon" title="Archivado" bg_color="text-bg-danger" invisible="active"/>
+                <div class="oe_title"><h1><field name="name" placeholder="Nombre de la conexión"/></h1></div>
+                <group>
+                    <group string="Conexión">
+                        <field name="provider"/><field name="enabled"/><field name="configured"/>
+                        <field name="base_url" placeholder="https://servidor/v1"/>
+                        <field name="api_key" password="True" placeholder="Clave privada de esta conexión"/>
+                        <field name="reuse_native_key" invisible="provider not in ['openai', 'google', 'anthropic']"/>
+                    </group>
+                    <group string="Formato y límites">
+                        <field name="protocol"/><field name="auth_type"/>
+                        <field name="api_version" invisible="protocol != 'anthropic'"/>
+                        <field name="timeout"/><field name="max_tokens"/><field name="active" invisible="1"/>
+                    </group>
+                </group>
+                <div class="alert alert-info" role="status">La consulta del catálogo no genera un tablero. Los modelos importados quedan deshabilitados hasta que los seleccione. Verifique que cada modelo admite herramientas y marque sus capacidades reales de imágenes/PDF.</div>
+                <div class="alert alert-info" invisible="provider != 'ollama'">La URL local se interpreta desde el servidor de Odoo. El modelo debe estar instalado en Ollama; este módulo no lo descarga ni inicia procesos de IA.</div>
+                <div class="alert alert-info" invisible="provider != 'azure'">Use la URL v1 de su recurso, por ejemplo https://RECURSO.openai.azure.com/openai/v1. El identificador del modelo debe ser el nombre de su despliegue.</div>
+                <field name="model_ids" context="{'default_provider_id': id}">
+                    <list editable="bottom">
+                        <field name="sequence" widget="handle"/><field name="name"/><field name="code"/>
+                        <field name="enabled"/><field name="supports_images"/><field name="supports_pdf"/>
+                    </list>
+                </field>
+            </sheet>
+        </form></field>
+    </record>
+    <record id="action_ai_providers" model="ir.actions.act_window">
+        <field name="name">Proveedores IA</field><field name="res_model">bi.ai.provider</field><field name="view_mode">list,form</field>
+    </record>
+    <menuitem id="menu_ai_providers" name="Proveedores IA" parent="odone_bi_dashboard.menu_bi_configuration" action="action_ai_providers" sequence="21" groups="base.group_system"/>
+</odoo>

@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <record id="view_ff_field_user_list" model="ir.ui.view">
+        <field name="name">ff.field.user.list</field>
+        <field name="model">ff.field.user</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="document"/>
+                <field name="role"/>
+                <field name="supervisor_id" optional="show"/>
+                <field name="executive_id" optional="show"/>
+                <field name="max_visits_per_day" optional="hide"/>
+                <field name="has_pin"/>
+                <field name="last_sync" optional="show"/>
+                <field name="consent_date" optional="hide"/>
+                <field name="company_id" groups="base.group_multi_company" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_ff_field_user_form" model="ir.ui.view">
+        <field name="name">ff.field.user.form</field>
+        <field name="model">ff.field.user</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_revoke_tokens" type="object" string="Cerrar sesiones"
+                            groups="odone_field_force.group_ff_admin"
+                            confirm="La persona tendrá que iniciar sesión de nuevo en todos sus dispositivos. Lo que tenga pendiente por sincronizar no se pierde."/>
+                    <button name="action_unlock" type="object" string="Desbloquear"
+                            groups="odone_field_force.group_ff_admin" invisible="not locked_until"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_visits" type="object" class="oe_stat_button"
+                                icon="fa-map-marker" string="Visitas"/>
+                    </div>
+                    <widget name="web_ribbon" title="Archivado" bg_color="text-bg-danger" invisible="active"/>
+                    <field name="active" invisible="1"/>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1><field name="name" placeholder="Nombre completo"/></h1>
+                    </div>
+                    <group>
+                        <group string="Identificación">
+                            <field name="employee_id"/>
+                            <field name="document"/>
+                            <field name="role"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                        <group string="Jerarquía">
+                            <field name="supervisor_id" invisible="role == 'supervisor'"/>
+                            <field name="executive_id"/>
+                            <field name="max_visits_per_day" readonly="role != 'supervisor'"/>
+                        </group>
+                    </group>
+                    <group>
+                        <group string="Acceso a la app" groups="odone_field_force.group_ff_admin">
+                            <field name="has_pin"/>
+                            <field name="new_pin" password="True" placeholder="4 a 8 dígitos"/>
+                            <field name="failed_attempts"/>
+                            <field name="locked_until"/>
+                        </group>
+                        <group string="Actividad">
+                            <field name="last_sync"/>
+                            <field name="consent_version"/>
+                            <field name="consent_date"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Equipo" invisible="role != 'supervisor'">
+                            <field name="team_ids" readonly="1">
+                                <list>
+                                    <field name="name"/>
+                                    <field name="document"/>
+                                    <field name="role"/>
+                                    <field name="last_sync"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Dispositivos" groups="odone_field_force.group_ff_admin">
+                            <field name="token_ids" readonly="1" context="{'active_test': False}">
+                                <list decoration-muted="not active">
+                                    <field name="device"/>
+                                    <field name="create_date" string="Inicio de sesión"/>
+                                    <field name="last_used"/>
+                                    <field name="expires_at"/>
+                                    <field name="active"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_ff_field_user_search" model="ir.ui.view">
+        <field name="name">ff.field.user.search</field>
+        <field name="model">ff.field.user</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name" filter_domain="['|', ('name', 'ilike', self), ('document', 'ilike', self)]"/>
+                <field name="supervisor_id"/>
+                <field name="executive_id"/>
+                <filter name="supervisors" string="Supervisores" domain="[('role', '=', 'supervisor')]"/>
+                <filter name="promoters" string="Impulsadores" domain="[('role', '=', 'promoter')]"/>
+                <filter name="merchandisers" string="Mercaderistas" domain="[('role', '=', 'merchandiser')]"/>
+                <separator/>
+                <filter name="no_pin" string="Sin PIN" domain="[('pin_hash', '=', False)]"
+                        groups="odone_field_force.group_ff_admin"/>
+                <filter name="inactive" string="Archivados" domain="[('active', '=', False)]"/>
+                <group>
+                    <filter name="group_role" string="Rol" context="{'group_by': 'role'}"/>
+                    <filter name="group_supervisor" string="Supervisor" context="{'group_by': 'supervisor_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_ff_field_user" model="ir.actions.act_window">
+        <field name="name">Usuarios de campo</field>
+        <field name="res_model">ff.field.user</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Cree el primer usuario de campo</p>
+            <p>Mercaderistas, impulsadores y supervisores entran a la app con su documento y un PIN,
+               sin usuario de Odoo. También puede crearlos desde Empleados con la acción
+               «Crear usuarios de campo».</p>
+        </field>
+    </record>
+</odoo>

@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- OF: estado de las fórmulas, recalcular y orden de corte -->
+    <record id="mrp_production_form_formula" model="ir.ui.view">
+        <field name="name">mrp.production.form.formula</field>
+        <field name="model">mrp.production</field>
+        <field name="inherit_id" ref="mrp.mrp_production_form_view"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header/field[@name='state']" position="before">
+                <button name="action_safra_recalcular" type="object" string="Recalcular componentes"
+                        class="oe_highlight" invisible="state != 'draft' or not safra_quote_line_id"
+                        confirm="Se borran los componentes y se calculan de nuevo con el catálogo vigente. Si no hay errores, la orden se confirma. ¿Continuar?"/>
+                <button name="action_safra_orden_corte" type="object" string="Orden de corte"
+                        invisible="not safra_quote_line_id or state == 'cancel'"/>
+            </xpath>
+            <xpath expr="//sheet" position="before">
+                <div class="alert alert-danger mb-0" role="alert" invisible="safra_formula_estado != 'revision'">
+                    <b>Fórmulas en revisión.</b> Corrija el catálogo y pulse «Recalcular componentes».
+                    <field name="safra_formula_error" nolabel="1" class="d-block" style="white-space: pre-wrap;"/>
+                </div>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Piezas de la persiana: fórmula, versión, cortes y estampado -->
+    <record id="mrp_production_form_safra_formula" model="ir.ui.view">
+        <field name="name">mrp.production.form.safra.formula</field>
+        <field name="model">mrp.production</field>
+        <field name="inherit_id" ref="safra_mrp_cotizador.mrp_production_form_safra"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='safra_ancho']" position="after">
+                <field name="safra_formula_estado" widget="badge" decoration-success="safra_formula_estado == 'ok'"
+                       decoration-danger="safra_formula_estado == 'revision'"/>
+            </xpath>
+            <xpath expr="//field[@name='safra_pieza_ids']/list/field[@name='safra_tipo_pieza']" position="after">
+                <field name="safra_campo_id" optional="show"/>
+            </xpath>
+            <xpath expr="//field[@name='safra_pieza_ids']/list/field[@name='safra_alto_corte']" position="after">
+                <field name="safra_cantidad_piezas" string="Cortes" optional="show"/>
+                <field name="safra_ancho_estampado" optional="hide"/>
+                <field name="safra_alto_estampado" optional="hide"/>
+                <field name="safra_nota_planta" optional="show"/>
+            </xpath>
+            <xpath expr="//field[@name='safra_pieza_ids']/list/field[@name='operation_id']" position="after">
+                <field name="safra_formula_id" optional="show"/>
+                <field name="safra_formula_version" string="Versión" optional="show"/>
+                <field name="location_id" string="Sale de" optional="show"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="mrp_production_search_formula" model="ir.ui.view">
+        <field name="name">mrp.production.search.formula</field>
+        <field name="model">mrp.production</field>
+        <field name="inherit_id" ref="mrp.view_mrp_production_filter"/>
+        <field name="arch" type="xml">
+            <xpath expr="//filter[@name='filter_done']" position="after">
+                <!-- Grupo propio: se combina con «Por hacer» con Y, no con O. -->
+                <separator/>
+                <filter name="safra_revision" string="Fórmulas en revisión" domain="[('safra_formula_estado', '=', 'revision')]"/>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- LdM: fórmula de cada línea -->
+    <record id="mrp_bom_form_formula" model="ir.ui.view">
+        <field name="name">mrp.bom.form.formula</field>
+        <field name="model">mrp.bom</field>
+        <field name="inherit_id" ref="mrp.mrp_bom_form_view"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='bom_line_ids']/list/field[@name='product_id']" position="after">
+                <field name="safra_formula_id" optional="show"/>
+                <field name="safra_formula_field_id" optional="hide"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

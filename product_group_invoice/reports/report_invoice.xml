@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <!--
+        El reporte estándar (account.report_invoice_document) no requiere herencia:
+        se engancha en Python vía account.move._get_move_lines_to_report().
+
+        La factura electrónica de l10n_co_bloodo itera doc.invoice_line_ids directamente,
+        por lo que aquí se sustituye el origen de las líneas por las ya agrupadas.
+    -->
+    <template id="report_einvoicing_document_grouped"
+              inherit_id="l10n_co_bloodo.report_account_move_einvoicing_document">
+        <xpath expr="//tbody[hasclass('invoice_tbody')]/t[@t-set='lines']" position="replace">
+            <t t-set="lines" t-value="doc.get_grouped_lines()"
+               t-if="doc.group_invoice and doc.group_map_ids"/>
+            <t t-set="lines" t-else=""
+               t-value="doc.invoice_line_ids.sorted(key=lambda l: (-l.sequence, l.date, l.move_name, -l.id), reverse=True)"/>
+        </xpath>
+    </template>
+</odoo>

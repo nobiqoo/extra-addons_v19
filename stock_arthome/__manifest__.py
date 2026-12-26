@@ -7,6 +7,7 @@
         Total de cajas de las entregas en el pedido de venta.
         Pedido, vendedor, nota/instrucción de despacho y lotes en la remisión de entrega.
         La nota del pedido se copia a recolección, empaque y entrega y se imprime en sus reportes
+        La nota/instrucción de despacho se muestra en la operación y en la lista de Código de barras
     ''',
     'description': '''
         Mejora el asistente nativo "Importar lotes/series" de la ventana Operaciones detalladas.
@@ -26,6 +27,13 @@
         - Los datos se ven en la pestaña "Información adicional", en la lista de
           transferencias (columnas opcionales y exportación) y en los reportes
           "Recibo de entrega", "Operaciones de recolección" y "Entradas y salidas".
+
+        Código de barras:
+
+        - La Nota/Instrucción de despacho de la recolección, empaque o entrega se muestra en un
+          recuadro de solo lectura en la cabecera de la operación, visible mientras se escanea.
+          Si supera 3 líneas se recorta con "Ver más". Sin nota no se muestra nada.
+        - La lista de operaciones marca con un ícono las que tienen instrucción.
     ''',
     'author': 'OdOne S.A.S.',
     'website': 'https://www.odone.com.co/',
@@ -36,6 +44,7 @@
         'stock',
         'base_import',
         'sale_stock',
+        'stock_barcode',
         'stock_report',
         'point_of_sale',
         'pos_hr',
@@ -47,6 +56,7 @@
         'security/ir.model.access.csv',
         'views/res_config_settings_views.xml',
         'views/stock_picking_views.xml',
+        'views/stock_quant_views.xml',
         'views/sale_order_views.xml',
         'views/account_move_views.xml',
         'report/report_deliveryslip.xml',
@@ -62,6 +72,9 @@
         'web.assets_backend': [
             'stock_arthome/static/src/widgets/generate_dialog_patch.js',
             'stock_arthome/static/src/widgets/generate_dialog_patch.xml',
+            'stock_arthome/static/src/stock_barcode/delivery_comment_banner.js',
+            'stock_arthome/static/src/stock_barcode/delivery_comment_banner.xml',
+            'stock_arthome/static/src/stock_barcode/delivery_comment_banner.scss',
         ],
     },
 }

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+
+    <record id="dian_event_send_wizard_form_documents" model="ir.ui.view">
+        <field name="name">dian.event.send.wizard.form.documents</field>
+        <field name="model">dian.event.send.wizard</field>
+        <field name="inherit_id" ref="l10n_co_bloodo.dian_event_send_wizard_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='error_line_ids']/list/field[@name='invoice_id']" position="after">
+                <field name="document_id" column_invisible="not parent.document_ids"/>
+            </xpath>
+            <xpath expr="//field[@name='error_line_ids']/form//field[@name='invoice_id']" position="after">
+                <field name="document_id" invisible="not document_id"/>
+            </xpath>
+            <xpath expr="//page[@name='invoice']" position="after">
+                <page name="documents" string="DOCUMENTOS VÁLIDOS" invisible="not document_ids">
+                    <field name="document_ids" readonly="1">
+                        <list create="0" delete="0" edit="0">
+                            <field name="name"/>
+                            <field name="sender"/>
+                            <field name="sender_vat"/>
+                            <field name="reception"/>
+                            <field name="total_amount"/>
+                            <field name="ie_event_display"/>
+                        </list>
+                    </field>
+                </page>
+            </xpath>
+            <button name="action_process_event" position="attributes">
+                <attribute name="invisible">not invoice_ids and not document_ids</attribute>
+            </button>
+        </field>
+    </record>
+
+</odoo>

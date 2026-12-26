@@ -3,6 +3,8 @@
 from odoo import api, Command, fields, models, _
 from odoo.exceptions import ValidationError, UserError
 
+from .hr_expense_sheet import PAYMENT_HEADER_FIELDS, SHEET_CONTEXT_KEY
+
 
 class HrExpense(models.Model):
     _inherit = "hr.expense"
@@ -70,6 +72,32 @@ class HrExpense(models.Model):
         readonly=True,
     )
 
+    sheet_id = fields.Many2one(
+        comodel_name='hr.expense.sheet',
+        string='Reporte de gastos',
+        index=True,
+        copy=False,
+        ondelete='set null',
+        check_company=True,
+        tracking=True,
+    )
+
+    invoice_ref = fields.Char(
+        string='Referencia de factura',
+        copy=False,
+        tracking=True,
+        help='Número de la factura del asociado. Se copia a la referencia de factura del documento de proveedor.',
+    )
+    vendor_bill_id = fields.Many2one(
+        comodel_name='account.move',
+        string='Factura de proveedor',
+        readonly=True,
+        copy=False,
+        index='btree_not_null',
+        help='Factura de proveedor a nombre del asociado, generada para gastos pagados por la empresa '
+             'con un diario configurado como "Gastos de empresa como factura de proveedor".',
+    )
+
     @api.onchange('petty_cash_responsible_id')
     def _onchange_bank_journal_id(self):
         for record in self:
@@ -131,16 +159,154 @@ class HrExpense(models.Model):
                 _('Configure the Refund expense account in settings/account')
             )
 
+    @api.model
+    def default_get(self, fields_list):
+        """RF-04: las líneas nuevas creadas desde el reporte traen el tipo de la cabecera.
+        Se usa una clave propia de contexto para no contaminar otros modelos con default_type."""
+        res = super().default_get(fields_list)
+        sheet_defaults = self.env.context.get('expense_sheet_defaults') or {}
+        field_map = {
+            'type': 'type',
+            'advance_id': 'advance_id',
+            'petty_cash_responsible_id': 'petty_cash_responsible_id',
+            'expense_journal_id': 'expense_journal_id',
+            'employee_id': 'employee_id',
+            'payment_mode': 'payment_mode',
+            'payment_method_line_id': 'payment_method_line_id',
+            'vendor_id': 'vendor_id',
+        }
+        for key, field_name in field_map.items():
+            if sheet_defaults.get(key) and field_name in fields_list:
+                res[field_name] = sheet_defaults[key]
+        return res
+
     @api.model_create_multi
     def create(self, vals_list):
+        Sheet = self.env['hr.expense.sheet']
         for vals in vals_list:
+            # RF-04: la línea creada dentro de un reporte hereda el tipo de la cabecera
+            if vals.get('sheet_id'):
+                sheet = Sheet.browse(vals['sheet_id'])
+                line_vals = sheet._get_line_type_values()
+                if not vals.get('type') and sheet.expense_type:
+                    vals.update(line_vals)
+                else:
+                    # 'Pagado por', método de pago y proveedor siempre los define la cabecera
+                    vals.update({key: line_vals[key] for key in PAYMENT_HEADER_FIELDS if key in line_vals})
             if vals.get("type") == "expense_petty_cash":
                 partner = self.env['res.partner'].browse(
                     vals.get("petty_cash_responsible_id"))
-                if vals.get("total_amount_currency") > partner.petty_cash_journal.fund:
+                if (vals.get("total_amount_currency") or 0.0) > partner.petty_cash_journal.fund:
                     raise UserError(
                         _("The total amount of the expense is greater than the fund of the petty cash responsible."))
         return super(HrExpense, self).create(vals_list)
+
+    def write(self, vals):
+        if vals.get('sheet_id') and not self.env.context.get('skip_sheet_type_check'):
+            # RF-04: un gasto agregado a un reporte sin tipo toma el de la cabecera
+            sheet = self.env['hr.expense.sheet'].browse(vals['sheet_id'])
+            untyped = self.filtered(lambda expense: not expense.type and not vals.get('type'))
+            res = super(HrExpense, self - untyped).write(vals) if self - untyped else True
+            if untyped:
+                line_vals = dict(vals)
+                if sheet.expense_type:
+                    line_vals.update(sheet._get_line_type_values())
+                super(HrExpense, untyped).write(line_vals)
+            return res
+        return super().write(vals)
+
+    @api.constrains('sheet_id', 'type', 'advance_id', 'petty_cash_responsible_id', 'employee_id')
+    def _check_sheet_type(self):
+        """RF-04: un reporte solo admite líneas del tipo (y registro relacionado) de su cabecera."""
+        if self.env.context.get('skip_sheet_type_check'):
+            return
+        type_labels = dict(self._fields['type']._description_selection(self.env))
+        for expense in self.filtered('sheet_id'):
+            sheet = expense.sheet_id
+            if expense.employee_id != sheet.employee_id:
+                raise ValidationError(_(
+                    "El gasto '%(expense)s' es de %(expense_employee)s y no se puede agregar al reporte "
+                    "'%(sheet)s' de %(sheet_employee)s.",
+                    expense=expense.name, expense_employee=expense.employee_id.name,
+                    sheet=sheet.name, sheet_employee=sheet.employee_id.name,
+                ))
+            if not sheet.expense_type:
+                continue
+            if expense.type != sheet.expense_type:
+                raise ValidationError(_(
+                    "El gasto '%(expense)s' es de tipo '%(expense_type)s' y el reporte '%(sheet)s' es de tipo "
+                    "'%(sheet_type)s'. Un reporte no puede mezclar anticipos, reembolsos y caja menor.",
+                    expense=expense.name, expense_type=type_labels.get(expense.type, _('Sin tipo')),
+                    sheet=sheet.name, sheet_type=type_labels.get(sheet.expense_type),
+                ))
+            if sheet.expense_type == 'advance' and expense.advance_id != sheet.expense_advance_id:
+                raise ValidationError(_(
+                    "El gasto '%(expense)s' legaliza el anticipo %(expense_advance)s y el reporte '%(sheet)s' "
+                    "legaliza el anticipo %(sheet_advance)s.",
+                    expense=expense.name, expense_advance=expense.advance_id.display_name or '-',
+                    sheet=sheet.name, sheet_advance=sheet.expense_advance_id.display_name,
+                ))
+            if sheet.expense_type == 'expense_petty_cash' \
+                    and expense.petty_cash_responsible_id != sheet.expense_petty_cash_responsible_id:
+                raise ValidationError(_(
+                    "El gasto '%(expense)s' es de la caja menor de %(expense_resp)s y el reporte '%(sheet)s' "
+                    "es de la caja menor de %(sheet_resp)s.",
+                    expense=expense.name, expense_resp=expense.petty_cash_responsible_id.display_name or '-',
+                    sheet=sheet.name, sheet_resp=sheet.expense_petty_cash_responsible_id.display_name,
+                ))
+
+    # ------------------------------------------------------------------
+    # RF-02: el flujo de aprobación se hace solo desde el reporte de gastos
+    # ------------------------------------------------------------------
+
+    def _check_action_from_sheet(self):
+        if self.env.context.get(SHEET_CONTEXT_KEY):
+            return
+        raise UserError(_(
+            "Los gastos se envían, aprueban, contabilizan y pagan desde el reporte de gastos. "
+            "Agregue el gasto a un reporte con la acción 'Agregar al reporte'."
+        ))
+
+    def action_submit(self):
+        self._check_action_from_sheet()
+        return super().action_submit()
+
+    def _can_be_autovalidated(self):
+        # Como en v18, enviar el reporte nunca lo aprueba: la aprobación siempre se hace en el reporte.
+        if self.env.context.get(SHEET_CONTEXT_KEY):
+            return False
+        return super()._can_be_autovalidated()
+
+    def action_approve(self):
+        self._check_action_from_sheet()
+        return super().action_approve()
+
+    def action_refuse(self):
+        self._check_action_from_sheet()
+        return super().action_refuse()
+
+    def action_pay(self):
+        self._check_action_from_sheet()
+        return super().action_pay()
+
+    def action_reset(self):
+        self._check_action_from_sheet()
+        return super().action_reset()
+
+    def action_open_add_to_sheet_wizard(self):
+        """RF-05: abre el asistente 'Agregar al reporte' con los gastos seleccionados."""
+        if not self:
+            raise UserError(_("Seleccione al menos un gasto."))
+        self.env['hr.expense.sheet.add.wizard']._check_expenses(self)
+        return {
+            'type': 'ir.actions.act_window',
+            'name': _("Agregar al reporte"),
+            'res_model': 'hr.expense.sheet.add.wizard',
+            'view_mode': 'form',
+            'views': [(False, 'form')],
+            'target': 'new',
+            'context': {'default_expense_ids': self.ids},
+        }
     
     def _prepare_receipts_vals(self):
         """En v19 el estándar crea un recibo (in_receipt) por empleado con el empleado como socio.
@@ -154,7 +320,7 @@ class HrExpense(models.Model):
             **self._prepare_move_vals(),
             'expense_id': self.id,
             'journal_id': self.expense_journal_id.id,
-            'ref': self.name,
+            'ref': self.invoice_ref or self.name,
             'move_type': 'in_invoice',
             # El socio de la factura es el asociado; la línea por pagar va al empleado (account.move.line)
             'partner_id': (self.partner_id or employee._get_expense_partner()).id,
@@ -185,7 +351,188 @@ class HrExpense(models.Model):
             for command in move_vals.get('line_ids', []):
                 command[2]['partner_id'] = self.partner_id.id
         return move_vals, payment_vals
-    
+
+    # ------------------------------------------------------------------
+    # Gasto pagado por la empresa con tarjeta: factura de proveedor + pago
+    # ------------------------------------------------------------------
+
+    def _is_company_bill_flow(self):
+        """El gasto pagado por la empresa genera factura de proveedor al asociado y pago a nombre del banco
+        cuando el diario del método de pago tiene activa la casilla 'Gastos de empresa como factura de proveedor'."""
+        self.ensure_one()
+        return self.payment_mode == 'company_account' and self.payment_method_line_id.journal_id.expense_company_bill
+
+    def _get_company_bill_card_account(self):
+        """RN-03: cuenta de pago del método de pago; si no existe, la cuenta por defecto del diario."""
+        self.ensure_one()
+        return self.payment_method_line_id.payment_account_id or self.payment_method_line_id.journal_id.default_account_id
+
+    def _check_company_bill_flow(self):
+        """RN-01, RN-02, RN-03: se valida todo antes de crear cualquier documento."""
+        errors = []
+        for expense in self:
+            if not expense.partner_id:
+                errors.append(_("- %(expense)s: falta el Asociado (tercero de la factura de proveedor).",
+                                expense=expense.name))
+            if not expense.vendor_id:
+                errors.append(_("- %(expense)s: falta el Proveedor (banco emisor de la tarjeta).",
+                                expense=expense.name))
+            if not expense._get_company_bill_card_account():
+                errors.append(_("- %(expense)s: el método de pago '%(method)s' no tiene cuenta de pago y el diario "
+                                "'%(journal)s' no tiene cuenta por defecto.",
+                                expense=expense.name, method=expense.payment_method_line_id.display_name,
+                                journal=expense.payment_method_line_id.journal_id.display_name))
+            if not expense.expense_journal_id:
+                errors.append(_("- %(expense)s: falta el Diario de gastos (diario de la factura de proveedor).",
+                                expense=expense.name))
+        if errors:
+            raise UserError(_("No se puede contabilizar:\n%s", "\n".join(errors)))
+
+    def _prepare_company_bill_vals(self):
+        """RN-04/05/06: una factura por gasto, a nombre del asociado, en la moneda del gasto
+        y con impuestos incluidos para que el total sea igual al total del gasto."""
+        self.ensure_one()
+        line_vals = self._prepare_move_lines_vals()
+        if self.currency_id != self.company_currency_id:
+            # price_unit del gasto está en moneda de la compañía
+            line_vals.update(quantity=1, price_unit=self.total_amount_currency)
+        return {
+            'name': '/',
+            'move_type': 'in_invoice',
+            'expense_id': self.id,
+            'journal_id': self.expense_journal_id.id,
+            'partner_id': self.partner_id.id,
+            'ref': self.invoice_ref or self.name,
+            'invoice_date': self.date,
+            'date': self.date,
+            'currency_id': self.currency_id.id,
+            'company_id': self.company_id.id,
+            'invoice_line_ids': [Command.create(line_vals)],
+            'attachment_ids': [
+                Command.create(attachment.copy_data({'res_model': 'account.move', 'res_id': False, 'raw': attachment.raw})[0])
+                for attachment in self.attachment_ids
+            ],
+        }
+
+    def _prepare_company_bill_payment_vals(self, bill):
+        """Asiento de pago en el diario de la tarjeta: salda la por pagar del asociado contra
+        la cuenta de la tarjeta a nombre del banco (Proveedor del gasto)."""
+        self.ensure_one()
+        payable_lines = bill.line_ids.filtered(lambda line: line.display_type == 'payment_term')
+        balance = -sum(payable_lines.mapped('balance'))
+        amount_currency = -sum(payable_lines.mapped('amount_currency'))
+        line_name = self._get_move_line_name()
+        return {
+            **self._prepare_move_vals(),
+            'move_type': 'entry',
+            'date': self.date,
+            'ref': self.invoice_ref or self.name,
+            'journal_id': self.payment_method_line_id.journal_id.id,
+            'partner_id': self.vendor_id.id,
+            'currency_id': self.currency_id.id,
+            'company_id': self.company_id.id,
+            'line_ids': [
+                Command.create({
+                    'name': line_name,
+                    'account_id': payable_lines[:1].account_id.id,
+                    'partner_id': self.partner_id.id,
+                    'balance': balance,
+                    'amount_currency': amount_currency,
+                    'currency_id': self.currency_id.id,
+                }),
+                Command.create({
+                    'name': line_name,
+                    'account_id': self._get_company_bill_card_account().id,
+                    'partner_id': self.vendor_id.id,
+                    'balance': -balance,
+                    'amount_currency': -amount_currency,
+                    'currency_id': self.currency_id.id,
+                }),
+            ],
+        }
+
+    def _create_company_bill_moves(self):
+        """Crea, publica y concilia la factura de proveedor y el asiento de pago con tarjeta de cada gasto."""
+        self._check_company_bill_flow()
+        AccountMove = self.env['account.move'].sudo()
+        payment_moves = AccountMove
+        for expense in self:
+            bill = AccountMove.create(expense._prepare_company_bill_vals())
+            bill._message_set_main_attachment_id(bill.attachment_ids, force=True, filter_xml=False)
+            bill.action_post()
+            if bill.currency_id.compare_amounts(bill.amount_total, expense.total_amount_currency):
+                raise UserError(_(
+                    "El total de la factura de proveedor (%(bill)s) no coincide con el total del gasto "
+                    "%(expense)s (%(total)s). Revise los impuestos del gasto.",
+                    bill=bill.amount_total, expense=expense.name, total=expense.total_amount_currency,
+                ))
+            payment_move = AccountMove.create(expense._prepare_company_bill_payment_vals(bill))
+            payment_move.action_post()
+            account = bill.line_ids.filtered(lambda line: line.display_type == 'payment_term').account_id
+            (bill.line_ids + payment_move.line_ids).filtered(
+                lambda line: line.account_id == account and not line.reconciled
+            ).reconcile()
+            expense.sudo().vendor_bill_id = bill
+            bill.message_post(body=_(
+                "Factura generada desde el gasto %(expense)s, pagada con tarjeta en el asiento %(payment)s.",
+                expense=expense._get_html_link(), payment=payment_move._get_html_link(),
+            ))
+            payment_moves |= payment_move
+        return payment_moves
+
+    def _create_company_paid_moves(self):
+        bill_flow_expenses = self.filtered(lambda expense: expense._is_company_bill_flow())
+        moves = super(HrExpense, self - bill_flow_expenses)._create_company_paid_moves()
+        if bill_flow_expenses:
+            moves |= bill_flow_expenses._create_company_bill_moves()
+        return moves
+
+    def _unreconcile_reverse_company_bills(self):
+        """RN-07: rompe la conciliación entre la factura y el pago con tarjeta y reversa la factura.
+        El asiento de pago (account_move_id) se reversa en action_reset."""
+        bills = self.sudo().vendor_bill_id.filtered(lambda move: move.state == 'posted')
+        payment_moves = self.sudo().account_move_id.filtered(lambda move: move.state == 'posted')
+        (bills + payment_moves).line_ids.filtered('reconciled').remove_move_reconcile()
+        if bills:
+            bills._reverse_moves(
+                default_values_list=[{'invoice_date': fields.Date.context_today(bill), 'date': fields.Date.context_today(bill)}
+                                     for bill in bills],
+                cancel=True,
+            )
+        self.sudo().vendor_bill_id.filtered(lambda move: move.state == 'draft').unlink()
+
+    def _do_reset_approval(self):
+        self.sudo().write({'vendor_bill_id': False})
+        return super()._do_reset_approval()
+
+    def action_reset(self):
+        """RN-07: el estándar no permite restablecer un gasto con asiento publicado. Para los gastos de
+        empresa con tarjeta se rompe la conciliación, se reversan la factura y el pago y luego se
+        restablece el gasto con el flujo estándar."""
+        bill_flow_expenses = self.filtered(
+            lambda expense: expense.vendor_bill_id and expense.account_move_id.state == 'posted'
+        )
+        if bill_flow_expenses:
+            if not all(bill_flow_expenses.mapped('can_reset')):
+                raise UserError(_("Only HR Officers, accountants, or the concerned employee can reset to draft."))
+            payment_moves = bill_flow_expenses.sudo().account_move_id
+            bill_flow_expenses._unreconcile_reverse_company_bills()
+            payment_moves._reverse_moves(
+                default_values_list=[{'date': fields.Date.context_today(move)} for move in payment_moves],
+                cancel=True,
+            )
+        return super().action_reset()
+
+    def action_open_account_move(self):
+        self.ensure_one()
+        if self.vendor_bill_id:
+            return self.vendor_bill_id._get_records_action(name=self.vendor_bill_id.name)
+        return super().action_open_account_move()
+
+    def action_open_card_payment(self):
+        self.ensure_one()
+        return self.account_move_id._get_records_action(name=self.account_move_id.name)
+
     def _get_default_expense_sheet_values(self):
         res = super(HrExpense, self)._get_default_expense_sheet_values()
         expense_obj = self.env['hr.expense']
@@ -231,9 +578,11 @@ class HrExpense(models.Model):
                 {
                     **new_receipt_vals,
                     'journal_id': journal.id,
-                    'invoice_date': today,
+                    # Cada gasto se contabiliza con su propia fecha
+                    'invoice_date': expense.date or today,
+                    'date': expense.date or today,
                 }
-                for new_receipt_vals in expenses._prepare_receipts_vals()
+                for expense, new_receipt_vals in zip(expenses, expenses._prepare_receipts_vals())
             ]
             moves = self.env['account.move'].sudo().create(expense_receipt_vals_list)
             for move in moves:
@@ -280,9 +629,11 @@ class HrExpense(models.Model):
 
     def _check_can_approve(self):
         super()._check_can_approve()
-        if self.env.user not in self.employee_id.approvers_ids:
-            raise UserError(
-                _("You are not allowed to approve this expense sheet."))
+        # Por gasto: un conjunto vacío (p. ej. gastos sin gerente filtrados en write) no debe fallar
+        for expense in self:
+            if self.env.user not in expense.employee_id.sudo().approvers_ids:
+                raise UserError(
+                    _("You are not allowed to approve this expense sheet."))
     
     def activity_update(self):
         reports_requiring_feedback = self.env['hr.expense']
@@ -325,9 +676,20 @@ class HrExpense(models.Model):
             if not move_anticipo:
                 continue
 
+            # La cuenta del anticipo es la configurada en el anticipo (p. ej. 1330 del PUC, que es
+            # activo corriente y no por cobrar): filtrar por tipo de cuenta dejaba el cruce sin hacer.
+            advance_account = expense.advance_id.account_receivable
+            if advance_account and not advance_account.reconcile:
+                raise UserError(_(
+                    "La cuenta de anticipos %s debe permitir conciliación para cruzar el anticipo %s con el gasto.",
+                    advance_account.display_name, expense.advance_id.name,
+                ))
+
             def _open_receivable_lines():
                 return move_anticipo.line_ids.filtered(
-                    lambda l: l.account_id.account_type == 'asset_receivable'
+                    lambda l: (l.account_id == advance_account if advance_account
+                               else l.account_id.account_type == 'asset_receivable')
+                    and l.balance > 0
                     and not l.full_reconcile_id
                     and abs(l.amount_residual) > 0
                 )
@@ -417,6 +779,7 @@ class HrExpense(models.Model):
                 expense.advance_id.state = expense._calculate_advance_state()
 
     def action_post(self):
+        self._check_action_from_sheet()
         self._check_petty_cash_fund()
         company_expenses = self.filtered(lambda expense: expense.payment_mode == 'company_account')
         res = super().action_post()

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <record id="ir_cron_hseq_rule_evaluate" model="ir.cron">
+            <field name="name">HSEQ: evaluar plazos y alertas</field>
+            <field name="model_id" ref="model_hseq_rule"/>
+            <field name="state">code</field>
+            <field name="code">model._cron_evaluate()</field>
+            <field name="interval_number">1</field>
+            <field name="interval_type">days</field>
+            <field name="nextcall" eval="(DateTime.now().replace(hour=11, minute=0, second=0) + timedelta(days=1)).strftime('%Y-%m-%d %H:%M:%S')"/>
+        </record>
+
+        <record id="ir_cron_hseq_holiday_generate" model="ir.cron">
+            <field name="name">HSEQ: generar festivos de Colombia</field>
+            <field name="model_id" ref="model_hseq_holiday"/>
+            <field name="state">code</field>
+            <field name="code">model._cron_generate_holidays()</field>
+            <field name="interval_number">1</field>
+            <field name="interval_type">months</field>
+        </record>
+    </data>
+</odoo>

@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="hseq_rule_view_list" model="ir.ui.view">
+        <field name="name">hseq.rule.list</field>
+        <field name="model">hseq.rule</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="rule_type"/>
+                <field name="model_id"/>
+                <field name="days"/>
+                <field name="day_type"/>
+                <field name="norm_id" optional="show"/>
+                <field name="company_id" groups="base.group_multi_company" optional="hide"/>
+                <field name="active" widget="boolean_toggle"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="hseq_rule_view_form" model="ir.ui.view">
+        <field name="name">hseq.rule.form</field>
+        <field name="model">hseq.rule</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_run_now" type="object" string="Evaluar ahora"
+                            invisible="rule_type != 'deadline'"/>
+                </header>
+                <sheet>
+                    <widget name="web_ribbon" title="Archivada" bg_color="text-bg-danger" invisible="active"/>
+                    <div class="oe_title">
+                        <h1><field name="name" placeholder="Ej.: Reporte FURAT a la ARL (2 días hábiles)"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="rule_type" widget="radio" options="{'horizontal': true}"/>
+                            <field name="model_id" options="{'no_create': True}"/>
+                            <field name="model_name" invisible="1"/>
+                            <field name="norm_id"/>
+                        </group>
+                        <group>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="active" invisible="1"/>
+                        </group>
+                    </group>
+                    <group string="Condición">
+                        <field name="domain" widget="domain" options="{'model': 'model_name', 'in_dialog': True}"
+                               nolabel="1" colspan="2" invisible="not model_name"/>
+                    </group>
+                    <group invisible="rule_type != 'deadline'">
+                        <group string="Plazo">
+                            <field name="date_field_id" options="{'no_create': True}"
+                                   required="rule_type == 'deadline'"/>
+                            <label for="days"/>
+                            <div class="o_row">
+                                <field name="days" class="oe_inline"/>
+                                <field name="day_type" class="oe_inline"/>
+                            </div>
+                            <field name="alert_before"/>
+                            <field name="escalation_days"/>
+                        </group>
+                        <group string="Aviso">
+                            <field name="user_field_id" options="{'no_create': True}"/>
+                            <field name="fallback_user_id"/>
+                            <field name="notify_kind" widget="radio" options="{'horizontal': true}"/>
+                            <field name="activity_type_id" invisible="notify_kind != 'activity'"/>
+                            <field name="summary"/>
+                        </group>
+                    </group>
+                    <group invisible="rule_type != 'deadline'">
+                        <field name="note" placeholder="Texto del aviso"/>
+                    </group>
+                    <group string="Bloqueo" invisible="rule_type != 'block'">
+                        <field name="event_code" required="rule_type == 'block'"/>
+                        <field name="block_message" placeholder="Mensaje que verá el usuario al intentar la operación"/>
+                    </group>
+                    <notebook invisible="rule_type != 'deadline'">
+                        <page string="Ejecuciones" name="logs">
+                            <field name="log_ids" readonly="1">
+                                <list>
+                                    <field name="create_date" string="Aviso"/>
+                                    <field name="res_model" column_invisible="True"/>
+                                    <field name="res_id"/>
+                                    <field name="deadline"/>
+                                    <field name="escalated"/>
+                                    <field name="escalation_date"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="hseq_rule_view_search" model="ir.ui.view">
+        <field name="name">hseq.rule.search</field>
+        <field name="model">hseq.rule</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="model_id"/>
+                <field name="norm_id"/>
+                <filter name="deadline" string="Plazos" domain="[('rule_type', '=', 'deadline')]"/>
+                <filter name="block" string="Bloqueos" domain="[('rule_type', '=', 'block')]"/>
+                <filter name="archived" string="Archivadas" domain="[('active', '=', False)]"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="hseq_rule_action" model="ir.actions.act_window">
+        <field name="name">Reglas (plazos y bloqueos)</field>
+        <field name="res_model">hseq.rule</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <menuitem id="menu_hseq_rule" action="hseq_rule_action"
+              parent="menu_hseq_config" sequence="60"/>
+</odoo>

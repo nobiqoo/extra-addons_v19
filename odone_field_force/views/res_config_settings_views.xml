@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <record id="res_config_settings_view_form_field_force" model="ir.ui.view">
+        <field name="name">res.config.settings.view.form.inherit.field.force</field>
+        <field name="model">res.config.settings</field>
+        <field name="priority" eval="60"/>
+        <field name="inherit_id" ref="base.res_config_settings_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//form" position="inside">
+                <app data-string="Fuerza de campo" string="Fuerza de campo" name="odone_field_force"
+                     groups="odone_field_force.group_ff_admin">
+                    <block title="Geolocalización">
+                        <setting string="Radio de geocerca por defecto"
+                                 help="Metros alrededor del punto planeado. Se puede cambiar en cada punto de venta.">
+                            <field name="ff_default_radius_m"/>
+                        </setting>
+                        <setting string="Precisión mínima del GPS"
+                                 help="Una lectura con un error mayor queda marcada como «baja precisión».">
+                            <field name="ff_min_accuracy_m"/> m
+                        </setting>
+                        <setting string="Espera máxima del GPS"
+                                 help="Segundos que la app espera una buena lectura antes de aceptar la mejor que tenga.">
+                            <field name="ff_gps_timeout_s"/> s
+                        </setting>
+                        <setting string="Desfase de reloj permitido"
+                                 help="Si el reloj del teléfono difiere más que esto del servidor, la visita queda sospechosa.">
+                            <field name="ff_max_clock_skew_min"/> min
+                        </setting>
+                    </block>
+                    <block title="Operación">
+                        <setting string="Responsable de Mercadeo" company_dependent="1"
+                                 help="Recibe las órdenes de surtido de los puntos sin ejecutivo comercial.">
+                            <field name="ff_marketing_user_id"/>
+                        </setting>
+                        <setting string="Días de rutero en la app"
+                                 help="Cuántos días hacia adelante descarga la app.">
+                            <field name="ff_route_days_ahead"/>
+                        </setting>
+                        <setting string="Sesión sin conexión"
+                                 help="Días que la app deja entrar sin pedir credenciales cuando no hay red.">
+                            <field name="ff_session_days"/>
+                        </setting>
+                        <setting string="Cierre automático de jornada"
+                                 help="Hora (0 a 23) en la que Odoo cierra las jornadas que quedaron abiertas.">
+                            <field name="ff_workday_close_hour"/>
+                        </setting>
+                    </block>
+                    <block title="Autorización de datos (Ley 1581 de 2012)">
+                        <setting string="Versión de la política"
+                                 help="Al cambiarla, la app vuelve a pedir la autorización a cada persona.">
+                            <field name="ff_policy_version"/>
+                        </setting>
+                        <setting string="Texto de la autorización"
+                                 help="Lo que la persona lee y acepta en su primer ingreso.">
+                            <field name="ff_policy_text"/>
+                        </setting>
+                    </block>
+                </app>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="action_ff_config_settings" model="ir.actions.act_window">
+        <field name="name">Ajustes</field>
+        <field name="res_model">res.config.settings</field>
+        <field name="view_mode">form</field>
+        <field name="context">{'module': 'odone_field_force', 'bin_size': False}</field>
+    </record>
+</odoo>

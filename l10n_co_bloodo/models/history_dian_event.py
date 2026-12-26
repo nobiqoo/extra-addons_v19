@@ -2,6 +2,9 @@
 
 from odoo import fields, models, _
 
+from .dian_reception_merge import move_dian_reception_xmlids
+
+
 class HistoryDianEvent(models.Model):
     _name = 'history.dian.event'
     _description = 'History of DIAN events'
@@ -26,10 +29,14 @@ class HistoryDianEvent(models.Model):
     dian_date_event = fields.Datetime('Registration date')
 
     move_id = fields.Many2one('account.move', 'Invoice', index=True)
-    document_id = fields.Many2one('dian.document', 'Documento DIAN')
     ad_file = fields.Binary('AttachedDocument')
     ad_fname = fields.Char('Name AttachedDocument')
     exe_env = fields.Char('Environment')
     zip_file = fields.Binary('ZIP document')
     zip_fname = fields.Char('Name ZIP doc')
     notes = fields.Text('Notes')
+
+    def init(self):
+        super().init()
+        # Runs on each install or update of the module, before its data files are loaded
+        move_dian_reception_xmlids(self.env.cr)

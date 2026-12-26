@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="mrp_demand_planning.DemandAnalysis">
+        <div class="o_dp_analysis o_action h-100 overflow-auto" t-ref="root">
+            <div class="o_dp_toolbar">
+                <h4 class="m-0 me-3">Análisis avanzado de la demanda</h4>
+                <div class="btn-group me-3" role="tablist">
+                    <button class="btn btn-sm" t-att-class="state.tab === 'product' ? 'btn-primary' : 'btn-secondary'"
+                            t-on-click="() => this.setTab('product')">Producto</button>
+                    <button class="btn btn-sm" t-att-class="state.tab === 'portfolio' ? 'btn-primary' : 'btn-secondary'"
+                            t-on-click="() => this.setTab('portfolio')">Portafolio</button>
+                </div>
+                <t t-if="state.tab === 'product'">
+                    <select class="form-select form-select-sm o_dp_select" t-on-change="onItemChange" aria-label="Producto">
+                        <t t-foreach="state.items" t-as="it" t-key="it.id">
+                            <option t-att-value="it.id" t-att-selected="it.id === state.itemId">
+                                <t t-esc="(it.abc ? '[' + it.abc + '] ' : '') + it.name"/>
+                            </option>
+                        </t>
+                    </select>
+                    <button class="btn btn-sm btn-link" t-on-click="openItem" t-if="state.itemId">Abrir ficha</button>
+                </t>
+            </div>
+
+            <div t-if="!state.items.length" class="o_dp_empty">Calcule un plan de demanda para ver el análisis.</div>
+
+            <t t-if="state.tab === 'product' and state.data">
+                <div class="o_dp_head">
+                    <div>
+                        <div class="o_dp_title" t-esc="state.data.item.name"/>
+                        <div class="o_dp_sub">
+                            <t t-esc="state.data.item.warehouse"/> · <t t-esc="state.data.item.profile"/> ·
+                            segmento <t t-esc="(state.data.item.abc or '') + (state.data.item.xyz or '')"/> ·
+                            patrón <t t-esc="state.data.item.pattern"/> · método <b t-esc="state.data.item.method"/>
+                        </div>
+                    </div>
+                </div>
+                <div class="o_dp_kpis">
+                    <t t-foreach="kpis" t-as="k" t-key="k.label">
+                        <div class="o_dp_kpi">
+                            <div class="o_dp_kpi_label" t-esc="k.label"/>
+                            <div class="o_dp_kpi_value" t-esc="k.value"/>
+                            <div class="o_dp_kpi_unit" t-esc="k.unit"/>
+                        </div>
+                    </t>
+                </div>
+            </t>
+
+            <t t-if="state.tab === 'portfolio' and state.portfolio">
+                <div class="o_dp_matrix_card">
+                    <div class="o_dp_card_title">Productos por segmento ABC / XYZ</div>
+                    <div class="o_dp_card_help">A = más valor vendido; X = demanda más estable. La intensidad del azul crece con la cantidad de productos.</div>
+                    <table class="o_dp_matrix">
+                        <thead><tr><th/><th>X (estable)</th><th>Y (variable)</th><th>Z (muy variable)</th></tr></thead>
+                        <tbody>
+                            <t t-foreach="['A', 'B', 'C']" t-as="abc" t-key="abc">
+                                <tr>
+                                    <th t-esc="abc"/>
+                                    <t t-foreach="['X', 'Y', 'Z']" t-as="xyz" t-key="xyz">
+                                        <t t-set="cell" t-value="matrixCell(abc, xyz)"/>
+                                        <td t-att-style="cell.style"><b t-esc="cell.count"/> <small><t t-esc="abc + xyz"/></small></td>
+                                    </t>
+                                </tr>
+                            </t>
+                        </tbody>
+                    </table>
+                </div>
+            </t>
+
+            <div class="o_dp_grid" t-if="!state.loading">
+                <t t-foreach="state.cards" t-as="card" t-key="card.id">
+                    <div class="o_dp_card" t-att-class="card.wide ? 'o_dp_wide' : ''">
+                        <div class="d-flex align-items-start">
+                            <div class="flex-grow-1">
+                                <div class="o_dp_card_title" t-esc="card.title"/>
+                                <div class="o_dp_card_help" t-esc="card.help"/>
+                            </div>
+                            <div class="o_dp_card_tools">
+                                <button class="btn btn-sm btn-link" t-on-click="() => this.toggleTable(card.id)"
+                                        t-esc="state.tables[card.id] ? 'Ver gráfica' : 'Ver datos'"/>
+                                <button class="btn btn-sm btn-link" t-if="!state.tables[card.id]" title="Descargar imagen"
+                                        t-on-click="() => this.downloadPng(card.id)"><i class="fa fa-download"/></button>
+                            </div>
+                        </div>
+                        <div t-if="card.stats" class="o_dp_stats">
+                            <t t-foreach="card.stats" t-as="s" t-key="s[0]">
+                                <div><span t-esc="s[0]"/><b t-esc="s[1]"/></div>
+                            </t>
+                        </div>
+                        <div t-if="!state.tables[card.id]" class="o_dp_canvas" t-att-style="'height:' + (card.height or 300) + 'px'">
+                            <canvas t-att-data-chart="card.id" role="img" t-att-aria-label="card.title"/>
+                        </div>
+                        <div t-else="" class="o_dp_table">
+                            <table class="table table-sm">
+                                <thead><tr><t t-foreach="card.table.headers" t-as="hd" t-key="hd_index"><th t-esc="hd"/></t></tr></thead>
+                                <tbody>
+                                    <t t-foreach="card.table.rows" t-as="row" t-key="row_index">
+                                        <tr><t t-foreach="row" t-as="cell" t-key="cell_index"><td t-esc="cell"/></t></tr>
+                                    </t>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </t>
+            </div>
+        </div>
+    </t>
+</templates>

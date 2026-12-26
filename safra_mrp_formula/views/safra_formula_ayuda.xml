@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Ayuda de las pantallas de fórmulas y variables de LdM. -->
+    <template id="ayuda_formulas_ldm">
+        <div class="safra-ayuda-formulas">
+            <div class="alert alert-info py-2 mb-2">
+                <b>Sin escribir código:</b> en la fórmula, <b>Armar con listas</b> deja elegir qué producto se lleva, cuándo entra y cuánto se consume, y Odoo la escribe.
+                <b>Escribir con IA</b> arma una instrucción para pegar en la IA que use (con estas variables, sus valores, los grupos y ejemplos) y luego lee y prueba la respuesta.
+                La <b>Vista previa</b> del formulario calcula la fórmula con un caso de prueba mientras escribe y explica en palabras lo que hay que corregir.
+            </div>
+            <h6 class="mt-2">1. Qué debe dar cada casilla</h6>
+            <ul class="mb-2">
+                <li><b>Aplica si</b>: verdadero o falso. Vacía: siempre. Si da falso, la fórmula no entra a la orden de fabricación.</li>
+                <li><b>Fórmula de producto</b>: el producto. <code>grupo('Perfil cuadrado', color)</code> toma del grupo el del color coordinado; <code>portal('tela')</code> la tela elegida; <code>producto('I100002294')</code> un código; o una expresión que combine: <code>producto('I100002294') if motorizado and tubo in ('R8', 'R16') else grupo('Tubo', tubo)</code>. En tipo Fijo se elige el producto y esta casilla no se usa.</li>
+                <li><b>Tipo Validación (sin componente)</b>: no agrega ningún producto. Si «Aplica si» da verdadero, la persiana queda en revisión con el <b>Mensaje de la validación</b>. Ej.: Aplica si <code>not perfil</code>, mensaje «La persiana no tiene perfil elegido en el portal». No va en la LdM estándar; la orden de fabricación la evalúa siempre. En el Excel el mensaje va en la columna «Producto o fórmula de producto».</li>
+                <li><b>Fórmula de cantidad</b>: el consumo por persiana, en la Unidad de la fórmula (vacía: la del producto). Después se aplica el Redondeo y se multiplica por las unidades de la orden.</li>
+                <li><b>Cortes, Ancho y Alto de corte, Ancho y Alto de estampado</b>: números en metros (se guardan con 3 decimales). Salen en la orden de fabricación, en la orden de corte y en KISS (U_Ancho, U_Alto).</li>
+                <li><b>Variables</b>: un valor que usan las fórmulas. Se calculan una vez por persiana, en orden de secuencia, antes de las fórmulas; una variable puede usar las de secuencia menor.</li>
+            </ul>
+            <h6>2. Variables propias de la LdM</h6>
+            <table class="table table-sm table-bordered mb-2">
+                <thead><tr><th>Variable</th><th>Qué es</th><th>Ejemplo</th></tr></thead>
+                <tbody>
+                    <tr><td><code>ancho</code>, <code>alto</code>, <code>cantidad</code></td><td>Medidas de la persiana (m) y unidades</td><td><code>ancho - desc_tubo</code></td></tr>
+                    <tr><td><code>color</code></td><td>Color coordinado elegido: <code>'Blanco'</code>, <code>'Ivory'</code>, <code>'Café'</code>, <code>'Gris'</code>, <code>'Negro'</code>. <b>Ojo</b>: en Validaciones <code>color</code> es el color de la tela; aquí la tela se toma con <code>portal('tela')</code></td><td><code>grupo('Cadena continua', color)</code></td></tr>
+                    <tr><td><code>perfil</code></td><td>Tipo de perfil, sacado del producto elegido en el campo Perfil (o Perfil Sheer): <code>'Estándar'</code>, <code>'Cuadrado'</code>, <code>'Lujo'</code>, <code>'Plus'</code>, <code>'Deluxe'</code>, <code>'Deluxe Nuevo'</code> (Sheer con platina de peso). El producto mismo: <code>portal('perfil')</code></td><td><code>perfil == 'Cuadrado'</code></td></tr>
+                    <tr><td><code>perfil_2</code></td><td>2 en 1: tipo de perfil de la segunda persiana (campo Perfilería Persiana Enrollable), con los mismos valores que <code>perfil</code>. El producto: <code>portal('perfileria2')</code></td><td><code>perfil_2 == 'Lujo'</code></td></tr>
+                    <tr><td><code>cabezal</code></td><td>Cabezal elegido (texto); vacío sin cabezal</td><td><code>cabezal != ''</code></td></tr>
+                    <tr><td><code>motorizado</code></td><td>Verdadero si lleva motor (la casilla o un motor elegido)</td><td><code>not motorizado</code></td></tr>
+                    <tr><td><code>accionamiento</code></td><td><code>'Motor'</code> o <code>'Manual cadena'</code></td><td><code>accionamiento == 'Motor'</code></td></tr>
+                    <tr><td><code>extra_cadena</code>, <code>riel_dividido</code></td><td>Verdadero o falso según el portal</td><td><code>2 if extra_cadena else 1.5</code></td></tr>
+                    <tr><td><code>lado_mando</code>, <code>enrolle</code></td><td>Posición del mando y orientación del enrollado (texto)</td><td><code>lado_mando == 'izquierda'</code></td></tr>
+                    <tr><td><code>adc</code>, <code>adc_2</code></td><td>ADC de la tela 1 y 2 (producto de la tela, pestaña Parametrización)</td><td><code>alto * 2 + adc</code></td></tr>
+                    <tr><td><code>ancho_rollo</code></td><td>Ancho del rollo de la tela elegida (U_Ancho)</td><td><code>ancho - desc_tela &gt; ancho_rollo</code></td></tr>
+                </tbody>
+            </table>
+            <t t-if="variables">
+                <p class="mb-1">Variables del catálogo (Manufactura › Configuración › Fórmulas de LdM Safra › Variables):</p>
+                <table class="table table-sm table-bordered mb-2">
+                    <thead><tr><th>Variable</th><th>Alcance</th><th>Fórmula</th></tr></thead>
+                    <tbody>
+                        <tr t-foreach="variables" t-as="v">
+                            <td><code t-esc="v.code"/></td>
+                            <td><t t-if="v.scope == 'global'">Global</t><t t-else="">Específica: <t t-esc="', '.join(v.system_ids.mapped('name'))"/></t></td>
+                            <td><code t-esc="v.formula"/></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </t>
+            <h6>3. Funciones</h6>
+            <ul class="mb-2">
+                <li><code>grupo('nombre', valor)</code>: producto del grupo de insumo para ese valor (sin tildes ni mayúsculas). Si no hay, la orden queda en revisión con el mensaje «grupo: no hay producto para atributo = valor».</li>
+                <li><code>portal('tela')</code>, <code>portal('tela_2')</code> … <code>portal('tela_5')</code>, <code>portal('motor')</code> o <code>portal('código de un campo')</code> de Referencias: el producto elegido en el portal.</li>
+                <li><code>eti('código de un campo')</code>: la etiqueta de lo elegido en el portal (<code>'Si'</code>, <code>'Cenefa PVC Clásica'</code>, <code>'Riel Velcrado'</code>); vacía si no se eligió. <code>eti('campo', 'etiqueta', …)</code> dice si es una de esas, sin tildes ni mayúsculas, como <code>eti:</code> en «Se activa con». Ej.: Aplica si <code>eti('coverlight_felpa', 'Si')</code>.</li>
+                <li><code>producto('código')</code>: el producto por su referencia interna.</li>
+                <li><code>tabla('nombre', alto=…, ancho=…)</code>: el valor del rango de una tabla por rangos.</li>
+                <li><code>ceil(x)</code> hacia arriba, <code>floor(x)</code> hacia abajo, <code>round(x, n)</code>, <code>min()</code>, <code>max()</code>, <code>abs()</code>, <code>par_superior(x)</code> (par siguiente hacia arriba: 21,96 → 22; 14,34 → 16).</li>
+            </ul>
+            <h6>4. Cómo se escribe</h6>
+            <ul class="mb-2">
+                <li>Tabla de valores: <code>{'R8': 0.025, 'R16': 0.025}[tubo]</code> da el valor del tubo elegido.</li>
+                <li>Al guardar, la fórmula se prueba con el primer caso de prueba de cada sistema que la usa; si falla, queda marcada «Con error».</li>
+            </ul>
+            <t t-call="website_quotes_safra.ayuda_simbolos_formula"/>
+            <h6>5. Las demás variables (las mismas de Validaciones)</h6>
+            <p class="mb-1">La fórmula ve una persiana a la vez: las variables que miran el pedido completo (<code>lineas</code>, <code>otras_lineas</code>, <code>secuencia_lineas</code>, <code>tramo</code>) llegan vacías. <code>color</code> y <code>perfil</code> son los de la tabla 2.</p>
+            <t t-call="website_quotes_safra.ayuda_variables_formula"><t t-set="precio" t-value="False"/></t>
+        </div>
+    </template>
+</odoo>

@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<odoo>
+    <data>
+
+        <!-- Helpdesk Ticket Form View Inherit -->
+        <record id="view_helpdesk_ticket_form_inherit_odone" model="ir.ui.view">
+            <field name="name">helpdesk.ticket.form.inherit.odone</field>
+            <field name="model">helpdesk.ticket</field>
+            <field name="inherit_id" ref="helpdesk.helpdesk_ticket_view_form"/>
+            <field name="arch" type="xml">
+                <xpath expr="//field[@name='user_id']" position="after">
+                    <field name="escalated_to" widget="many2one_avatar_user" domain="[('share','=',False)]" options="{'no_create': 1, 'no_create_edit': 1, 'no_open': 1}"/>
+                </xpath>
+                <xpath expr="//sheet/notebook/page[@name='description']" position="after">
+                    <page string="Solución" name="solution">
+                        <field name="solution" placeholder="Escriba cómo se solucionó este ticket..." widget="html" class="o_input_full"/>
+                    </page>
+                </xpath>
+                <xpath expr="//field[@name='tag_ids']" position="after">
+                    <field name="time_allocation"/>
+                </xpath>
+            </field>
+        </record>
+
+        <record id="view_helpdesk_ticket_search_inherit_odone" model="ir.ui.view">
+            <field name="name">helpdesk.ticket.search.inherit.odone</field>
+            <field name="model">helpdesk.ticket</field>
+            <field name="inherit_id" ref="helpdesk.helpdesk_tickets_view_search"/>
+            <field name="arch" type="xml">
+                <xpath expr="//filter[@name='my_ticket']" position="attributes">
+                    <attribute name="domain">['|',('user_id', '=', uid),('escalated_to', '=', uid)]</attribute>
+                </xpath>
+                <xpath expr="//field[@name='user_id']" position="after">
+                    <field name="escalated_to"/>
+                </xpath>
+                <xpath expr="//filter[@name='unassigned']" position="after">
+                    <filter string="Escalados" name="escalated" domain="[('escalated_to', '!=', False)]"/>
+                    <filter string="Escalados a mí" name="escalated_to_me" domain="[('escalated_to', '=', uid)]"/>
+                </xpath>
+                <xpath expr="//filter[@name='is_close']" position="after">
+                    <filter string="Sin solución" name="no_solution" domain="[('solution', '=', False),('stage_id.fold','=',True)]"/>
+                    <filter string="Con solución" name="with_solution" domain="[('solution', '!=', False),('stage_id.fold','=',True)]"/>
+                </xpath>
+                <xpath expr="//group/filter[@name='assignee']" position="after">
+                    <filter string="Escalado a" name="escalated_to" context="{'group_by':'escalated_to'}"/>
+                </xpath>
+            </field>
+        </record>
+
+        <record id="view_helpdesk_ticket_tree_inherit_odone" model="ir.ui.view">
+            <field name="name">helpdesk.ticket.tree.inherit.odone</field>
+            <field name="model">helpdesk.ticket</field>
+            <field name="inherit_id" ref="helpdesk.helpdesk_tickets_view_tree"/>
+            <field name="arch" type="xml">
+                <xpath expr="//field[@name='user_id']" position="after">
+                    <field name="escalated_to" optional="show" widget="many2one_avatar_user" options="{'no_quick_create': 1}"/>
+                </xpath>
+            </field>
+        </record>
+
+    </data>
+</odoo>

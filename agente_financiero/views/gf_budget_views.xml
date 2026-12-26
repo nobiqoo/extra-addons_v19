@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="gf_budget_view_list" model="ir.ui.view">
+        <field name="name">gf.budget.list</field>
+        <field name="model">gf.budget</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="year"/>
+                <field name="total_income" sum="Total"/>
+                <field name="total_expense" sum="Total"/>
+                <field name="company_id" groups="base.group_multi_company"/>
+                <field name="currency_id" column_invisible="True"/>
+                <field name="state" widget="badge" decoration-success="state == 'active'" decoration-muted="state == 'closed'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="gf_budget_view_form" model="ir.ui.view">
+        <field name="name">gf.budget.form</field>
+        <field name="model">gf.budget</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_activate" type="object" string="Marcar vigente" class="btn-primary" invisible="state != 'draft'"/>
+                    <button name="action_close" type="object" string="Cerrar" invisible="state != 'active'"/>
+                    <button name="action_draft" type="object" string="Volver a borrador" invisible="state == 'draft'"/>
+                    <button name="%(agente_financiero.gf_budget_generate_action)d" type="action" string="Generar desde el año anterior" invisible="state != 'draft'" context="{'default_budget_id': id}"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_open_lines" type="object" class="oe_stat_button" icon="fa-table" string="Tabla dinámica"/>
+                    </div>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1><field name="name" placeholder="Presupuesto 2027"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="year" options="{'format': false}"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="currency_id" invisible="1"/>
+                        </group>
+                        <group>
+                            <field name="total_income"/>
+                            <field name="total_expense"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Líneas por rubro y mes" name="lines">
+                            <field name="line_ids">
+                                <list editable="bottom">
+                                    <field name="rubro_id"/>
+                                    <field name="month"/>
+                                    <field name="amount" sum="Total"/>
+                                    <field name="currency_id" column_invisible="True"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Notas" name="notes">
+                            <field name="note"/>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="gf_budget_line_view_pivot" model="ir.ui.view">
+        <field name="name">gf.budget.line.pivot</field>
+        <field name="model">gf.budget.line</field>
+        <field name="arch" type="xml">
+            <pivot>
+                <field name="rubro_id" type="row"/>
+                <field name="month" type="col"/>
+                <field name="amount" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="gf_budget_line_view_list" model="ir.ui.view">
+        <field name="name">gf.budget.line.list</field>
+        <field name="model">gf.budget.line</field>
+        <field name="arch" type="xml">
+            <list editable="bottom">
+                <field name="budget_id"/>
+                <field name="rubro_id"/>
+                <field name="month"/>
+                <field name="amount" sum="Total"/>
+                <field name="currency_id" column_invisible="True"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="gf_budget_action" model="ir.actions.act_window">
+        <field name="name">Presupuesto de gestión</field>
+        <field name="res_model">gf.budget</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Cree el presupuesto del año</p>
+            <p>Valores por rubro y mes. Puede generarlo desde el año anterior con un porcentaje de crecimiento. El presupuesto vigente se compara en el tablero, en las variaciones y en las alertas.</p>
+        </field>
+    </record>
+
+</odoo>

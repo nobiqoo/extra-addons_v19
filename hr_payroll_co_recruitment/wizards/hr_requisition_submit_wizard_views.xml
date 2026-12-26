@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="hr_requisition_submit_wizard_form" model="ir.ui.view">
+        <field name="name">hr.requisition.submit.wizard.form</field>
+        <field name="model">hr.requisition.submit.wizard</field>
+        <field name="arch" type="xml">
+            <form>
+                <field name="done" invisible="1"/>
+                <div invisible="done">
+                    <group>
+                        <field name="requisition_count"/>
+                        <field name="draft_count"/>
+                    </group>
+                    <div class="text-muted">
+                        Cada requisición en Borrador se valida y se envía a aprobación por separado: si alguna no
+                        cumple las validaciones, las demás se envían igual y al final verá el motivo.
+                    </div>
+                </div>
+                <div invisible="not done">
+                    <group>
+                        <field name="sent_count" decoration-success="sent_count"/>
+                        <field name="failed_count" decoration-danger="failed_count"/>
+                    </group>
+                    <field name="result" nolabel="1"/>
+                </div>
+                <footer>
+                    <button name="action_submit" string="Enviar a aprobación" type="object" class="btn-primary"
+                        invisible="done"/>
+                    <button string="Descartar" special="cancel" class="btn-secondary" invisible="done"/>
+                    <button name="action_close" string="Cerrar" type="object" class="btn-primary"
+                        invisible="not done"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_hr_requisition_submit_wizard" model="ir.actions.act_window">
+        <field name="name">Enviar a aprobación</field>
+        <field name="res_model">hr.requisition.submit.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+        <field name="binding_model_id" ref="model_hr_personnel_requisition"/>
+        <field name="binding_view_types">list,kanban</field>
+        <field name="group_ids" eval="[(4, ref('hr_payroll_co_recruitment.group_requisition_user'))]"/>
+    </record>
+</odoo>

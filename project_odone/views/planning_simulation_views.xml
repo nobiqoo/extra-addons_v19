@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<odoo>
+    <record id="crm_lead_planning_simulation_form_view" model="ir.ui.view">
+        <field name="name">crm.lead.planning.simulation.form.view</field>
+        <field name="model">crm.lead</field>
+        <field name="inherit_id" ref="crm.crm_lead_view_form"/>
+        <field name="arch" type="xml">
+            <header position="inside">
+                <button
+                    name="action_simulate_availability"
+                    type="object"
+                    string="Simular disponibilidad"
+                    class="btn-secondary"
+                    invisible="type == 'lead'"
+                />
+            </header>
+            <page name="internal_notes" position="after">
+                <page name="planning_simulation" string="Disponibilidad" invisible="type == 'lead'">
+                    <group>
+                        <group>
+                            <field name="planning_process_id" options="{'no_create': True}"/>
+                            <field name="planning_required_hours" widget="float_time"/>
+                        </group>
+                        <group>
+                            <field name="planning_date_from"/>
+                            <field name="planning_date_to"/>
+                        </group>
+                    </group>
+                </page>
+            </page>
+        </field>
+    </record>
+
+    <record id="sale_order_planning_simulation_form_view" model="ir.ui.view">
+        <field name="name">sale.order.planning.simulation.form.view</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_order_form"/>
+        <field name="arch" type="xml">
+            <header position="inside">
+                <button
+                    name="action_simulate_availability"
+                    type="object"
+                    string="Simular disponibilidad"
+                    class="btn-secondary"
+                    invisible="state not in ('draft', 'sent')"
+                />
+            </header>
+            <page name="other_information" position="before">
+                <page name="planning_simulation" string="Disponibilidad">
+                    <group>
+                        <group>
+                            <field name="planning_process_id" options="{'no_create': True}"/>
+                            <field name="planning_required_hours" widget="float_time"/>
+                        </group>
+                        <group>
+                            <field name="planning_date_from"/>
+                            <field name="planning_date_to"/>
+                        </group>
+                    </group>
+                </page>
+            </page>
+        </field>
+    </record>
+</odoo>

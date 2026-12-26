@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="project_odone.CapacityHeatmap">
+        <div class="o_capacity_heatmap o_action h-100 overflow-auto p-3">
+            <h2 class="mb-3">Mapa de calor de asignación</h2>
+            <div class="d-flex flex-wrap gap-3 align-items-end mb-3">
+                <div>
+                    <label class="form-label mb-0">Desde</label>
+                    <input type="date" class="form-control o_heatmap_date" t-att-value="state.dateFrom" t-on-change="onDateChange"/>
+                </div>
+                <div>
+                    <label class="form-label mb-0">Semanas</label>
+                    <select class="form-select o_heatmap_weeks" t-on-change="onWeeksChange">
+                        <t t-foreach="weekOptions" t-as="option" t-key="option">
+                            <option t-att-value="option" t-att-selected="option === state.weeks" t-esc="option"/>
+                        </t>
+                    </select>
+                </div>
+                <div>
+                    <label class="form-label mb-0">Especialidad</label>
+                    <select class="form-select o_heatmap_process" t-on-change="onProcessChange">
+                        <option value="">Todas</option>
+                        <t t-foreach="state.data.processes" t-as="process" t-key="process.id">
+                            <option t-att-value="process.id" t-att-selected="process.id == state.processId" t-esc="process.name"/>
+                        </t>
+                    </select>
+                </div>
+                <div>
+                    <label class="form-label mb-0">Seniority</label>
+                    <select class="form-select o_heatmap_seniority" t-on-change="onSeniorityChange">
+                        <option value="">Todos</option>
+                        <t t-foreach="seniorityOptions" t-as="option" t-key="option.value">
+                            <option t-att-value="option.value" t-att-selected="option.value === state.seniority" t-esc="option.label"/>
+                        </t>
+                    </select>
+                </div>
+                <button class="btn btn-secondary o_heatmap_refresh" t-att-disabled="state.loading" t-on-click="onRecompute">
+                    <i class="fa fa-refresh me-1"/>Recalcular
+                </button>
+                <div class="ms-auto d-flex gap-2 align-items-center">
+                    <t t-foreach="state.data.legend" t-as="item" t-key="item.status">
+                        <span t-attf-class="o_heatmap_cell o_heatmap_{{item.status}} px-2 py-1 rounded" t-esc="item.label"/>
+                    </t>
+                </div>
+            </div>
+            <table class="table table-sm table-bordered o_heatmap_table">
+                <thead>
+                    <tr>
+                        <th>Consultor</th>
+                        <th>Especialidad</th>
+                        <t t-foreach="state.data.weeks" t-as="week" t-key="week.key">
+                            <th class="text-center text-nowrap" t-esc="week.label"/>
+                        </t>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr t-foreach="state.data.rows" t-as="row" t-key="row.employee_id">
+                        <td class="text-nowrap" t-esc="row.name"/>
+                        <td class="text-muted text-nowrap" t-esc="row.process"/>
+                        <t t-foreach="state.data.weeks" t-as="week" t-key="week.key">
+                            <t t-set="cell" t-value="row.cells[week.key]"/>
+                            <td t-if="cell"
+                                t-attf-class="text-center text-nowrap o_heatmap_cell o_heatmap_{{cell.status}}"
+                                t-att-title="cellTitle(cell)"
+                                t-on-click="() => this.openCell(cell)">
+                                <t t-esc="cell.rate"/> %
+                            </td>
+                            <td t-else="" class="text-center text-muted">—</td>
+                        </t>
+                    </tr>
+                </tbody>
+            </table>
+            <div t-if="!state.loading and !state.data.rows.length" class="text-muted">
+                No hay datos para el rango. Use «Recalcular» o revise que los consultores tengan especialidad.
+            </div>
+        </div>
+    </t>
+</templates>

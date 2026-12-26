@@ -68,6 +68,8 @@ class HrPayslip(models.Model):
             category = line.novelty_id.novelty_type_id.category
         if line.concept_id:
             category = line.concept_id.category
+        if line.hour_leave_id:
+            category = line.hour_leave_id.hour_leave_type_id.category
         return category in self._get_salary_earning_categ()
 
     def _is_no_salary_earning(self, line):
@@ -76,33 +78,44 @@ class HrPayslip(models.Model):
             category = line.novelty_id.novelty_type_id.category
         if line.concept_id:
             category = line.concept_id.category
+        if line.hour_leave_id:
+            category = line.hour_leave_id.hour_leave_type_id.category
         return category in self._get_no_salary_earning_categ()
 
     # TODO cambiar nombre
     def _is_dian_concept(self, line, codes=[]):
         dian_code = '**'
-        if line.novelty_id:
-            dian_code = str(
-                line.novelty_id.novelty_type_id.dian_concept_id.dian_code)
-        if line.concept_id:
-            dian_code = str(
-                line.concept_id.dian_concept_id.dian_code)
+        if line.total != 0.0:
+            if line.novelty_id:
+                dian_code = str(
+                    line.novelty_id.novelty_type_id.dian_concept_id.dian_code)
+            if line.concept_id:
+                dian_code = str(
+                    line.concept_id.dian_concept_id.dian_code)
+            if line.overtime_id:
+                dian_code = str(line.overtime_id.overtime_type_id.dian_concept_id.dian_code)
+            if line.hour_leave_id:
+                dian_code = str(line.hour_leave_id.hour_leave_type_id.dian_concept_id.dian_code)
         return dian_code in codes
 
     # BUILD
     def _build_period_ne(self):
-        contract_id = self[0].contract_id
+        # TODO: Validar como se calcula el tiempo laborado si hay mas de un contrato en el mismo mes
+        contract_id = self.mapped('contract_id')
+        contract_id = contract_id.sorted(key=lambda r: r.date_start)
+        contract_start = contract_id[0]
+        contract_end = contract_id[-1]
         type_period = list(set([n.period_id.type_period for n in self]))[0]
         period_start = min([n.period_id.start for n in self])
         period_end = max([n.period_id.end for n in self])
         # Validar Per_TiempoLaborado
         days_worked = days360(
-            contract_id.date_start,
+            contract_start.date_start,
             # self.period_id.start,
             period_end)
         time_worked = relativedelta(
             period_end,
-            contract_id.date_start)
+            contract_start.date_start)
         days_w = (time_worked.years*360) + \
                  (time_worked.months*30) + time_worked.days
         if days_worked != days_w:
@@ -120,11 +133,11 @@ class HrPayslip(models.Model):
         # if self.period_id.between(self.contract_id.date_start):
         # Inicio del contrato puede ser inferior a fecha de inicio
         # del periodo de nomina
-        period_info['Per_FechaIngreso'] = contract_id.date_start
+        period_info['Per_FechaIngreso'] = contract_start.date_start
 
-        if contract_id.settlement_date \
-                and (period_start <= contract_id.settlement_date <= period_end):
-            period_info['Per_FechaRetiro'] = contract_id.settlement_date
+        if contract_end.settlement_date \
+                and (period_start <= contract_end.settlement_date <= period_end):
+            period_info['Per_FechaRetiro'] = contract_end.settlement_date
 
         return period_info
 
@@ -153,7 +166,8 @@ class HrPayslip(models.Model):
         # Crear un campo para alto riesgo
         # Ver tabla 5.2.1
         # Crear campo de salario integral
-        contract = self.contract_id
+        #  TODO: Validar de cual contrato se toma la informacion
+        contract = self.mapped('contract_id').sorted(key=lambda r: r.date_start)[-1]
         partner = contract.employee_id.partner_id
         work_city_id = contract.work_city_id
         name1 = ''
@@ -214,7 +228,8 @@ class HrPayslip(models.Model):
         return employee_info
 
     def _build_workplace(self):
-        city = self.contract_id.contract_city_id
+        contract_id = self.mapped('contract_id').sorted(key=lambda r: r.date_start)[-1]
+        city = contract_id.contract_city_id
         state = city.state_id
         country = city.country_id
         workplace = {
@@ -227,11 +242,11 @@ class HrPayslip(models.Model):
 
     def _build_basic_wage(self):
         # basic = self.env.ref('hr_payroll_co.hc_basico')
-        concept_codes = ('BASICO')
-        novelty_codes = ('BAS')
+        concept_codes = ['BASICO']
+        novelty_codes = ['BAS']
         basic_line = self.payslip_line_ids.filtered(
-            lambda x: str(x.concept_id.code) in concept_codes \
-                or self._is_dian_concept(x, novelty_codes))
+            lambda x: x.total != 0.0 and (str(x.concept_id.code) in concept_codes \
+                or self._is_dian_concept(x, novelty_codes)))
             # [line for line in self.payslip_line_ids
             #  if line.concept_id.id == basic.id]
         # basic_lines = [n.payslip_line_ids.filtered(
@@ -242,7 +257,9 @@ class HrPayslip(models.Model):
                 'Dev_Bas_SueldoTrabajado': 0
             }
         return {
-            'Dev_Bas_DiasTrabajados': sum(basic_line.filtered(lambda x: x.total).mapped('qty')),
+            'Dev_Bas_DiasTrabajados': sum(basic_line.filtered(
+                # La cantidad de las ausencias por horas son horas, no días
+                lambda x: x.total and not x.hour_leave_id).mapped('qty')),
             # basic_line[0].qty,
             'Dev_Bas_SueldoTrabajado': sum(basic_line.mapped('total')),
             # basic_line[0].total
@@ -250,16 +267,16 @@ class HrPayslip(models.Model):
 
     def _build_sub_trans(self):
         # sub_trans = self.env.ref('hr_payroll_co.hc_sub_trans')
-        concept_codes = ('SUB_TRANS')
-        novelty_codes = ('TPT')
+        concept_codes = ['SUB_TRANS']
+        novelty_codes = ['TPT']
         aux_t = 0
         # TODO: Es la suma de los totales o solamente uno
-        viat_nv_codes = ('VMA')
+        viat_nv_codes = ['VMA']
         viat_s = 0
         viat_ns = 0
         sub_trans_line = self.payslip_line_ids.filtered(
-            lambda x: str(x.concept_id.code) in concept_codes \
-                or self._is_dian_concept(x, novelty_codes))
+            lambda x: x.total != 0.0 and (str(x.concept_id.code) in concept_codes \
+                or self._is_dian_concept(x, novelty_codes)))
         viat_lines = self.payslip_line_ids.filtered(lambda x:
                 self._is_dian_concept(x, viat_nv_codes))
         if sub_trans_line:
@@ -328,24 +345,24 @@ class HrPayslip(models.Model):
         # vac_lic = self.env.ref('hr_payroll_co.hc_vac_liq')
         holidays = {}
         payslip_ids = self.env['hr.payslip']
-        concept_codes = ('ZZZ')
+        concept_codes = ['ZZZ']
         if self.company_id.hr_provisions_vac == 'no':
             return self._build_holiday_normal()
         elif self.company_id.hr_provisions_vac == 'monthly':
-            concept_codes = ('PVAC')
+            concept_codes = ['PVAC']
             payslip_ids = self
         elif self.company_id.hr_provisions_vac == 'consolidated':
             period_end = max([n.period_id.end for n in self])
             if period_end.month == 12:
-                concept_codes = ('PVAC')
+                concept_codes = ['PVAC']
                 date_start = '%s/01/01' % period_end.year
                 date_end = period_end
-                payslip_ids = payslip_ids.search([('contract_id','=',self.contract_id.id),
+                payslip_ids = payslip_ids.search([('contract_id','in',self.mapped('contract_id').ids),
                                                 ('state','=','paid'),
                                                 ('period_id.start','>=',date_start),
                                                 ('period_id.end','<=',date_end)])
             else:
-                concept_codes = ('VACL')
+                concept_codes = ['VACL']
                 payslip_ids = self
         vac_line = payslip_ids.payslip_line_ids.filtered(lambda x: 
             self._is_dian_concept(x, concept_codes))
@@ -362,8 +379,8 @@ class HrPayslip(models.Model):
         return holidays
     
     def _has_vacation_lines(self):
-        vac_lic = ('VAC_LIQ')
-        leave_cat_type = ('VAC', 'VAC_MONEY')
+        vac_lic = ['VAC_LIQ']
+        leave_cat_type = ['VAC', 'VAC_MONEY']
         vac_lines = self.payslip_line_ids.filtered(
             lambda x: x.leave_id and x.leave_id.leave_type_id.category_type in leave_cat_type
                 or str(x.concept_id.code) in vac_lic)
@@ -372,8 +389,8 @@ class HrPayslip(models.Model):
         return False
     
     def _build_holiday_normal(self):
-        vac_lic = ('VAC_LIQ')
-        dian_concepts = ('VACL', 'VAP')
+        vac_lic = ['VAC_LIQ']
+        dian_concepts = ['VACL', 'VAP']
         holidays = {}
 
         def is_holiday(line):
@@ -384,35 +401,36 @@ class HrPayslip(models.Model):
                 or self._is_dian_concept(line, dian_concepts) # str(line.concept_id.code) in vac_lic
 
         def is_leave(line):
-            return line.leave_id or self._is_dian_concept(line, dian_concepts) # str(line.concept_id.code) in vac_lic
+            return line.total != 0.0 and (line.leave_id or self._is_dian_concept(line, dian_concepts)) # str(line.concept_id.code) in vac_lic
 
         def _build_holiday(holiday):
             return {
-                'FechaInicio': holiday.leave_id.date_start,
-                'FechaFin': holiday.leave_id.date_end,
-                'Cantidad': '{:.0f}'.format(holiday.qty),
-                'Pago': '{:.2f}'.format(holiday.total)
-            }
+                'FechaInicio': min(holiday.mapped('leave_id.date_start')),
+                'FechaFin': max(holiday.mapped('leave_id.date_end')),
+                'Cantidad': '{:.0f}'.format(sum(holiday.mapped('qty'))),
+                'Pago': '{:.2f}'.format(sum(holiday.mapped('total')))
+            } if holiday else {}
 
         def _build_holiday_money(holiday_money):
+            # Los días compensados de una ausencia se repiten en cada nómina
+            # del periodo en que se pague, por eso no se suman por línea
             return {
-                'Cantidad': '{:.0f}'.format(holiday_money.qty),
-                'Pago': '{:.2f}'.format(holiday_money.total)
-            }
+                'Cantidad': '{:.0f}'.format(
+                    sum(holiday_money.mapped('leave_id.days_vac_money'))
+                    + sum(holiday_money.filtered(
+                        lambda x: not x.leave_id).mapped('qty'))),
+                'Pago': '{:.2f}'.format(sum(holiday_money.mapped('total')))
+            } if holiday_money else {}
 
-        leave_lines = [line for line in self.payslip_line_ids
-                       if is_leave(line)]
-        holiday_lines = [_build_holiday(leave) for leave in leave_lines
-                         if is_holiday(leave)]
-        holiday_money_lines = \
-            [_build_holiday_money(leave) for leave in leave_lines
-             if is_holiday_money(leave)]
+        leave_lines = self.payslip_line_ids.filtered(lambda x: is_leave(x))
+        holiday_lines = _build_holiday(leave_lines.filtered(lambda x: is_holiday(x)))
+        holiday_money_lines = _build_holiday_money(leave_lines.filtered(lambda x: is_holiday_money(x)))
 
         if holiday_lines:
-            holidays['VacacionesComunes'] = holiday_lines
+            holidays['VacacionesComunes'] = [holiday_lines]
 
         if holiday_money_lines:
-            holidays['VacacionesCompensadas'] = holiday_money_lines
+            holidays['VacacionesCompensadas'] = [holiday_money_lines]
 
         return holidays
 
@@ -420,25 +438,25 @@ class HrPayslip(models.Model):
         # prima = self.env.ref('hr_payroll_co.hc_prima')
         # prima_lic = self.env.ref('hr_payroll_co.hc_prima_liq')
         payslip_ids = self.env['hr.payslip']
-        concept_codes = ('ZZZ')
+        concept_codes = ['ZZZ']
         if self.company_id.hr_provisions_pri == 'no':
-            concept_codes = ('PRI', 'PRIL') #('PRIMA', 'PRIMA_LIQ')
+            concept_codes = ['PRI', 'PRIL'] #('PRIMA', 'PRIMA_LIQ')
             payslip_ids = self
         elif self.company_id.hr_provisions_pri == 'monthly':
-            concept_codes = ('PPRI')
+            concept_codes = ['PPRI']
             payslip_ids = self
         elif self.company_id.hr_provisions_pri == 'consolidated':
             period_end = max([n.period_id.end for n in self])
             if period_end.month == 12:
-                concept_codes = ('PPRI')
+                concept_codes = ['PPRI']
                 date_start = '%s/01/01' % period_end.year
                 date_end = period_end
-                payslip_ids = payslip_ids.search([('contract_id','=',self.contract_id.id),
+                payslip_ids = payslip_ids.search([('contract_id','in',self.mapped('contract_id').ids),
                                                 ('state','=','paid'),
                                                 ('period_id.start','>=',date_start),
                                                 ('period_id.end','<=',date_end)])
             else:
-                concept_codes = ('PRIL')
+                concept_codes = ['PRIL']
                 payslip_ids = self
         prima_line = payslip_ids.payslip_line_ids.filtered(lambda x: 
             self._is_dian_concept(x, concept_codes) \
@@ -459,30 +477,30 @@ class HrPayslip(models.Model):
         # ces = self.env.ref('hr_payroll_co.hc_ces')
         # ces_liq = self.env.ref('hr_payroll_co.hc_ces_liq')
         payslip_ids = self.env['hr.payslip']
-        ces_codes = ('ZZZ') #('CES', 'CES_LIQ')
-        ices_codes = ('ZZZ')
+        ces_codes = ['ZZZ'] #('CES', 'CES_LIQ']
+        ices_codes = ['ZZZ']
         if self.company_id.hr_provisions_ces == 'no':
-            ces_codes = ('CES', 'CESL') #('CES', 'CES_LIQ')
-            ices_codes = ('ICE', 'ICEL')
+            ces_codes = ['CES', 'CESL'] #('CES', 'CES_LIQ']
+            ices_codes = ['ICE', 'ICEL']
             payslip_ids = self
         elif self.company_id.hr_provisions_ces == 'monthly':
-            ces_codes = ('PCES')
-            ices_codes = ('PICE')
+            ces_codes = ['PCES']
+            ices_codes = ['PICE']
             payslip_ids = self
         elif self.company_id.hr_provisions_ces == 'consolidated':
             period_end = max([n.period_id.end for n in self])
             if period_end.month == 12:
-                ces_codes = ('PCES')
-                ices_codes = ('PICE')
+                ces_codes = ['PCES']
+                ices_codes = ['PICE']
                 date_start = '%s/01/01' % period_end.year
                 date_end = period_end
-                payslip_ids = payslip_ids.search([('contract_id','=',self.contract_id.id),
+                payslip_ids = payslip_ids.search([('contract_id','in',self.mapped('contract_id').ids),
                                                 ('state','=','paid'),
                                                 ('period_id.start','>=',date_start),
                                                 ('period_id.end','<=',date_end)])
             else:
-                ces_codes = ('CESL')
-                ices_codes = ('ICEL')
+                ces_codes = ['CESL']
+                ices_codes = ['ICEL']
                 payslip_ids = self
         ces_line = payslip_ids.payslip_line_ids.filtered(
             lambda x: self._is_dian_concept(x, ces_codes))
@@ -547,7 +565,7 @@ class HrPayslip(models.Model):
 
         def is_mat_pat(line):
             return line.leave_id.leave_type_id.category_type \
-                in ('MAT_LIC', 'PAT_LIC')
+                in ['MAT_LIC', 'PAT_LIC']
 
         def is_pay(line):
             return line.leave_id.leave_type_id.category_type == "PAY"
@@ -594,7 +612,7 @@ class HrPayslip(models.Model):
         }
 
     def _build_bonds(self):
-        novelty_codes = ('BON')
+        novelty_codes = ['BON']
         noveltys = [line for line in self.payslip_line_ids 
                     if self._is_dian_concept(line, novelty_codes)]
         salary_bonds = sum(bond.total for bond in noveltys
@@ -609,7 +627,7 @@ class HrPayslip(models.Model):
         return out and [out] or []
     
     def _build_aids(self):
-        novelty_codes = ('AUX')
+        novelty_codes = ['AUX']
         noveltys = [line for line in self.payslip_line_ids
                     if self._is_dian_concept(line, novelty_codes)]
         salary_aids = sum(aid.total for aid in noveltys
@@ -625,7 +643,7 @@ class HrPayslip(models.Model):
     
     def _build_legal_strikes(self):
         # TODO: Se entiende como una ausencia
-        novelty_codes = ('HGL')
+        novelty_codes = ['HGL']
 
         def build_strikes(line):
             return {
@@ -643,7 +661,7 @@ class HrPayslip(models.Model):
         return out
     
     def _build_other_concepts(self):
-        novelty_codes = ('OCP')
+        novelty_codes = ['OCP']
         
         def build_concept(lines, typec):
             out = {}
@@ -677,8 +695,8 @@ class HrPayslip(models.Model):
         return out
     
     def _build_compensations(self):
-        ord_codes = ('COR')
-        ext_codes = ('CEX')
+        ord_codes = ['COR']
+        ext_codes = ['CEX']
         comp_ord = sum(line.total for line in self.payslip_line_ids 
                     if self._is_dian_concept(line, ord_codes))
         comp_ext = sum(line.total for line in self.payslip_line_ids 
@@ -692,8 +710,8 @@ class HrPayslip(models.Model):
         return out and [out] or []
 
     def _build_bonds_epctv(self):
-        epctv_pay_codes = ('BEP')
-        epctv_eat_codes = ('BEA')
+        epctv_pay_codes = ['BEP']
+        epctv_eat_codes = ['BEA']
         noveltys_pay = [line for line in self.payslip_line_ids 
                         if self._is_dian_concept(line, epctv_pay_codes)]
         nv_pay_s = sum(line.total for line in noveltys_pay
@@ -719,7 +737,7 @@ class HrPayslip(models.Model):
         return out and [out] or []
     
     def _build_commissions(self):
-        novelty_codes = ('COM')
+        novelty_codes = ['COM']
         comm = sum(line.total for line in self.payslip_line_ids 
                     if self._is_dian_concept(line, novelty_codes))
         out = {}
@@ -728,7 +746,7 @@ class HrPayslip(models.Model):
         return out
     
     def _build_payment_partner(self):
-        novelty_codes = ('PTP')
+        novelty_codes = ['PTP']
         comm = sum(line.total for line in self.payslip_line_ids 
                     if self._is_dian_concept(line, novelty_codes))
         out = {}
@@ -737,7 +755,7 @@ class HrPayslip(models.Model):
         return out
 
     def _build_advances(self):
-        novelty_codes = ('ANT')
+        novelty_codes = ['ANT']
         comm = sum(line.total for line in self.payslip_line_ids 
                     if self._is_dian_concept(line, novelty_codes))
         out = {}
@@ -746,42 +764,42 @@ class HrPayslip(models.Model):
         return out
     
     def _build_dotation(self):
-        novelty_codes = ('DOT')
+        novelty_codes = ['DOT']
         comm = sum(line.total for line in self.payslip_line_ids 
                     if self._is_dian_concept(line, novelty_codes))
         out = '{:.2f}'.format(float(comm))
         return out
     
     def _build_sustenance_support(self):
-        novelty_codes = ('ASO')
+        novelty_codes = ['ASO']
         comm = sum(line.total for line in self.payslip_line_ids 
                     if self._is_dian_concept(line, novelty_codes))
         out = '{:.2f}'.format(float(comm))
         return out
     
     def _build_teleworking(self):
-        novelty_codes = ('TTR')
+        novelty_codes = ['TTR']
         comm = sum(line.total for line in self.payslip_line_ids 
                     if self._is_dian_concept(line, novelty_codes))
         out = '{:.2f}'.format(float(comm))
         return out
     
     def _build_retirement_bonus(self):
-        novelty_codes = ('BRT')
+        novelty_codes = ['BRT']
         comm = sum(line.total for line in self.payslip_line_ids 
                     if self._is_dian_concept(line, novelty_codes))
         out = '{:.2f}'.format(float(comm))
         return out
     
     def _build_indemnification(self):
-        novelty_codes = ('IND')
+        novelty_codes = ['IND']
         comm = sum(line.total for line in self.payslip_line_ids 
                     if self._is_dian_concept(line, novelty_codes))
         out = '{:.2f}'.format(float(comm))
         return out
     
     def _build_return(self):
-        novelty_codes = ('REI')
+        novelty_codes = ['REI']
         comm = sum(line.total for line in self.payslip_line_ids 
                     if self._is_dian_concept(line, novelty_codes))
         out = '{:.2f}'.format(float(comm))
@@ -791,7 +809,7 @@ class HrPayslip(models.Model):
 
     def _build_deduction_health(self):
         # deduction_id = self.env.ref('hr_payroll_co.hc_ded_eps')
-        concept_codes = ('DED_EPS')
+        concept_codes = ['DED_EPS']
         deduction_eps = self.payslip_line_ids.filtered(
             lambda x: str(x.concept_id.code) in concept_codes)
         # [line for line in self.payslip_line_ids
@@ -810,7 +828,7 @@ class HrPayslip(models.Model):
 
     def _build_deduction_pension(self):
         # deduction_id = self.env.ref('hr_payroll_co.hc_ded_pens')
-        concept_codes = ('DED_PENS')
+        concept_codes = ['DED_PENS']
         deduction_pension = self.payslip_line_ids.filtered(
             lambda x: str(x.concept_id.code) in concept_codes)
         # [line for line in self.payslip_line_ids
@@ -830,7 +848,7 @@ class HrPayslip(models.Model):
     def _build_deduction_solidarity(self):
         # ded_id = self.env.ref('hr_payroll_co.hc_fond_sol')
         # TODO: Falta cuando viene de una novedad
-        concept_codes = ('FOND_SOL')
+        concept_codes = ['FOND_SOL']
         ded_solidarity = self.payslip_line_ids.filtered(
             lambda x: str(x.concept_id.code) in concept_codes)
         # [line for line in self.payslip_line_ids
@@ -850,7 +868,7 @@ class HrPayslip(models.Model):
     def _build_deduction_subsistence(self):
         # ded_id = self.env.ref('hr_payroll_co.hc_fond_sub')
         # TODO: Falta cuando viene de una novedad
-        concept_codes = ('FOND_SUB')
+        concept_codes = ['FOND_SUB']
         ded_subsistence = self.payslip_line_ids.filtered(
             lambda x: str(x.concept_id.code) in concept_codes)
         if not ded_subsistence:
@@ -866,8 +884,8 @@ class HrPayslip(models.Model):
         }
     
     def _build_sanctions(self):
-        spub_codes = ('SPU')
-        spriv_codes = ('SPV')
+        spub_codes = ['SPU']
+        spriv_codes = ['SPV']
         spub = sum(line.total for line in self.payslip_line_ids 
                    if self._is_dian_concept(line, spub_codes))
         spriv = sum(line for line in self.payslip_line_ids 
@@ -879,7 +897,7 @@ class HrPayslip(models.Model):
         return out and [out] or []
     
     def _build_promissory_notes(self):
-        novelty_codes = ('LIB')
+        novelty_codes = ['LIB']
 
         def build_notes(line):
             return {
@@ -893,7 +911,7 @@ class HrPayslip(models.Model):
         return out
 
     def _build_payment_partner_ded(self):
-        novelty_codes = ('PTR')
+        novelty_codes = ['PTR']
         comm = sum(line.total for line in self.payslip_line_ids 
                    if self._is_dian_concept(line, novelty_codes))
         out = {}
@@ -902,7 +920,7 @@ class HrPayslip(models.Model):
         return out
     
     def _build_advances_ded(self):
-        novelty_codes = ('ADV')
+        novelty_codes = ['ADV']
         comm = sum(line.total for line in self.payslip_line_ids 
                     if self._is_dian_concept(line, novelty_codes))
         out = {}
@@ -911,7 +929,7 @@ class HrPayslip(models.Model):
         return out
 
     def _build_other_ded(self):
-        novelty_codes = ('ODD')
+        novelty_codes = ['ODD']
         comm = sum(line.total for line in self.payslip_line_ids 
                     if self._is_dian_concept(line, novelty_codes))
         out = {}
@@ -920,7 +938,7 @@ class HrPayslip(models.Model):
         return out
 
     def _build_voluntary_pension(self):
-        novelty_codes = ('PVL')
+        novelty_codes = ['PVL']
         comm = sum(line.total for line in self.payslip_line_ids 
                     if self._is_dian_concept(line, novelty_codes))
         out = '{:.2f}'.format(float(comm))
@@ -928,57 +946,57 @@ class HrPayslip(models.Model):
 
     def _build_deduction_rtefte(self):
         # TODO puede ser por concepto y por novedad
-        concept_codes = ('RTEFTE')
-        novelty_codes = ('RFT')
+        concept_codes = ['RTEFTE']
+        novelty_codes = ['RFT']
         ded_rtefte = self.payslip_line_ids.filtered(
-            lambda x: str(x.concept_id.code) in concept_codes \
-                or self._is_dian_concept(x, novelty_codes))
+            lambda x: x.total != 0.0 and (str(x.concept_id.code) in concept_codes \
+                or self._is_dian_concept(x, novelty_codes)))
         return '{:.2f}'.format(float(sum(ded_rtefte.mapped('total'))))
     
     def _build_afc(self):
-        novelty_codes = ('AFC')
+        novelty_codes = ['AFC']
         comm = sum(line.total for line in self.payslip_line_ids 
                     if self._is_dian_concept(line, novelty_codes))
         out = '{:.2f}'.format(float(comm))
         return out
     
     def _build_cooperative(self):
-        novelty_codes = ('COO')
+        novelty_codes = ['COO']
         comm = sum(line.total for line in self.payslip_line_ids 
                     if self._is_dian_concept(line, novelty_codes))
         out = '{:.2f}'.format(float(comm))
         return out
 
     def _build_tax_embargo(self):
-        novelty_codes = ('EMB')
+        novelty_codes = ['EMB']
         comm = sum(line.total for line in self.payslip_line_ids 
                     if self._is_dian_concept(line, novelty_codes))
         out = '{:.2f}'.format(float(comm))
         return out
     
     def _build_complementary_plan(self):
-        novelty_codes = ('CPN')
+        novelty_codes = ['CPN']
         comm = sum(line.total for line in self.payslip_line_ids 
                     if self._is_dian_concept(line, novelty_codes))
         out = '{:.2f}'.format(float(comm))
         return out
     
     def _build_education(self):
-        novelty_codes = ('EDU')
+        novelty_codes = ['EDU']
         comm = sum(line.total for line in self.payslip_line_ids 
                     if self._is_dian_concept(line, novelty_codes))
         out = '{:.2f}'.format(float(comm))
         return out
     
     def _build_return_ded(self):
-        novelty_codes = ('RIN')
+        novelty_codes = ['RIN']
         comm = sum(line.total for line in self.payslip_line_ids 
                     if self._is_dian_concept(line, novelty_codes))
         out = '{:.2f}'.format(float(comm))
         return out
     
     def _build_debt(self):
-        novelty_codes = ('DEU')
+        novelty_codes = ['DEU']
         comm = sum(line.total for line in self.payslip_line_ids 
                     if self._is_dian_concept(line, novelty_codes))
         out = '{:.2f}'.format(float(comm))
@@ -1024,3 +1042,32 @@ class HrPayslip(models.Model):
         # TODO: Falta definir como gestionar notas
         return out
 
+    def validate_hr_gen_nie(self):
+        '''
+            INFO: Valida si la nomina es apta para generar NIE.
+        '''
+        self.ensure_one()
+        nie_hr_ids = self.edi_hr_ids
+        if not nie_hr_ids:
+            return True
+        nie_ids = nier_ids = niee_ids = self.env['edi.hr.document']
+        for nie in nie_hr_ids:
+            if nie.edi_type == 'nie' and nie.hr_edi_state == '00':
+                nie_ids |= nie
+            elif nie.edi_type == 'niae_r' and nie.hr_edi_state == '00':
+                nier_ids |= nie
+            elif nie.edi_type == 'niae_e' and nie.hr_edi_state == '00':
+                niee_ids |= nie
+        if nie_ids and not niee_ids and not nier_ids:
+            return False
+        if nie_ids and nier_ids and not niee_ids:
+            return False
+        if nie_ids and not nier_ids and niee_ids:
+            if set(nie_ids.ids) <= set(niee_ids.mapped('edi_doc_origin_id').ids):
+                return True
+            else:
+                return False
+        if not nie_ids and not nier_ids and not niee_ids:
+            return True
+        return True
+        

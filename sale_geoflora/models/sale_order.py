@@ -1,11 +1,13 @@
 # -*- coding: utf-8 -*-
 
-from odoo import _, models
+from odoo import _, fields, models
 from odoo.exceptions import UserError
 
 
 class SaleOrder(models.Model):
     _inherit = 'sale.order'
+
+    webflor_invoice_date = fields.Date(string='Fecha Invoice WebFlor', tracking=True, copy=False)
 
     def action_mass_confirm(self):
         """Confirma en lote las cotizaciones válidas y muestra el resumen de las omitidas."""
@@ -46,6 +48,9 @@ class SaleOrder(models.Model):
     def _prepare_invoice(self):
         vals = super()._prepare_invoice()
         vals['webflor_invoice_number'] = self.webflor_invoice_number
+        # Los términos y condiciones de la orden son propios de la cotización;
+        # la factura nace con el campo vacío para diligenciar sus propias notas.
+        vals['narration'] = False
         return vals
 
     def _create_invoices(self, grouped=False, final=False, date=None):

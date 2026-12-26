@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="paperformat_reservation_report" model="report.paperformat">
+        <field name="name">Informe de reservas (carta horizontal)</field>
+        <field name="format">Letter</field>
+        <field name="orientation">Landscape</field>
+        <field name="margin_top">20</field>
+        <field name="margin_bottom">15</field>
+        <field name="margin_left">8</field>
+        <field name="margin_right">8</field>
+        <field name="header_spacing">12</field>
+        <field name="dpi">90</field>
+    </record>
+
+    <record id="action_report_sale_reservation" model="ir.actions.report">
+        <field name="name">Informe de reservas</field>
+        <field name="model">sale.reservation.report</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">stock_report.report_sale_reservation</field>
+        <field name="report_file">stock_report.report_sale_reservation</field>
+        <field name="print_report_name">'Informe de reservas'</field>
+        <field name="paperformat_id" ref="paperformat_reservation_report"/>
+        <field name="binding_model_id" ref="model_sale_reservation_report"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <template id="report_sale_reservation">
+        <t t-call="web.html_container">
+            <t t-call="web.internal_layout">
+                <div class="page" style="font-size: 11px;">
+                    <h4>Informe de reservas de pedidos</h4>
+                    <p class="text-muted mb-2">Generado el <span t-out="context_timestamp(datetime.datetime.now()).strftime('%d/%m/%Y %H:%M')"/></p>
+                    <table class="table table-sm o_main_table">
+                        <thead>
+                            <tr>
+                                <th>Pedido</th>
+                                <th>Referencia</th>
+                                <th>Producto</th>
+                                <th class="text-end">Pedida</th>
+                                <th class="text-end">Despachada</th>
+                                <th class="text-end">Reservada</th>
+                                <th class="text-end">Sin reservar</th>
+                                <th>Unidad</th>
+                                <th>Reservado desde</th>
+                                <th class="text-end">Días</th>
+                                <th>Asesor</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <t t-foreach="docs.grouped('partner_id').items()" t-as="group">
+                                <t t-set="lines" t-value="group[1]"/>
+                                <tr style="background-color: #f2f2f2;">
+                                    <td colspan="3"><strong t-out="group[0].display_name or 'Sin cliente'"/></td>
+                                    <td class="text-end"><strong t-out="sum(lines.mapped('product_uom_qty'))" t-options="{'widget': 'float', 'decimal_precision': 'Product Unit'}"/></td>
+                                    <td class="text-end"><strong t-out="sum(lines.mapped('qty_delivered'))" t-options="{'widget': 'float', 'decimal_precision': 'Product Unit'}"/></td>
+                                    <td class="text-end"><strong t-out="sum(lines.mapped('qty_reserved'))" t-options="{'widget': 'float', 'decimal_precision': 'Product Unit'}"/></td>
+                                    <td class="text-end"><strong t-out="sum(lines.mapped('qty_not_reserved'))" t-options="{'widget': 'float', 'decimal_precision': 'Product Unit'}"/></td>
+                                    <td colspan="4"/>
+                                </tr>
+                                <tr t-foreach="lines.sorted(lambda l: (l.order_id.name, l.default_code or ''))" t-as="line">
+                                    <td t-out="line.order_id.name"/>
+                                    <td t-out="line.default_code or ''"/>
+                                    <td t-out="line.product_id.name"/>
+                                    <td class="text-end" t-out="line.product_uom_qty" t-options="{'widget': 'float', 'decimal_precision': 'Product Unit'}"/>
+                                    <td class="text-end" t-out="line.qty_delivered" t-options="{'widget': 'float', 'decimal_precision': 'Product Unit'}"/>
+                                    <td class="text-end"><strong t-out="line.qty_reserved" t-options="{'widget': 'float', 'decimal_precision': 'Product Unit'}"/></td>
+                                    <td class="text-end" t-out="line.qty_not_reserved" t-options="{'widget': 'float', 'decimal_precision': 'Product Unit'}"/>
+                                    <td t-out="line.product_uom_id.name"/>
+                                    <td><span t-if="line.reserved_since" t-out="line.reserved_since" t-options="{'widget': 'date'}"/></td>
+                                    <td class="text-end"><span t-if="line.reserved_since" t-out="line.days_reserved"/></td>
+                                    <td style="white-space: nowrap;" t-out="line.user_id.name or ''"/>
+                                </tr>
+                            </t>
+                            <tr style="border-top: 2px solid #333;">
+                                <td colspan="3"><strong>Total</strong></td>
+                                <td class="text-end"><strong t-out="sum(docs.mapped('product_uom_qty'))" t-options="{'widget': 'float', 'decimal_precision': 'Product Unit'}"/></td>
+                                <td class="text-end"><strong t-out="sum(docs.mapped('qty_delivered'))" t-options="{'widget': 'float', 'decimal_precision': 'Product Unit'}"/></td>
+                                <td class="text-end"><strong t-out="sum(docs.mapped('qty_reserved'))" t-options="{'widget': 'float', 'decimal_precision': 'Product Unit'}"/></td>
+                                <td class="text-end"><strong t-out="sum(docs.mapped('qty_not_reserved'))" t-options="{'widget': 'float', 'decimal_precision': 'Product Unit'}"/></td>
+                                <td colspan="4"/>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </t>
+        </t>
+    </template>
+</odoo>

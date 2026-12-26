@@ -8,7 +8,6 @@ class DianEventSendWizard(models.TransientModel):
     _description = 'Dian Event Send Wizard'
 
     invoice_ids = fields.Many2many('account.move', string='Facturas')
-    document_ids = fields.Many2many('dian.document', string='Documentos DIAN')
     action_todo = fields.Char('Acción')
     error_line_ids = fields.One2many('dian.event.send.error',
                     'event_wz_id',
@@ -20,17 +19,22 @@ class DianEventSendWizard(models.TransientModel):
                     help='Número de documentos que se procesarán directamente, el resto se procesará en segundo plano.')
 
     def _get_active_records(self):
-        '''Retorna el recordset activo: invoice_ids o document_ids según el modo.'''
-        return self.invoice_ids or self.document_ids
+        '''Retorna el recordset activo: las facturas, o los documentos DIAN recibidos
+        (l10n_co_dian_invoice_ai).'''
+        return self.invoice_ids
 
-    @api.onchange('invoice_ids', 'document_ids', 'error_line_ids', 'to_process')
+    def _get_error_records(self):
+        '''Registros de las líneas con error, para volver a analizarlos.'''
+        return self.error_line_ids.mapped('invoice_id')
+
+    @api.onchange('invoice_ids', 'error_line_ids', 'to_process')
     def _onchange_message(self):
         for record in self:
             msg = ''
             error = ('\n* Remítase a la pestaña "ERRORES" para ver el detalle de los documentos que NO se procesarán.\n'
                      '* Puede ingresar a cada uno (botón "VER") para corregirlo si es necesario y '
                      'dar click al botón "Refrescar" para analizar nuevamente.')
-            count_v = len(record.invoice_ids) + len(record.document_ids)
+            count_v = len(record._get_active_records())
             count_nv = len(record.error_line_ids)
             if self.to_process:
                 msg += '- Se procesarán directamente %s documento(s), el resto se procesará en segundo plano.\n' % min(self.to_process, count_v)
@@ -46,11 +50,8 @@ class DianEventSendWizard(models.TransientModel):
 
     def action_refresh(self):
         self.ensure_one()
-        if self.document_ids or self.error_line_ids.filtered('document_id'):
-            doc_ids = self.document_ids | self.error_line_ids.mapped('document_id')
-            return doc_ids.dian_event_send_action(self.action_todo, self.to_process)
-        invoice_ids = self.invoice_ids | self.error_line_ids.mapped('invoice_id')
-        return invoice_ids.dian_event_send_action(self.action_todo, self.to_process)
+        records = self._get_active_records() | self._get_error_records()
+        return records.dian_event_send_action(self.action_todo, self.to_process)
 
     def action_process_event(self):
         self.ensure_one()
@@ -101,6 +102,5 @@ class DianEventSendError(models.TransientModel):
 
     event_wz_id = fields.Many2one('dian.event.send.wizard', 'Wizard eventos DIAN')
     invoice_id = fields.Many2one('account.move', 'Factura')
-    document_id = fields.Many2one('dian.document', 'Documento DIAN')
     error = fields.Text('Description')
     url_invoice = fields.Char('URL Factura', help='URL para abrir el documento en una nueva pestaña del navegador.')

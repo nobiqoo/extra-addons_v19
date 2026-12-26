@@ -7,7 +7,7 @@ class HrPayslipReportSetting(models.Model):
     _description = 'Configuración de reporte de nómina'
 
     name = fields.Char(
-        string='Nombre')
+        string='Nombre del reporte de nómina')
 
     company_id = fields.Many2one(
         comodel_name='res.company',

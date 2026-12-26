@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="gf_query_view_list" model="ir.ui.view">
+        <field name="name">gf.query.list</field>
+        <field name="model">gf.query</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="measure"/>
+                <field name="group_by"/>
+                <field name="chart_type"/>
+                <field name="origin"/>
+                <field name="user_id" optional="show"/>
+                <field name="kpi_id" optional="show"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="gf_query_view_form" model="ir.ui.view">
+        <field name="name">gf.query.form</field>
+        <field name="model">gf.query</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_run" type="object" string="Actualizar" class="btn-primary" icon="fa-refresh"/>
+                    <button name="action_save_as_kpi" type="object" string="Guardar como indicador" invisible="not saveable or kpi_id"/>
+                </header>
+                <sheet>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1><field name="name" placeholder="Gastos de personal sobre ventas"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="measure" placeholder="gastos_personal / ventas * 100"/>
+                            <field name="group_by"/>
+                            <field name="chart_type"/>
+                            <field name="unit"/>
+                        </group>
+                        <group>
+                            <field name="date_from"/>
+                            <field name="date_to"/>
+                            <field name="origin"/>
+                            <field name="kpi_id" invisible="not kpi_id"/>
+                            <field name="saveable" invisible="1"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <field name="chart_data" widget="gf_chart" nolabel="1"/>
+                    <field name="result_html" nolabel="1"/>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="gf_query_action" model="ir.actions.act_window">
+        <field name="name">Consultas dinámicas</field>
+        <field name="res_model">gf.query</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Pídale una consulta al agente o créela aquí</p>
+            <p>Por ejemplo «muéstrame el margen bruto por cliente de los últimos 6 meses». Una consulta agrupada por mes se puede guardar como indicador del tablero.</p>
+        </field>
+    </record>
+
+</odoo>

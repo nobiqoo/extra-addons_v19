@@ -1,0 +1,315 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_hse_audit_list" model="ir.ui.view">
+        <field name="name">hse.audit.list</field>
+        <field name="model">hse.audit</field>
+        <field name="arch" type="xml">
+            <list decoration-muted="state == 'cancelled'">
+                <field name="name"/>
+                <field name="year" options="{'enable_formatting': false}"/>
+                <field name="audit_type"/>
+                <field name="planned_date"/>
+                <field name="auditor_employee_id" optional="show"/>
+                <field name="auditor_partner_id" optional="show"/>
+                <field name="compliance_rate" widget="progressbar"/>
+                <field name="nc_count"/>
+                <field name="state" widget="badge" decoration-success="state == 'closed'"
+                       decoration-info="state in ('in_progress', 'report')"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_hse_audit_form" model="ir.ui.view">
+        <field name="name">hse.audit.form</field>
+        <field name="model">hse.audit</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_start" string="Iniciar auditoría" type="object" class="btn-primary"
+                            invisible="state != 'planned'"/>
+                    <button name="action_to_report" string="Pasar a informe" type="object" class="btn-primary"
+                            invisible="state != 'in_progress'"/>
+                    <button name="action_generate_actions" string="Generar acciones" type="object"
+                            invisible="state not in ('in_progress', 'report')"/>
+                    <button name="action_close" string="Cerrar auditoría" type="object" class="btn-primary"
+                            invisible="state != 'report'"/>
+                    <button name="action_cancel" string="Cancelar" type="object" invisible="state in ('closed', 'cancelled')"/>
+                    <button name="action_reset" string="Volver a planificada" type="object" invisible="state != 'cancelled'"/>
+                    <field name="state" widget="statusbar" statusbar_visible="planned,in_progress,report,closed"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
+                    <group>
+                        <group string="Programa de auditoría">
+                            <field name="year" options="{'enable_formatting': false}"/>
+                            <field name="audit_type"/>
+                            <field name="planned_date"/>
+                            <field name="date_start"/>
+                            <field name="date_end"/>
+                            <field name="previous_audit_id"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                        <group string="Auditor y participación">
+                            <field name="auditor_employee_id" invisible="audit_type != 'internal'"/>
+                            <field name="auditor_partner_id" invisible="audit_type == 'internal'"/>
+                            <field name="auditor_competence"/>
+                            <field name="audited_department_ids" widget="many2many_tags"/>
+                            <field name="copasst_id"/>
+                            <field name="copasst_participant_ids" widget="many2many_tags"/>
+                        </group>
+                    </group>
+                    <group>
+                        <group>
+                            <field name="compliance_rate" widget="progressbar"/>
+                            <field name="pending_lines"/>
+                            <field name="nc_count"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Lista de verificación" name="lines">
+                            <field name="line_ids" readonly="state in ('closed', 'cancelled')">
+                                <list editable="bottom" create="0" decoration-danger="result == 'non_compliant'"
+                                      decoration-success="result == 'compliant'">
+                                    <field name="sequence" widget="handle"/>
+                                    <field name="criterion_id"/>
+                                    <field name="result"/>
+                                    <field name="evidence"/>
+                                    <field name="legal_reference" optional="hide"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Hallazgos" name="findings">
+                            <field name="finding_ids" readonly="state in ('closed', 'cancelled')">
+                                <list editable="bottom" decoration-danger="finding_type == 'nc_major'"
+                                      decoration-warning="finding_type == 'nc_minor'" decoration-success="finding_type == 'strength'">
+                                    <field name="finding_type"/>
+                                    <field name="criterion_id" optional="show"/>
+                                    <field name="name"/>
+                                    <field name="evidence" optional="show"/>
+                                    <field name="requirement" optional="hide"/>
+                                    <field name="responsible_id"/>
+                                    <field name="action_id"/>
+                                    <field name="action_state" optional="show"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Objetivo, alcance y metodología" name="program">
+                            <group>
+                                <field name="objective"/>
+                                <field name="scope"/>
+                                <field name="methodology"/>
+                            </group>
+                        </page>
+                        <page string="Informe y comunicación" name="report">
+                            <field name="conclusions" placeholder="Conclusiones, fortalezas y principales riesgos del SG-SST"/>
+                            <group>
+                                <field name="communicated_user_ids" widget="many2many_tags"/>
+                                <field name="communication_date"/>
+                            </group>
+                        </page>
+                        <page string="Acciones" name="actions">
+                            <field name="action_ids" readonly="1"/>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_hse_management_review_list" model="ir.ui.view">
+        <field name="name">hse.management.review.list</field>
+        <field name="model">hse.management.review</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="year" options="{'enable_formatting': false}"/>
+                <field name="date"/>
+                <field name="chaired_by"/>
+                <field name="assessment_score"/>
+                <field name="plan_compliance"/>
+                <field name="state" widget="badge" decoration-success="state == 'done'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_hse_management_review_form" model="ir.ui.view">
+        <field name="name">hse.management.review.form</field>
+        <field name="model">hse.management.review</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_done" string="Marcar realizada" type="object" class="btn-primary" invisible="state != 'draft'"/>
+                    <button name="action_reset" string="Reabrir" type="object" invisible="state != 'done'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="year" options="{'enable_formatting': false}"/>
+                            <field name="date"/>
+                            <field name="chaired_by"/>
+                            <field name="participant_ids" widget="many2many_tags"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                        <group string="Insumos">
+                            <field name="assessment_id"/>
+                            <field name="assessment_score"/>
+                            <field name="annual_plan_id"/>
+                            <field name="plan_compliance" widget="progressbar"/>
+                            <field name="audit_ids" widget="many2many_tags"/>
+                            <field name="audit_nc_count"/>
+                            <field name="open_action_count"/>
+                            <field name="previous_review_id"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Temas revisados" name="lines">
+                            <field name="line_ids" readonly="state == 'done'">
+                                <list editable="bottom" create="0">
+                                    <field name="sequence" widget="handle"/>
+                                    <field name="topic_id"/>
+                                    <field name="conclusion"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Conclusiones y decisiones" name="conclusions">
+                            <group>
+                                <field name="resources_sufficient"/>
+                                <field name="policy_change"/>
+                            </group>
+                            <field name="conclusions"/>
+                        </page>
+                        <page string="Acciones de mejora" name="actions">
+                            <field name="action_ids" context="{'default_company_id': company_id, 'default_action_type': 'improvement'}">
+                                <list editable="bottom">
+                                    <field name="name"/>
+                                    <field name="action_type"/>
+                                    <field name="assigned_to"/>
+                                    <field name="due_date"/>
+                                    <field name="state"/>
+                                    <field name="company_id" column_invisible="1"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Divulgación" name="communication">
+                            <group>
+                                <field name="communicated_copasst_date"/>
+                                <field name="communicated_sst_date"/>
+                            </group>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_hse_audit_criterion_list" model="ir.ui.view">
+        <field name="name">hse.audit.criterion.list</field>
+        <field name="model">hse.audit.criterion</field>
+        <field name="arch" type="xml">
+            <list editable="bottom">
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="legal_reference"/>
+                <field name="guidance" optional="show"/>
+                <field name="active" widget="boolean_toggle"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_hse_review_topic_list" model="ir.ui.view">
+        <field name="name">hse.review.topic.list</field>
+        <field name="model">hse.review.topic</field>
+        <field name="arch" type="xml">
+            <list editable="bottom">
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="legal_reference"/>
+                <field name="active" widget="boolean_toggle"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="action_hse_audit" model="ir.actions.act_window">
+        <field name="name">Auditorías del SG-SST</field>
+        <field name="res_model">hse.audit</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('management_system', 'in', ('sst', 'integrated'))]</field>
+    </record>
+    <record id="action_hse_management_review" model="ir.actions.act_window">
+        <field name="name">Revisión por la alta dirección</field>
+        <field name="res_model">hse.management.review</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('management_system', 'in', ('sst', 'integrated'))]</field>
+    </record>
+    <record id="action_hse_audit_criterion" model="ir.actions.act_window">
+        <field name="name">Aspectos de auditoría</field>
+        <field name="res_model">hse.audit.criterion</field>
+        <field name="view_mode">list</field>
+        <field name="domain">[('management_system', '=', 'sst')]</field>
+    </record>
+    <record id="action_hse_review_topic" model="ir.actions.act_window">
+        <field name="name">Temas de revisión por la dirección</field>
+        <field name="res_model">hse.review.topic</field>
+        <field name="view_mode">list</field>
+        <field name="domain">[('management_system', '=', 'sst')]</field>
+    </record>
+
+    <record id="action_report_hse_audit" model="ir.actions.report">
+        <field name="name">Informe de auditoría</field>
+        <field name="model">hse.audit</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">hseq_colombia.report_hse_audit</field>
+        <field name="report_file">hseq_colombia.report_hse_audit</field>
+        <field name="print_report_name">'Informe %s' % object.name</field>
+        <field name="binding_model_id" ref="model_hse_audit"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <template id="report_hse_audit">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <t t-call="web.external_layout">
+                    <div class="page">
+                        <h3>Informe de auditoría del SG-SST <span t-field="o.name"/></h3>
+                        <table class="table table-sm">
+                            <tr><th>Año auditado</th><td><t t-esc="o.year"/></td><th>Tipo</th><td><span t-field="o.audit_type"/></td></tr>
+                            <tr><th>Auditor</th><td><span t-field="o.auditor_employee_id"/><span t-field="o.auditor_partner_id"/></td>
+                                <th>Ejecución</th><td><span t-field="o.date_start"/> – <span t-field="o.date_end"/></td></tr>
+                            <tr><th>COPASST / vigía</th><td><span t-field="o.copasst_id"/></td>
+                                <th>Áreas auditadas</th><td><t t-esc="', '.join(o.audited_department_ids.mapped('name'))"/></td></tr>
+                        </table>
+                        <p><strong>Idoneidad del auditor: </strong><span t-field="o.auditor_competence"/></p>
+                        <p><strong>Alcance: </strong><span t-field="o.scope"/></p>
+                        <p><strong>Metodología: </strong><span t-field="o.methodology"/></p>
+                        <h5>Resultado por aspecto (Decreto 1072, art. 2.2.4.6.30) – <t t-esc="'%.0f' % o.compliance_rate"/> % conforme</h5>
+                        <table class="table table-sm">
+                            <thead><tr><th>Aspecto</th><th>Resultado</th><th>Evidencia</th></tr></thead>
+                            <tbody><tr t-foreach="o.line_ids" t-as="l">
+                                <td><span t-field="l.criterion_id"/></td><td><span t-field="l.result"/></td><td><span t-field="l.evidence"/></td>
+                            </tr></tbody>
+                        </table>
+                        <h5>Hallazgos</h5>
+                        <table class="table table-sm" t-if="o.finding_ids">
+                            <thead><tr><th>Tipo</th><th>Hallazgo</th><th>Responsable</th><th>Acción</th></tr></thead>
+                            <tbody><tr t-foreach="o.finding_ids" t-as="f">
+                                <td><span t-field="f.finding_type"/></td><td><span t-field="f.name"/></td>
+                                <td><span t-field="f.responsible_id"/></td><td><span t-field="f.action_id"/></td>
+                            </tr></tbody>
+                        </table>
+                        <h5>Conclusiones</h5>
+                        <div t-field="o.conclusions"/>
+                        <p class="mt-3">Resultados comunicados el <span t-field="o.communication_date"/> a:
+                            <t t-esc="', '.join(o.communicated_user_ids.mapped('name'))"/></p>
+                        <div class="row mt-5">
+                            <div class="col-6 text-center">______________________<br/>Auditor</div>
+                            <div class="col-6 text-center">______________________<br/>COPASST / vigía</div>
+                        </div>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+</odoo>

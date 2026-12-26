@@ -1,0 +1,39 @@
+<?xml version='1.0' encoding='utf-8'?>
+<odoo>
+    <data noupdate="1">
+
+        <record id="seq_hr_pila_payment" model="ir.sequence">
+            <field name="name">Pago PILA</field>
+            <field name="code">hr.pila.payment</field>
+            <field name="prefix">PPILA-</field>
+            <field name="padding">6</field>
+            <field name="company_id" eval="False"/>
+        </record>
+
+        <record id="mail_template_pila_employee_difference" model="mail.template">
+            <field name="name">PILA: diferencia de aportes del empleado</field>
+            <field name="model_id" ref="model_hr_pila_payment_employee_line"/>
+            <field name="subject">Ajuste de aportes a seguridad social - {{ object.payment_id.name }}</field>
+            <field name="email_to">{{ object.employee_id.work_email or object.employee_partner_id.email or '' }}</field>
+            <field name="body_html" type="html">
+<div>
+    <p>Hola <t t-out="object.employee_id.name"/>,</p>
+    <p>Al pagar la planilla de aportes a seguridad social encontramos una diferencia en
+        tu aporte de <strong t-out="dict(object._fields['subsystem'].selection).get(object.subsystem)"/>
+        (<t t-out="object.entity_partner_id.name"/>):</p>
+    <ul>
+        <li>Aporte a tu cargo en la planilla: <t t-out="object.form_employee_amount" t-options="{'widget': 'monetary', 'display_currency': object.currency_id}"/></li>
+        <li>Descontado en nómina: <t t-out="object.payslip_amount" t-options="{'widget': 'monetary', 'display_currency': object.currency_id}"/></li>
+        <li>Diferencia: <t t-out="abs(object.difference)" t-options="{'widget': 'monetary', 'display_currency': object.currency_id}"/></li>
+    </ul>
+    <p t-if="object.treatment == 'charge'">Este valor se descontará en tu próxima nómina.</p>
+    <p t-if="object.treatment == 'refund'">Este valor se te devolverá en tu próxima nómina.</p>
+    <p t-if="object.treatment == 'settlement'">Este valor se cruzará en tu liquidación.</p>
+    <p>Si tienes dudas, comunícate con el área de nómina.</p>
+</div>
+            </field>
+            <field name="auto_delete" eval="True"/>
+        </record>
+
+    </data>
+</odoo>

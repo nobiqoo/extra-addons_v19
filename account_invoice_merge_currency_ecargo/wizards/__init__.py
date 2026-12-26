@@ -1,0 +1,1 @@
+from . import account_invoice_merge_currency_wizard

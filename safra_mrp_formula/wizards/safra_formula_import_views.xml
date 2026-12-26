@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_safra_formula_import_form" model="ir.ui.view">
+        <field name="name">safra.formula.import.form</field>
+        <field name="model">safra.formula.import</field>
+        <field name="arch" type="xml">
+            <form string="Importar fórmulas">
+                <field name="estado" invisible="1"/>
+                <div class="text-muted mb-2">
+                    <p class="mb-1">La plantilla tiene una hoja por tipo de dato: Campos, Grupos, Tablas, Sistemas, Valores de prueba, Variables y Fórmulas. Cada fila lleva su código: si ya existe la actualiza, si no la crea. Las hojas que no estén en el archivo no se tocan.</p>
+                    <p class="mb-0">Para modificar: «Exportar catálogo» descarga la misma plantilla con los datos vigentes; edítela y vuelva a cargarla. La hoja «Instrucciones» del archivo y la nota de cada título explican qué va en cada columna.</p>
+                </div>
+                <group>
+                    <field name="archivo" filename="nombre_archivo" readonly="estado == 'cargado'"/>
+                    <field name="nombre_archivo" invisible="1"/>
+                </group>
+                <field name="reporte" nolabel="1" readonly="1"/>
+                <footer>
+                    <button name="action_simular" type="object" string="Simular" class="btn-primary"
+                            invisible="estado == 'cargado'"/>
+                    <button name="action_confirmar" type="object" string="Confirmar carga" class="btn-primary"
+                            invisible="estado != 'simulado'"
+                            confirm="Se guardan las filas aceptadas en la simulación. ¿Continuar?"/>
+                    <button name="action_exportar" type="object" string="Exportar catálogo" class="btn-secondary"/>
+                    <button string="Cerrar" special="cancel" class="btn-link"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_safra_formula_import" model="ir.actions.act_window">
+        <field name="name">Importar fórmulas</field>
+        <field name="res_model">safra.formula.import</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+</odoo>

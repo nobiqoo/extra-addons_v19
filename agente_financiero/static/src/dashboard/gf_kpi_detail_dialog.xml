@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <t t-name="agente_financiero.GfKpiDetailDialog">
+        <Dialog title="kpi.name" size="'lg'" contentClass="'o_gf_kpi_dialog'">
+            <div class="o_gf_dashboard_dialog">
+                <div class="d-flex flex-wrap align-items-center gap-3 mb-3">
+                    <div class="o_gf_kpi_value o_gf_kpi_value_lg" t-esc="kpi.value_fmt"/>
+                    <span class="o_gf_zone_badge badge rounded-pill" t-attf-class="o_gf_zone_bg_{{kpi.zone or 'sin_dato'}}">
+                        <i t-attf-class="fa {{zoneIcon}} me-1" aria-hidden="true"/><t t-esc="zoneLabel"/>
+                    </span>
+                    <span t-if="props.periodLabel" class="text-muted" t-esc="props.periodLabel"/>
+                    <span t-if="kpi.category_name" class="badge text-bg-light border" t-esc="kpi.category_name"/>
+                </div>
+
+                <p t-if="kpi.simple_text" class="mb-2" t-esc="kpi.simple_text"/>
+                <p t-if="glossaryText" class="small text-muted mb-2 o_gf_prewrap">
+                    <i class="fa fa-book me-1" aria-hidden="true"/><t t-esc="glossaryText"/>
+                </p>
+
+                <div class="row g-2 mb-3 o_gf_compare_tiles">
+                    <div class="col-6 col-md-3">
+                        <div class="o_gf_tile border rounded p-2 h-100">
+                            <div class="small text-muted">Mes anterior</div>
+                            <div class="fw-semibold" t-esc="kpi.prev_fmt"/>
+                            <div t-if="deltaText" class="small text-muted" t-esc="deltaText"/>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="o_gf_tile border rounded p-2 h-100">
+                            <div class="small text-muted">Año anterior</div>
+                            <div class="fw-semibold" t-esc="kpi.ly_fmt"/>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="o_gf_tile border rounded p-2 h-100">
+                            <div class="small text-muted">Presupuesto</div>
+                            <div class="fw-semibold" t-esc="kpi.budget_fmt"/>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="o_gf_tile border rounded p-2 h-100">
+                            <div class="small text-muted">Meta</div>
+                            <div class="fw-semibold" t-esc="kpi.target_fmt"/>
+                        </div>
+                    </div>
+                </div>
+
+                <t t-if="isGauge">
+                    <GfChart option="gaugeOption" height="260" symbol="props.symbol" ariaLabel="kpi.name"/>
+                    <h6 class="text-muted mt-2">Últimos 24 meses</h6>
+                    <GfChart option="lineOption" height="240" symbol="props.symbol" ariaLabel="kpi.name"/>
+                </t>
+                <t t-else="">
+                    <h6 class="text-muted">Últimos 24 meses</h6>
+                    <GfChart option="lineOption" height="320" symbol="props.symbol" ariaLabel="kpi.name"/>
+                </t>
+
+                <div class="small text-muted mt-2">
+                    <t t-if="thresholds.lower">
+                        Menos es mejor: sano hasta <b t-esc="thresholds.green"/>, riesgo por encima de <b t-esc="thresholds.red"/>.
+                    </t>
+                    <t t-else="">
+                        Más es mejor: sano desde <b t-esc="thresholds.green"/>, riesgo por debajo de <b t-esc="thresholds.red"/>.
+                    </t>
+                </div>
+
+                <div t-if="kpi.action_text and kpi.zone !== 'sana'" class="o_gf_kpi_action mt-3 p-2 rounded">
+                    <i class="fa fa-lightbulb-o me-1" aria-hidden="true"/>
+                    <b>Qué puedo hacer: </b><t t-esc="kpi.action_text"/>
+                </div>
+                <div t-if="props.expert and kpi.formula_text" class="o_gf_kpi_formula small mt-3">
+                    <i class="fa fa-calculator me-1" aria-hidden="true"/>Fórmula: <code t-esc="kpi.formula_text"/>
+                </div>
+            </div>
+            <t t-set-slot="footer">
+                <button class="btn btn-primary" t-on-click="ask">
+                    <i class="fa fa-magic me-1" aria-hidden="true"/>Preguntar al Agente Financiero
+                </button>
+                <button class="btn btn-secondary" t-on-click="drill">
+                    <i class="fa fa-list me-1" aria-hidden="true"/>Ver detalle contable
+                </button>
+                <button class="btn btn-link" t-on-click="props.close">Cerrar</button>
+            </t>
+        </Dialog>
+    </t>
+
+</templates>

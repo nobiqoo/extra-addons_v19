@@ -22,6 +22,9 @@ class PopulateClass(models.Model):
     # Sin lógica asociada: la subtarea de activación/inactivación es la que
     # define qué implica desactivar una clase.
     is_active_class = fields.Boolean(string="Clase activa", default=True)
+    # Ajustes nov-2026: el cambio de Docente (reemplazos puntuales) debe
+    # dejar trazabilidad en el chatter de la clase.
+    teacher_id = fields.Many2one(tracking=True)
     # Helper para la pestaña Observaciones (views/populate_class_view.xml):
     # student_ids es M2M a wk.student.subjects (Materias/matrículas), no a
     # student.student directamente -no se puede filtrar pick_student_id por
@@ -38,6 +41,18 @@ class PopulateClass(models.Model):
     def _compute_enrolled_student_ids(self):
         for klass in self:
             klass.enrolled_student_ids = klass.student_ids.student_id
+
+    @api.depends('subject_id', 'grade_id', 'session_id', 'academic_year_id', 'section_id')
+    def get_student_ids_domain(self):
+        """Ajustes nov-2026: al agregar estudiantes a la clase solo se
+        ofrecen inscripciones sin resultado académico (ni Aprobado ni No
+        aprobado): quien ya fue evaluado no vuelve a salir para calificarlo.
+        Las líneas ya agregadas a la clase no se ven afectadas."""
+        super().get_student_ids_domain()
+        for record in self:
+            record.student_ids_domain = record.student_ids_domain.filtered(
+                lambda s: s.enrollment_id.academic_result not in (
+                    'approved', 'failed') or s in record.student_ids)
     # Ronda de ajustes post-prueba: catálogo configurable (models/sede.py)
     # en vez de company_id.
     sede_id = fields.Many2one('wk.school.colombo.sede', string="Sede")
@@ -60,7 +75,7 @@ class PopulateClass(models.Model):
     # Ronda de ajustes post-prueba: catálogo configurable
     # (models/class_modality.py) en vez de un Selection fijo en código.
     modality_id = fields.Many2one(
-        'wk.school.colombo.class.modality', string="Modalidad")
+        'wk.school.colombo.class.modality', string="Programa")
 
     @api.onchange('sede_id', 'modality_id')
     def _onchange_sede_modality_clear_subject(self):
@@ -81,8 +96,10 @@ class PopulateClass(models.Model):
     # editable en cualquier clase; el onchange de abajo solo sugiere el
     # valor cuando la clase sí tiene esa Escala, sin forzarlo ni sobre
     # escribir una selección manual ya hecha.
+    # Sesión 3 Colombo: "Programa" pasa a ser la Modalidad (modality_id);
+    # este campo se llama ahora "Tipo de programa".
     program_type_id = fields.Many2one(
-        'wk.school.colombo.program.type', string="Programa")
+        'wk.school.colombo.program.type', string="Tipo de programa")
 
     @api.onchange('grading_scale_id')
     def _onchange_grading_scale_suggest_program(self):
@@ -174,6 +191,21 @@ class PopulateClass(models.Model):
              "capacitaciones). El valor se define al crear la clase y después "
              "no puede cambiarse.")
 
+    @api.model_create_multi
+    def create(self, vals_list):
+        """El nombre de la clase es solo el de la materia.
+
+        El original de Webkul lo arma como ``Materia-Nivel(Título)``; el
+        cliente pidió (sesión 12-nov-2026) que esa concatenación se rompa
+        porque confunde. Se fija el nombre antes de llamar al original, que
+        solo arma el suyo cuando ``name`` viene vacío o es 'New'.
+        """
+        subjects = self.env['wk.grade.subjects']
+        for vals in vals_list:
+            if vals.get('name', _('New')) == _('New') and vals.get('subject_id'):
+                vals['name'] = subjects.browse(vals['subject_id']).name
+        return super().create(vals_list)
+
     def write(self, vals):
         """Impide cambiar el tipo de gestión de una clase ya creada.
 
@@ -195,11 +227,42 @@ class PopulateClass(models.Model):
         if 'student_ids' in vals or 'is_active_class' in vals:
             recompute_students = self.mapped('student_ids.student_id')
 
+        previous_students = {}
+        if 'student_ids' in vals:
+            previous_students = {c.id: c.student_ids for c in self}
+
+        # El write original de Webkul inyecta 'name' en este mismo dict
+        # (Materia-Nivel(Título)); hay que decidir ANTES de llamarlo si el
+        # nombre lo puso el usuario o lo va a armar el original.
+        rename_to_subject = (
+            not vals.get('name')
+            and bool({'subject_id', 'grade_id', 'title'} & set(vals)))
+
         res = super().write(vals)
+
+        # Se vuelve a dejar solo la materia como nombre de la clase.
+        if rename_to_subject:
+            for klass in self:
+                if klass.name != klass.subject_id.name:
+                    super(PopulateClass, klass).write({'name': klass.subject_id.name})
+
+        # Ajustes nov-2026: validaciones al asignar estudiantes a la clase.
+        if 'student_ids' in vals:
+            for klass in self:
+                klass._wk_check_new_students(
+                    klass.student_ids - previous_students[klass.id])
 
         if 'student_ids' in vals or 'is_active_class' in vals:
             recompute_students |= self.mapped('student_ids.student_id')
             recompute_students._wk_recompute_academic_status(related_class=self[:1])
+
+        # Ajustes nov-2026: al sacar a un estudiante de la clase (traslado a
+        # otra del mismo nivel) su línea no confirmada desaparece del
+        # Consolidado sin esperar al botón "Actualizar".
+        if 'student_ids' in vals:
+            consolidated = self.env['wk.school.colombo.grade.consolidated'].search(
+                [('populate_class_id', 'in', self.ids)])
+            consolidated.action_refresh()
 
         # Requerimiento 2.6: con una estructura avanzada aplicada, las
         # ponderaciones provienen siempre de la Escala -el reparto
@@ -209,6 +272,44 @@ class PopulateClass(models.Model):
                 lambda c: c.grading_scale_id and c.divide_assignment_weightage
             ).write({'divide_assignment_weightage': False})
         return res
+
+    def _wk_check_new_students(self, added):
+        """Valida a los estudiantes que se acaban de asignar a la clase.
+
+        1. Un estudiante Aplazado debe pasar antes por "Reactivar" (y uno
+           Retirado no puede volver a una clase).
+        2. Al trasladar a un estudiante que ya tiene calificaciones de otra
+           clase, ambas deben usar la misma Escala de calificación; de lo
+           contrario las notas anteriores no corresponden a la estructura de
+           esta clase y no se pueden conservar.
+        """
+        self.ensure_one()
+        for subject in added:
+            student = subject.student_id
+            if student.academic_status == 'postponed':
+                raise UserError(_(
+                    "El estudiante %(student)s está aplazado. Reactívelo con "
+                    "el botón «Reactivar» antes de asignarlo a una clase.",
+                    student=student.display_name))
+            if student.academic_status == 'withdrawn':
+                raise UserError(_(
+                    "El estudiante %(student)s está retirado y no se puede "
+                    "asignar a una clase.", student=student.display_name))
+            previous_classes = (
+                subject.student_assignment_ids.filtered(
+                    lambda a: a.state == 'evaluate').populate_class_id
+                | subject.consolidated_line_ids.consolidated_id.populate_class_id
+            ) - self
+            different = previous_classes.filtered(
+                lambda c: c.grading_scale_id != self.grading_scale_id)
+            if different:
+                raise UserError(_(
+                    "No se puede trasladar a %(student)s a esta clase: ya "
+                    "tiene calificaciones en %(classes)s, que usa otra "
+                    "Escala de calificación. Para conservar las notas, ambas "
+                    "clases deben tener la misma escala.",
+                    student=student.display_name,
+                    classes=", ".join(different.mapped('display_name'))))
 
     @api.constrains('class_assignment_type_ids')
     def _check_for_type_weightage(self):
@@ -458,7 +559,10 @@ class PopulateClass(models.Model):
     @api.constrains('teacher_id')
     def _check_teacher_overlap(self):
         for record in self:
-            if not record.teacher_id:
+            # Ajustes nov-2026: el cambio de docente en una clase ya
+            # confirmada es un reemplazo puntual y no valida el cruce de
+            # horario; solo se valida mientras la clase está en "Nuevo".
+            if not record.teacher_id or record.state != 'new':
                 continue
             for line in record.weekly_schedule_ids:
                 timeslot = line.timeslot_id
@@ -516,8 +620,9 @@ class PopulateClass(models.Model):
         bold = workbook.add_format({'bold': True})
         title_format = workbook.add_format({'bold': True, 'font_size': 12})
 
+        # Sesión 12-nov-2026: "Programa" es la Modalidad de la clase.
         programs = ', '.join(dict.fromkeys(
-            classes.mapped('program_type_id.name'))) or _("Sin programa")
+            classes.mapped('modality_id.name'))) or _("Sin programa")
         sedes = ', '.join(dict.fromkeys(
             classes.mapped('sede_id.name'))) or _("Todas")
         start_dates = classes.filtered('start_date').mapped('start_date')
@@ -547,7 +652,8 @@ class PopulateClass(models.Model):
         row += 1
 
         headers = [
-            _("No."), _("Curso"), _("Horario"), _("Fecha Ini"), _("Fecha Fin"),
+            _("No."), _("Curso"), _("Clase ofertada"), _("Horario"),
+            _("Fecha Ini"), _("Fecha Fin"),
             _("Profesor"), _("Assistant Teacher"), _("Libro"), _("Salón"),
             _("Cupos"), _("Inscritos"), _("Libres"),
         ]
@@ -566,16 +672,17 @@ class PopulateClass(models.Model):
                 libres = klass.capacity - klass.total_enrolled
                 sheet.write(row, 0, index)
                 sheet.write(row, 1, grade_name)
-                sheet.write(row, 2, klass.weekly_schedule_summary or '')
-                sheet.write(row, 3, str(klass.start_date or ''))
-                sheet.write(row, 4, str(klass.end_date or ''))
-                sheet.write(row, 5, klass.teacher_id.name or '')
-                sheet.write(row, 6, ', '.join(klass.teacher_ids.mapped('name')))
-                sheet.write(row, 7, klass.book_id.name or '')
-                sheet.write(row, 8, klass.location_summary or '')
-                sheet.write(row, 9, klass.capacity)
-                sheet.write(row, 10, klass.total_enrolled)
-                sheet.write(row, 11, libres)
+                sheet.write(row, 2, klass.name or '')
+                sheet.write(row, 3, klass.weekly_schedule_summary or '')
+                sheet.write(row, 4, str(klass.start_date or ''))
+                sheet.write(row, 5, str(klass.end_date or ''))
+                sheet.write(row, 6, klass.teacher_id.name or '')
+                sheet.write(row, 7, ', '.join(klass.teacher_ids.mapped('name')))
+                sheet.write(row, 8, klass.book_id.name or '')
+                sheet.write(row, 9, klass.location_summary or '')
+                sheet.write(row, 10, klass.capacity)
+                sheet.write(row, 11, klass.total_enrolled)
+                sheet.write(row, 12, libres)
                 row += 1
                 index += 1
                 group_cupos += klass.capacity
@@ -583,25 +690,26 @@ class PopulateClass(models.Model):
 
             sheet.write(row, 0, "%s %s" % (_("TOTAL CURSO"), grade_name), bold)
             sheet.write(row, 1, len(group), bold)
-            sheet.write(row, 9, group_cupos, bold)
-            sheet.write(row, 10, group_inscritos, bold)
-            sheet.write(row, 11, group_cupos - group_inscritos, bold)
+            sheet.write(row, 10, group_cupos, bold)
+            sheet.write(row, 11, group_inscritos, bold)
+            sheet.write(row, 12, group_cupos - group_inscritos, bold)
             row += 2
             total_cupos += group_cupos
             total_inscritos += group_inscritos
 
-        sheet.write(row, 8, _("TOTAL"), bold)
-        sheet.write(row, 9, total_cupos, bold)
-        sheet.write(row, 10, total_inscritos, bold)
-        sheet.write(row, 11, total_cupos - total_inscritos, bold)
+        sheet.write(row, 9, _("TOTAL"), bold)
+        sheet.write(row, 10, total_cupos, bold)
+        sheet.write(row, 11, total_inscritos, bold)
+        sheet.write(row, 12, total_cupos - total_inscritos, bold)
 
         sheet.set_column(0, 0, 6)
         sheet.set_column(1, 1, 16)
-        sheet.set_column(2, 2, 30)
-        sheet.set_column(3, 4, 12)
-        sheet.set_column(5, 6, 28)
-        sheet.set_column(7, 8, 20)
-        sheet.set_column(9, 11, 10)
+        sheet.set_column(2, 2, 36)
+        sheet.set_column(3, 3, 30)
+        sheet.set_column(4, 5, 12)
+        sheet.set_column(6, 7, 28)
+        sheet.set_column(8, 9, 20)
+        sheet.set_column(10, 12, 10)
         workbook.close()
 
         attachment = self.env['ir.attachment'].create({

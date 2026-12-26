@@ -1,0 +1,267 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="paperformat_personnel_requisition" model="report.paperformat">
+        <field name="name">Requisición de personal (Carta)</field>
+        <field name="format">Letter</field>
+        <field name="orientation">Portrait</field>
+        <field name="margin_top">40</field>
+        <field name="margin_bottom">18</field>
+        <field name="margin_left">10</field>
+        <field name="margin_right">10</field>
+        <field name="header_spacing">35</field>
+        <field name="dpi">90</field>
+    </record>
+
+    <record id="action_report_personnel_requisition" model="ir.actions.report">
+        <field name="name">Requisición de personal</field>
+        <field name="model">hr.personnel.requisition</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">hr_payroll_co_recruitment.report_personnel_requisition</field>
+        <field name="report_file">hr_payroll_co_recruitment.report_personnel_requisition</field>
+        <field name="print_report_name">'%s - %s' % (object.form_code, object.name)</field>
+        <field name="paperformat_id" ref="paperformat_personnel_requisition"/>
+        <field name="binding_model_id" ref="model_hr_personnel_requisition"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <template id="report_requisition_checkbox">
+        <!-- inline-block: cada opción se mantiene completa y pasa a la línea siguiente
+             cuando no cabe, sin salirse de la celda -->
+        <span style="display: inline-block; white-space: nowrap; margin-right: 12px;">
+            <i t-attf-class="fa #{'fa-check-square-o' if checked else 'fa-square-o'}"/>
+            <span t-out="label"/>
+        </span>
+        <t t-out="' '"/>
+    </template>
+
+    <template id="report_personnel_requisition_document">
+        <t t-set="company" t-value="doc.company_id"/>
+        <div class="header" style="font-size: 11px;">
+            <table class="table table-bordered table-sm mb-0" style="border: 1px solid #000;">
+                <tr>
+                    <td rowspan="3" style="width: 25%; vertical-align: middle; text-align: center;">
+                        <img t-if="company.logo" t-att-src="image_data_uri(company.logo)" style="max-height: 60px; max-width: 160px;"/>
+                    </td>
+                    <td rowspan="3" style="vertical-align: middle; text-align: center;">
+                        <strong>FORMATO: REQUISICIÓN DE PERSONAL</strong>
+                    </td>
+                    <td style="width: 25%;">Código: <span t-field="doc.form_code"/></td>
+                </tr>
+                <tr>
+                    <td>Versión: <span t-field="doc.form_version"/></td>
+                </tr>
+                <tr>
+                    <td>Vigencia: <span t-field="doc.form_validity_date" t-options="{'widget': 'date', 'format': 'dd/MM/yyyy'}"/></td>
+                </tr>
+            </table>
+        </div>
+
+        <div class="article" t-att-data-oe-model="doc._name" t-att-data-oe-id="doc.id" style="font-size: 12px;">
+            <p class="text-end mb-1"><strong>N.º <span t-field="doc.name"/></strong></p>
+            <table class="table table-bordered table-sm" style="border: 1px solid #000;">
+                <tr>
+                    <td style="width: 35%;"><strong>Fecha de solicitud</strong></td>
+                    <td><span t-field="doc.request_date" t-options="{'widget': 'date', 'format': 'dd/MM/yyyy'}"/></td>
+                </tr>
+                <tr>
+                    <td><strong>Contratación directa con</strong></td>
+                    <td>
+                        <t t-foreach="companies" t-as="option">
+                            <t t-call="hr_payroll_co_recruitment.report_requisition_checkbox">
+                                <t t-set="checked" t-value="option == doc.company_id"/>
+                                <t t-set="label" t-value="option.name"/>
+                            </t>
+                        </t>
+                    </td>
+                </tr>
+                <tr>
+                    <td><strong>Tipo de contratación</strong></td>
+                    <td>
+                        <t t-foreach="hiring_types" t-as="option">
+                            <t t-call="hr_payroll_co_recruitment.report_requisition_checkbox">
+                                <t t-set="checked" t-value="option[0] == doc.hiring_type"/>
+                                <t t-set="label" t-value="option[1]"/>
+                            </t>
+                        </t>
+                    </td>
+                </tr>
+                <tr>
+                    <td><strong>Fecha de ingreso solicitada</strong></td>
+                    <td><span t-field="doc.requested_start_date" t-options="{'widget': 'date', 'format': 'dd/MM/yyyy'}"/></td>
+                </tr>
+                <tr>
+                    <td><strong>Fecha de ingreso definitiva</strong></td>
+                    <td><span t-field="doc.final_start_date" t-options="{'widget': 'date', 'format': 'dd/MM/yyyy'}"/></td>
+                </tr>
+                <tr>
+                    <td><strong>Vinculación solicitada por</strong></td>
+                    <td><span t-field="doc.requester_employee_id"/></td>
+                </tr>
+                <tr>
+                    <td><strong>Cargo</strong></td>
+                    <td><span t-field="doc.requester_job_id"/></td>
+                </tr>
+                <tr>
+                    <td><strong>Área</strong></td>
+                    <td><span t-field="doc.department_id"/></td>
+                </tr>
+                <tr>
+                    <td><strong>Cargo a desempeñar</strong></td>
+                    <td><span t-out="doc.new_job_name if doc.is_new_job else doc.job_id.name"/></td>
+                </tr>
+                <tr>
+                    <td><strong>Jefe inmediato</strong></td>
+                    <td><span t-field="doc.manager_id"/></td>
+                </tr>
+                <tr>
+                    <td><strong>Nombre del aspirante</strong></td>
+                    <td><span t-field="doc.candidate_name"/></td>
+                </tr>
+                <tr>
+                    <td><strong>Cantidad de personas</strong></td>
+                    <td><span t-field="doc.vacancy_qty"/></td>
+                </tr>
+                <t t-if="doc.company_id.requisition_print_reason">
+                    <tr>
+                        <td><strong>Motivo de la requisición</strong></td>
+                        <td>
+                            <t t-foreach="reasons" t-as="option">
+                                <t t-call="hr_payroll_co_recruitment.report_requisition_checkbox">
+                                    <t t-set="checked" t-value="option == doc.reason_id"/>
+                                    <t t-set="label" t-value="option.name"/>
+                                </t>
+                            </t>
+                            <div t-if="doc.replaced_employee_id">Reemplaza a: <span t-field="doc.replaced_employee_id"/></div>
+                            <div t-if="doc.reason_detail" t-field="doc.reason_detail"/>
+                        </td>
+                    </tr>
+                </t>
+                <tr>
+                    <td><strong>Tipo de contrato</strong></td>
+                    <td>
+                        <t t-foreach="contract_types" t-as="option">
+                            <t t-call="hr_payroll_co_recruitment.report_requisition_checkbox">
+                                <t t-set="checked" t-value="option == doc.contract_type_id"/>
+                                <t t-set="label" t-value="option.name"/>
+                            </t>
+                        </t>
+                        <t t-call="hr_payroll_co_recruitment.report_requisition_checkbox">
+                            <t t-set="checked" t-value="doc.hiring_type == 'fees'"/>
+                            <t t-set="label" t-value="'Honorarios'"/>
+                        </t>
+                        <div t-if="doc.apprentice_stage">Etapa del aprendiz: <span t-field="doc.apprentice_stage"/></div>
+                    </td>
+                </tr>
+                <tr>
+                    <td><strong>Duración</strong></td>
+                    <td>
+                        <t t-if="doc.service_duration">
+                            <span t-field="doc.service_duration"/> <span t-field="doc.service_duration_unit"/>
+                        </t>
+                    </td>
+                </tr>
+                <tr>
+                    <td><strong>Descripción de obra o labor a contratar</strong></td>
+                    <td><div t-field="doc.work_description"/></td>
+                </tr>
+                <tr>
+                    <td><strong>Salario</strong></td>
+                    <td>
+                        <span t-field="doc.wage" t-options="{'widget': 'monetary', 'display_currency': doc.currency_id}"/>
+                        <span t-if="doc.is_integral"> (integral)</span>
+                        <div t-if="doc.allowance or doc.allowance_type_id">Auxilio o bono:
+                            <span t-if="doc.allowance_type_id" t-field="doc.allowance_type_id"/>
+                            <span t-if="doc.allowance" t-field="doc.allowance" t-options="{'widget': 'monetary', 'display_currency': doc.currency_id}"/>
+                        </div>
+                        <div t-if="doc.company_id.requisition_arthome_fields and doc.approved_wage">Salario aprobado:
+                            <span t-field="doc.approved_wage" t-options="{'widget': 'monetary', 'display_currency': doc.currency_id}"/>
+                        </div>
+                    </td>
+                </tr>
+                <tr>
+                    <td><strong>Trabajo en</strong></td>
+                    <td>
+                        <t t-foreach="work_locations" t-as="option">
+                            <t t-call="hr_payroll_co_recruitment.report_requisition_checkbox">
+                                <t t-set="checked" t-value="option == doc.work_location_id"/>
+                                <t t-set="label" t-value="option.name"/>
+                            </t>
+                        </t>
+                        <div t-if="doc.work_location_detail">Indique dónde: <span t-field="doc.work_location_detail"/></div>
+                        <div t-if="doc.city_id">Ciudad: <span t-field="doc.city_id"/></div>
+                        <div t-if="doc.work_address">Dirección: <span t-field="doc.work_address"/></div>
+                    </td>
+                </tr>
+                <tr t-if="doc.gender or doc.analytic_account_id">
+                    <td><strong>Perfil y centro de costo</strong></td>
+                    <td>
+                        <div t-if="doc.gender">Género: <span t-field="doc.gender"/></div>
+                        <div t-if="doc.analytic_account_id">Cuenta analítica: <span t-field="doc.analytic_account_id"/></div>
+                    </td>
+                </tr>
+                <tr>
+                    <td><strong>Clase de riesgo ARL</strong></td>
+                    <td>
+                        <t t-foreach="risks" t-as="option">
+                            <t t-call="hr_payroll_co_recruitment.report_requisition_checkbox">
+                                <t t-set="checked" t-value="option == doc.arl_risk_id"/>
+                                <t t-set="label" t-value="option.name"/>
+                            </t>
+                        </t>
+                    </td>
+                </tr>
+            </table>
+
+            <table class="table table-bordered table-sm" style="border: 1px solid #000;">
+                <thead>
+                    <tr>
+                        <th>Firma</th>
+                        <th>Nombre</th>
+                        <th>Cargo</th>
+                        <th>Fecha y hora</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr t-foreach="approvals" t-as="approval">
+                        <td>
+                            <t t-if="approval.level == 'requester'">Solicitante</t>
+                            <t t-elif="approval.level == 'hr'">Gerente Administrativo y de RH</t>
+                            <t t-else="">Aprueba la contratación</t>
+                        </td>
+                        <td><span t-field="approval.approver_name"/></td>
+                        <td><span t-field="approval.job_title"/></td>
+                        <td><span t-field="approval.date"/></td>
+                    </tr>
+                </tbody>
+            </table>
+
+            <t t-if="doc.company_id.requisition_print_extra_info and doc.extra_info">
+                <p class="mt-3 mb-1"><strong>Información adicional</strong></p>
+                <div t-field="doc.extra_info"/>
+            </t>
+        </div>
+
+        <div class="footer" style="font-size: 10px;">
+            <div class="row">
+                <div class="col-6">Archivo: Ingreso de Personal</div>
+                <div class="col-6 text-end">Página <span class="page"/> de <span class="topage"/></div>
+            </div>
+        </div>
+    </template>
+
+    <template id="report_personnel_requisition">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="doc">
+                <t t-set="options" t-value="doc._get_report_options()"/>
+                <t t-set="companies" t-value="options['companies']"/>
+                <t t-set="hiring_types" t-value="options['hiring_types']"/>
+                <t t-set="reasons" t-value="options['reasons']"/>
+                <t t-set="contract_types" t-value="options['contract_types']"/>
+                <t t-set="work_locations" t-value="options['work_locations']"/>
+                <t t-set="risks" t-value="options['risks']"/>
+                <t t-set="approvals" t-value="options['approvals']"/>
+                <t t-call="hr_payroll_co_recruitment.report_personnel_requisition_document"/>
+            </t>
+        </t>
+    </template>
+</odoo>

@@ -1,0 +1,408 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_hse_change_form" model="ir.ui.view">
+        <field name="name">view_hse_change_form</field>
+        <field name="model">hse.change.request</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_assess" type="object" string="Evaluar impacto" class="btn-primary" invisible="state != 'draft'"/>
+                    <button name="action_approve" type="object" string="Aprobar" class="btn-primary" invisible="state != 'assessment'" groups="hseq_colombia.group_safety_manager"/>
+                    <button name="action_implement" type="object" string="Marcar implementado" class="btn-primary" invisible="state != 'approved'"/>
+                    <button name="action_close" type="object" string="Verificar y cerrar" class="btn-primary" invisible="state != 'implemented'"/>
+                    <button name="action_new_matrix_version" type="object" string="Nueva versión de la matriz GTC 45" invisible="state not in ('assessment', 'approved')"/>
+                    <button name="action_reject" type="object" string="Rechazar" invisible="state not in ('draft', 'assessment')"/>
+                    <button name="action_reset" type="object" string="Volver a solicitado" invisible="state not in ('rejected', 'approved')"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,assessment,approved,implemented,closed"/>
+                </header>
+                <sheet>
+                    <div class="alert alert-warning" role="alert" invisible="pending_before == 0 or state not in ('assessment', 'approved')">
+                        Hay <field name="pending_before" class="d-inline"/> tareas obligatorias pendientes antes de implementar el cambio.
+                    </div>
+                    <div class="oe_title"><h1><field name="name" readonly="1"/></h1><h2><field name="title" placeholder="Cambio"/></h2></div>
+                    <group>
+                        <group>
+                            <field name="origin"/>
+                            <field name="category"/>
+                            <field name="temporary"/>
+                            <field name="requested_by"/>
+                            <field name="responsible_id"/>
+                        </group>
+                        <group>
+                            <field name="planned_date"/>
+                            <field name="implemented_date"/>
+                            <field name="impact_level"/>
+                            <field name="approver_id"/>
+                            <field name="approval_date"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Cambio" name="description">
+                            <field name="description"/>
+                            <field name="justification" placeholder="Justificación"/>
+                            <group>
+                                <field name="work_center_ids" widget="many2many_tags"/>
+                                <field name="department_ids" widget="many2many_tags"/>
+                                <field name="job_ids" widget="many2many_tags"/>
+                                <field name="affected_workers"/>
+                            </group>
+                        </page>
+                        <page string="Evaluación del impacto" name="impact">
+                            <label for="hazards_identified"/>
+                            <field name="hazards_identified"/>
+                            <label for="controls"/>
+                            <field name="controls"/>
+                            <group>
+                                <field name="hazard_matrix_id"/>
+                                <field name="job_profile_ids" widget="many2many_tags"/>
+                                <field name="training_ids" widget="many2many_tags"/>
+                                <field name="regulation_ids" widget="many2many_tags"/>
+                                <field name="chemical_ids" widget="many2many_tags"/>
+                                <field name="copasst_informed"/>
+                            </group>
+                        </page>
+                        <page string="Tareas" name="checklist">
+                            <field name="checklist_ids">
+                                <list editable="bottom" decoration-success="done" decoration-danger="required and not done">
+                                    <field name="stage"/>
+                                    <field name="name"/>
+                                    <field name="required"/>
+                                    <field name="done"/>
+                                    <field name="evidence"/>
+                                    <field name="done_by"/>
+                                    <field name="done_date"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Acciones" name="actions">
+                            <field name="action_ids" context="{'default_company_id': company_id, 'default_hse_change_id': id}">
+                                <list editable="bottom"><field name="name"/><field name="assigned_to"/><field name="due_date"/><field name="state"/><field name="company_id" column_invisible="1"/></list>
+                            </field>
+                        </page>
+                        <page string="Verificación" name="verification"><field name="verification_notes" placeholder="Resultado de la verificación posterior"/></page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="view_hse_change_list" model="ir.ui.view">
+        <field name="name">view_hse_change_list</field>
+        <field name="model">hse.change.request</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="title"/>
+                <field name="category"/>
+                <field name="origin"/>
+                <field name="planned_date"/>
+                <field name="impact_level"/>
+                <field name="pending_before"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_hse_change_tpl_list" model="ir.ui.view">
+        <field name="name">view_hse_change_tpl_list</field>
+        <field name="model">hse.change.checklist.template</field>
+        <field name="arch" type="xml">
+            <list editable="bottom">
+                <field name="sequence" widget="handle"/>
+                <field name="stage"/>
+                <field name="category"/>
+                <field name="name"/>
+                <field name="required"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_hse_policy_form" model="ir.ui.view">
+        <field name="name">view_hse_policy_form</field>
+        <field name="model">hse.policy</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_approve" type="object" string="Registrar firma" class="btn-primary" invisible="state != 'draft'"/>
+                    <button name="action_publish" type="object" string="Publicar y convocar divulgación" class="btn-primary" invisible="state != 'approved'"/>
+                    <button name="action_new_version" type="object" string="Nueva versión" invisible="state not in ('published', 'obsolete')"/>
+                    <button name="action_reset" type="object" string="Volver a borrador" invisible="state != 'approved'"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,approved,published"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="policy_type"/>
+                            <field name="version"/>
+                            <field name="legal_rep_id"/>
+                            <field name="approval_date"/>
+                            <field name="review_months"/>
+                            <field name="next_review_date"/>
+                        </group>
+                        <group>
+                            <field name="published_date"/>
+                            <field name="publication_channels"/>
+                            <field name="copasst_communicated_date"/>
+                            <field name="ack_coverage" widget="progressbar"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Texto" name="content"><field name="content"/></page>
+                        <page string="Firma" name="signature">
+                            <group>
+                                <field name="signature" widget="signature"/>
+                                <field name="signed_document" filename="signed_document_name"/>
+                                <field name="signed_document_name" invisible="1"/>
+                            </group>
+                        </page>
+                        <page string="Objetivos" name="objectives">
+                            <field name="objective_ids" context="{'default_policy_id': id, 'default_company_id': company_id}">
+                                <list><field name="year"/><field name="name"/><field name="indicator"/><field name="target_value"/><field name="last_value"/><field name="achieved"/></list>
+                            </field>
+                        </page>
+                        <page string="Divulgación" name="acks">
+                            <field name="acknowledgement_ids" readonly="1">
+                                <list decoration-success="state == 'done'"><field name="employee_id"/><field name="date"/><field name="method"/><field name="state" widget="badge"/></list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="view_hse_policy_list" model="ir.ui.view">
+        <field name="name">view_hse_policy_list</field>
+        <field name="model">hse.policy</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="policy_type"/>
+                <field name="version"/>
+                <field name="approval_date"/>
+                <field name="next_review_date"/>
+                <field name="ack_coverage" widget="progressbar"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_hse_objective_form" model="ir.ui.view">
+        <field name="name">view_hse_objective_form</field>
+        <field name="model">hse.objective</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name" placeholder="Objetivo"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="policy_id"/>
+                            <field name="year"/>
+                            <field name="indicator"/>
+                            <field name="formula"/>
+                            <field name="responsible_id"/>
+                        </group>
+                        <group>
+                            <field name="comparison"/>
+                            <field name="target_value"/>
+                            <field name="unit"/>
+                            <field name="frequency"/>
+                            <field name="last_value"/>
+                            <field name="achieved"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <field name="measurement_ids">
+                        <list editable="top"><field name="date"/><field name="value"/><field name="analysis"/></list>
+                    </field>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="view_hse_objective_list" model="ir.ui.view">
+        <field name="name">view_hse_objective_list</field>
+        <field name="model">hse.objective</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="year"/>
+                <field name="name"/>
+                <field name="indicator"/>
+                <field name="comparison"/>
+                <field name="target_value"/>
+                <field name="last_value"/>
+                <field name="achieved"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_hse_responsibility_form" model="ir.ui.view">
+        <field name="name">view_hse_responsibility_form</field>
+        <field name="model">hse.job.responsibility</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_communicate" type="object" string="Comunicar a los trabajadores" class="btn-primary"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name"/></h1></div>
+                    <group>
+                        <field name="level"/>
+                        <field name="job_id"/>
+                        <field name="company_id" groups="base.group_multi_company"/>
+                    </group>
+                    <notebook>
+                        <page string="Responsabilidades" name="resp"><field name="responsibilities"/></page>
+                        <page string="Autoridad y rendición" name="auth">
+                            <group><field name="authority"/><field name="accountability"/></group>
+                        </page>
+                        <page string="Comunicación" name="acks">
+                            <field name="acknowledgement_ids" readonly="1">
+                                <list decoration-success="state == 'done'"><field name="employee_id"/><field name="date"/><field name="method"/><field name="state" widget="badge"/></list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="view_hse_responsibility_list" model="ir.ui.view">
+        <field name="name">view_hse_responsibility_list</field>
+        <field name="model">hse.job.responsibility</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="level"/>
+                <field name="job_id"/>
+                <field name="company_id" groups="base.group_multi_company"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_hse_ack_list" model="ir.ui.view">
+        <field name="name">view_hse_ack_list</field>
+        <field name="model">hse.acknowledgement</field>
+        <field name="arch" type="xml">
+            <list decoration-success="state == 'done'" create="0">
+                <field name="employee_id"/>
+                <field name="subject"/>
+                <field name="date"/>
+                <field name="method"/>
+                <field name="state" widget="badge"/>
+                <button name="action_acknowledge" type="object" string="Enterado" icon="fa-check" invisible="state == 'done'"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_hse_ack_form" model="ir.ui.view">
+        <field name="name">view_hse_ack_form</field>
+        <field name="model">hse.acknowledgement</field>
+        <field name="arch" type="xml">
+            <form>
+                <group>
+                    <field name="employee_id"/>
+                    <field name="policy_id"/>
+                    <field name="responsibility_id"/>
+                    <field name="method"/>
+                    <field name="date"/>
+                    <field name="state"/>
+                    <field name="signature" widget="signature"/>
+                </group>
+            </form>
+        </field>
+    </record>
+    <record id="view_hse_ack_search" model="ir.ui.view">
+        <field name="name">view_hse_ack_search</field>
+        <field name="model">hse.acknowledgement</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="employee_id"/>
+                <field name="policy_id"/>
+                <filter name="pending" string="Pendientes" domain="[('state', '=', 'pending')]"/>
+            </search>
+        </field>
+    </record>
+    <record id="view_hse_accountability_form" model="ir.ui.view">
+        <field name="name">view_hse_accountability_form</field>
+        <field name="model">hse.accountability</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_load" type="object" string="Cargar personas" invisible="state != 'draft'"/>
+                    <button name="action_done" type="object" string="Cerrar" class="btn-primary" invisible="state != 'draft'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name"/></h1></div>
+                    <group>
+                        <group><field name="year"/><field name="date"/><field name="mechanism"/></group>
+                        <group><field name="average"/><field name="company_id" groups="base.group_multi_company"/></group>
+                    </group>
+                    <field name="line_ids">
+                        <list editable="bottom">
+                            <field name="employee_id"/>
+                            <field name="responsibility_id"/>
+                            <field name="level"/>
+                            <field name="reviewer_id"/>
+                            <field name="compliance"/>
+                            <field name="evidence"/>
+                            <field name="commitments"/>
+                        </list>
+                    </field>
+                    <field name="conclusions" placeholder="Conclusiones"/>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="view_hse_accountability_list" model="ir.ui.view">
+        <field name="name">view_hse_accountability_list</field>
+        <field name="model">hse.accountability</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="date"/>
+                <field name="mechanism"/>
+                <field name="average"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+    <record id="action_hse_change" model="ir.actions.act_window">
+        <field name="name">Gestión del cambio</field>
+        <field name="res_model">hse.change.request</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('management_system', 'in', ('sst', 'integrated'))]</field>
+    </record>
+    <record id="action_hse_change_tpl" model="ir.actions.act_window">
+        <field name="name">Tareas de gestión del cambio</field>
+        <field name="res_model">hse.change.checklist.template</field>
+        <field name="view_mode">list</field>
+        <field name="domain">[('management_system', '=', 'sst')]</field>
+    </record>
+    <record id="action_hse_policy" model="ir.actions.act_window">
+        <field name="name">Políticas</field>
+        <field name="res_model">hse.policy</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('management_system', 'in', ('sst', 'integrated', False))]</field>
+    </record>
+    <record id="action_hse_objective" model="ir.actions.act_window">
+        <field name="name">Objetivos del SG-SST</field>
+        <field name="res_model">hse.objective</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('management_system', 'in', ('sst', 'integrated'))]</field>
+    </record>
+    <record id="action_hse_responsibility" model="ir.actions.act_window">
+        <field name="name">Responsabilidades por cargo</field>
+        <field name="res_model">hse.job.responsibility</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <record id="action_hse_ack" model="ir.actions.act_window">
+        <field name="name">Divulgación</field>
+        <field name="res_model">hse.acknowledgement</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_pending': 1}</field>
+    </record>
+    <record id="action_hse_accountability" model="ir.actions.act_window">
+        <field name="name">Rendición de cuentas</field>
+        <field name="res_model">hse.accountability</field>
+        <field name="view_mode">list,form</field>
+    </record>
+</odoo>

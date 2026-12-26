@@ -72,6 +72,23 @@ class StudentStudentAcademicHistory(models.Model):
             'generated_by': self.env.user.display_name,
         }
 
+    def wk_academic_history_pdf_action(self, subject_ids=None):
+        """Acción del PDF del Historial académico con los registros marcados.
+
+        Sesión 3 Colombo, punto 3: la pantalla permite elegir uno, varios o
+        todos los registros de la trayectoria; el PDF trae solo esos y sus
+        detalles. Los ids viajan dentro de ``data`` (ver
+        report/academic_history_report.py).
+        """
+        self.ensure_one()
+        self._wk_check_academic_history_access()
+        return self.env.ref(
+            'wk_school_colombo.report_academic_history_action'
+        ).report_action(self, data={
+            'student_ids': self.ids,
+            'wk_subject_ids': list(subject_ids or []),
+        })
+
     def _wk_academic_history_rows(self):
         """Una fila por Clase ofertada cursada (wk.student.subjects), a
         través de TODAS las Inscripciones del estudiante -no solo una
@@ -128,15 +145,18 @@ class StudentStudentAcademicHistory(models.Model):
                 rows.append({
                     'subject_id': subject.id,
                     'enrollment_id': enrollment.id,
+                    # Sesión 12-nov-2026: "Programa" es la Modalidad de la
+                    # clase (o de la inscripción si no hay clase).
                     'program': (
-                        (consolidated.program_type_id.name if consolidated else False)
-                        or self.program_type_id.name or ''),
+                        (klass.modality_id.name if klass else False)
+                        or enrollment.modality_id.name or ''),
                     'period': (
                         (klass.academic_year_id.display_name if klass else False)
                         or enrollment.academic_year_id.display_name or ''),
+                    # Sesión 12-nov-2026: solo el Nivel (antes "Nivel / Módulo").
                     'grade_module': (
-                        "%s / %s" % (klass.grade_id.name or '', klass.subject_id.name or '')
-                        if klass else (enrollment.grade_id.name or '')),
+                        (klass.grade_id.name if klass else False)
+                        or enrollment.grade_id.name or ''),
                     'class_name': klass.display_name if klass else (subject.subject_id.name or ''),
                     'enrollment_name': enrollment.name or '',
                     'date_start': fields.Date.to_string(klass.start_date) if klass and klass.start_date else '',

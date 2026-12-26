@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="demand_planning_event_view_list" model="ir.ui.view">
+        <field name="name">demand.planning.event.list</field>
+        <field name="model">demand.planning.event</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="kind"/>
+                <field name="date_from"/>
+                <field name="date_to"/>
+                <field name="product_id"/>
+                <field name="categ_id" optional="show"/>
+                <field name="warehouse_id" optional="hide"/>
+                <field name="effect_type"/>
+                <field name="effect_qty"/>
+                <field name="effect_percent" optional="show"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="demand_planning_event_view_form" model="ir.ui.view">
+        <field name="name">demand.planning.event.form</field>
+        <field name="model">demand.planning.event</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name" placeholder="p. ej. Feria del Hogar abril"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="kind"/>
+                            <field name="date_from"/>
+                            <field name="date_to"/>
+                            <field name="product_id"/>
+                            <field name="categ_id"/>
+                            <field name="warehouse_id"/>
+                        </group>
+                        <group>
+                            <field name="effect_type"/>
+                            <field name="effect_qty" invisible="effect_type != 'units'"/>
+                            <field name="effect_percent" invisible="effect_type != 'percent'"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <div class="text-muted">El evento se suma al plan de su periodo (y por lo tanto al MPS y al mínimo
+                        dinámico de las semanas previas). No cambia el promedio ni la variabilidad de la demanda, así que
+                        el stock de seguridad de los demás periodos no se infla. Recalcule el plan para aplicarlo.</div>
+                    <field name="note" placeholder="Detalle del evento..."/>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_demand_planning_event" model="ir.actions.act_window">
+        <field name="name">Eventos especiales</field>
+        <field name="res_model">demand.planning.event</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Registre un evento que necesite stock adicional</p>
+            <p>Ferias, promociones, licitaciones o temporadas: la demanda extra se suma solo al periodo del evento.</p>
+        </field>
+    </record>
+
+</odoo>

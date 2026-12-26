@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_safra_component_group_list" model="ir.ui.view">
+        <field name="name">safra.component.group.list</field>
+        <field name="model">safra.component.group</field>
+        <field name="arch" type="xml">
+            <list string="Grupos de insumo">
+                <field name="name"/>
+                <field name="attribute"/>
+                <field name="product_tmpl_id" optional="hide"/>
+                <field name="aviso" decoration-warning="aviso"/>
+                <field name="active" column_invisible="True"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_safra_component_group_form" model="ir.ui.view">
+        <field name="name">safra.component.group.form</field>
+        <field name="model">safra.component.group</field>
+        <field name="arch" type="xml">
+            <form string="Grupo de insumo">
+                <sheet>
+                    <widget name="web_ribbon" title="Archivado" bg_color="text-bg-danger" invisible="active"/>
+                    <div class="alert alert-warning" role="alert" invisible="not aviso">
+                        <field name="aviso" nolabel="1"/>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="name" placeholder="Perfil cuadrado"/>
+                            <field name="attribute"/>
+                            <field name="active" invisible="1"/>
+                        </group>
+                        <group>
+                            <field name="product_tmpl_id"/>
+                        </group>
+                    </group>
+                    <field name="line_ids">
+                        <list editable="bottom">
+                            <field name="sequence" widget="handle"/>
+                            <field name="value"/>
+                            <field name="product_id"/>
+                            <field name="default_code"/>
+                        </list>
+                    </field>
+                    <field name="description" placeholder="Notas"/>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_safra_component_group_search" model="ir.ui.view">
+        <field name="name">safra.component.group.search</field>
+        <field name="model">safra.component.group</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="line_ids" string="Producto" filter_domain="[('line_ids.product_id', 'ilike', self)]"/>
+                <filter name="inactive" string="Archivados" domain="[('active', '=', False)]"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_safra_component_group" model="ir.actions.act_window">
+        <field name="name">Grupos de insumo</field>
+        <field name="res_model">safra.component.group</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Cree el primer grupo de insumo</p>
+            <p>Para cada valor (p. ej. el color coordinado), el producto que se lleva: reemplaza las búsquedas por color del MAESTRO MATERIALES.</p>
+        </field>
+    </record>
+</odoo>

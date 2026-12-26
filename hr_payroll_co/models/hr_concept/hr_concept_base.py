@@ -18,7 +18,7 @@ CONCEPTS = [
     'PRIMA_CONV', 'PRIMA_LIQ_CONV', 'PRIMA_VAC_CONV', 'PRIMA_VAC_LIQ_CONV',
     'IBD',  'DED_PENS', 'DED_EPS', 'DED_PENS_PUBLIC', 'DED_PENS_ACCAI',
     'FOND_SOL', 'FOND_SUB',
-    'CES_LIQ', 'ICES_LIQ', 'CES_PART', 'ICES_PART', 'CESLY', 'ICESLY',
+    'CES_LIQ', 'ICES_LIQ', 'CES_PART', 'ICES_PART', 'CESLY', 'CES_FOND', 'ICESLY',
     'VAC_LIQ', 'PRIMA', 'BRTF', 'RTEFTE', 'PRV_BRTF_25P', 'BRTF_PRIMA', 'PRV_BRTF_40P', 'PRIMA_LIQ', 'RTF_PRIMA',
     'CES', 'ICES',
     'INDEM', 'RTF_INDEM',
@@ -26,7 +26,7 @@ CONCEPTS = [
     'PROV_PRIMA_VAC_CONV', 'PROV_PRIMA_VAC_LIQ_CONV',
     'PROV_PRIMA_NAV', 'PROV_DIA_31', 'PROV_AUX_VAC', 'PROV_ANT',
     'DED_EMBARGO',
-    'NETO_LIQ', 'NETO', 'NETO_CES'
+    'NETO_LIQ', 'NETO', 'NETO_CES', 'NETO_CES_FOND'
 ]
 TPCT = 'total_previous_categories'
 TPCP = 'total_previous_concepts'
@@ -41,6 +41,7 @@ class HrConcept(models.Model):
     _description = 'Concepto de Nómina'
     _order = 'name'
 
+    name = fields.Char(string='Nombre de concepto')
     documentation = fields.Char(string='Información')
     file_old_name = fields.Char(string='Nombre del archivo')
     file_old = fields.Binary(string='Archivo')
@@ -246,21 +247,26 @@ class HrConcept(models.Model):
             salary += data_payslip.get(TPCT, {}).get(category, 0)
             salary += data_payslip.get(category, 0)
 
-        # Descontar salario en etapa lectiva
-        salary -= self._get_wage_in_teaching_phase(data_payslip)
+        # Descontar salario en etapa lectiva (incluye meses completamente
+        # lectivos de contratos tipo 19 con fecha de cambio posterior)
+        # La etapa lectiva se calcula sobre SMMLV sin redondear: no se deja que
+        # la diferencia de redondeo contra el basico deje la base en negativo.
+        wage_teaching = self._get_wage_in_teaching_phase(
+            data_payslip, include_full_teaching=True)
+        salary -= min(wage_teaching, max(salary, 0))
 
         # Descontar dinero de vacaciones monetizadas
         period = {
             'start': data_payslip['period'].start.replace(day=1),
             'end': data_payslip['period'].end,
         }
-        vac_money_amount = sum(self.env['hr.leave.line'].search([
+        vac_money_amount = round(sum(self.env['hr.leave.line'].search([
             ('contract_id', '=', data_payslip['contract'].id),
             ('state', 'in', ('validated', 'paid')),
             ('leave_id.category_type', '=', 'VAC_MONEY'),
             ('payslip_id.period_id.end', '>=', period['start']),
             ('payslip_id.period_id.start', '<=', period['end']),
-        ]).mapped('amount'))
+        ]).mapped('amount')))
         salary -= vac_money_amount
 
         # Descontar vacaciones liquidadas pagadas en el mismo periodo
@@ -374,7 +380,7 @@ class HrConcept(models.Model):
                 data_payslip['INDEM_qty']
 
     def _compute_social_benefits(self, data_payslip, date_from, date_to, audit=False, log={}):
-        ces = ['CESLY', 'ICESLY', 'CES', 'ICES', 'CES_PART', 'CON_CES', 'PRV_CES',
+        ces = ['CESLY', 'CES_FOND', 'ICESLY', 'CES', 'ICES', 'CES_PART', 'CON_CES', 'PRV_CES',
                'ICES_PART', 'CES_LIQ', 'ICES_LIQ', 'PRV_CES', 'PRV_ICES']
         prv = ['PRV_CES', 'PRV_PRIMA']
         prima = ['PRIMA_LIQ', 'PRIMA', 'PRV_PRIMA']
@@ -382,7 +388,7 @@ class HrConcept(models.Model):
         is_ces = self.code in ces
         is_prv = self.code in prv
         ignore_rest_days = data_payslip['politics']['hr_payroll_co.discount_all_leave_in_social_benefits']
-        is_cesly = self.code in ['CESLY']
+        is_cesly = self.code in ['CESLY', 'CES_FOND']
         if is_ces:
             date_3_months_before = (
                 date_to - relativedelta(months=2)).replace(day=2)
@@ -444,7 +450,7 @@ class HrConcept(models.Model):
             data_base['salary'] = full_wage['wage'] * days_worked / \
                 30 if days_worked > 30 else full_wage['wage']
         else:
-            if self.code in ('PRIMA', 'PRIMA_LIQ', 'CES_LIQ', 'ICES', 'CES', 'PRV_CES', 'PRV_PRIMA', 'CESLY', 'ICESLY'):
+            if self.code in ('PRIMA', 'PRIMA_LIQ', 'CES_LIQ', 'ICES', 'CES', 'PRV_CES', 'PRV_PRIMA', 'CESLY', 'CES_FOND', 'ICESLY'):
                 data_base['salary'] = 0
                 months_salaries = data_payslip['contract'].average_wage_history_by_days(
                     date_from, date_to, date_excludes=no_pay_dates)
@@ -478,20 +484,20 @@ class HrConcept(models.Model):
         self.get_variable_salary(
             data_payslip['cr'], data_variable_salary, data, data['contract'])
         
-        if self.code in ('CESLY', 'CES', 'ICESLY', 'ICES'):
+        if self.code in ('CESLY', 'CES_FOND', 'CES', 'ICESLY', 'ICES'):
             actual_variable = 0.0
         else:
             actual_variable = self._get_actual_variable_salary(data_payslip)
         previous_variable = sum(data_variable_salary.values())
         data_base['variable'] = actual_variable + previous_variable
 
-        if self.code in ('PRIMA', 'CES_LIQ', 'PRIMA_LIQ', 'PRV_CES', 'PRV_PRIMA', 'CESLY', 'ICESLY'):
+        if self.code in ('PRIMA', 'CES_LIQ', 'PRIMA_LIQ', 'PRV_CES', 'PRV_PRIMA', 'CESLY', 'CES_FOND', 'ICESLY'):
             data_base['variable'] -= self._get_current_retroactive(
                 data_payslip, date_from, date_to)
 
         conv_amounts = self._get_actual_conv_amount(data_payslip, data)
         if conv_amounts:
-            if self.code in ('CES_LIQ', 'PRIMA_LIQ', 'PRV_ICES', 'PRV_CES', 'CESLY', 'ICESLY'):
+            if self.code in ('CES_LIQ', 'PRIMA_LIQ', 'PRV_ICES', 'PRV_CES', 'CESLY', 'CES_FOND', 'ICESLY'):
                 data_base['variable'] += conv_amounts
             else:  
                 data_base['variable'] += (conv_amounts / days_worked * 30)
@@ -531,7 +537,7 @@ class HrConcept(models.Model):
                         'SUB_TRANS', date_to)
                 subsidy = ev_sub_trans[year_month]
 
-                if (is_prv and days_worked < 30) or (self.code in ('PRIMA', 'CES_LIQ', 'PRIMA_LIQ', 'CESLY', 'ICES_LIQ', 'CES', 'ICES', 'ICESLY') and days_worked < 30):
+                if (is_prv and days_worked < 30) or (self.code in ('PRIMA', 'CES_LIQ', 'PRIMA_LIQ', 'CESLY', 'CES_FOND', 'ICES_LIQ', 'CES', 'ICES', 'ICESLY') and days_worked < 30):
                     earnings_month_30 = earnings
                     if earnings_month_30 <= 2 * smmlv:
                         data_base['static'] = subsidy
@@ -542,10 +548,10 @@ class HrConcept(models.Model):
                         data_base['static'] = subsidy * days_worked / 30
 
         # Compute Base / Total
-        if self.code in ('PRIMA_LIQ', 'PRIMA', 'PRV_PRIMA', 'CES', 'ICES', 'CES_LIQ', 'ICES_LIQ') and days_worked < 30 and data_payslip['politics']['hr_payroll_co.prima_avg_variable']:
+        if self.code in ('PRIMA_LIQ', 'PRIMA', 'PRV_PRIMA', 'CES', 'CES_FOND', 'ICES', 'CES_LIQ', 'ICES_LIQ') and days_worked < 30 and data_payslip['politics']['hr_payroll_co.prima_avg_variable']:
             data_base['variable'] = data_base['variable'] / days_worked * 30
         base = sum(data_base.values())
-        if not data_payslip['politics']['hr_payroll_co.average_prima_in_settlement_less_than_month'] and self.code in ('PRIMA_LIQ', 'CES_LIQ') and days_worked <= 30:
+        if not data_payslip['politics']['hr_payroll_co.average_prima_in_settlement_less_than_month'] and self.code in ('PRIMA_LIQ', 'CES_LIQ', 'CES_FOND') and days_worked <= 30:
             base -= data_base.get('variable', 0)
             days_range = 180 if self.code == 'PRIMA_LIQ' else 360
             base_variable = (data_base.get('variable', 0) / days_range) * 30
@@ -1329,8 +1335,11 @@ class HrConcept(models.Model):
         if (sena_prod and data_payslip['contract'].apprentice_to_worker_date
                 and data_payslip['contract'].apprentice_to_worker_date >= data_payslip['period'].start
                 and data_payslip['contract'].apprentice_to_worker_date <= data_payslip['period'].end):
-            days_sena_lec += (data_payslip['contract'].apprentice_to_worker_date -
-                              data_payslip['period'].start).days
+            # Los dias lectivos se cuentan desde el ingreso si el contrato
+            # inicia dentro del periodo: antes no hay dias trabajados que restar
+            lec_start = max(data_payslip['period'].start, data_payslip['contract'].date_start)
+            days_sena_lec += max(
+                (data_payslip['contract'].apprentice_to_worker_date - lec_start).days, 0)
 
         smmlv = data_payslip['economic_variables']['SMMLV'][data_payslip['current_year_month']]
         threshold = 2 * smmlv
@@ -1579,6 +1588,24 @@ class HrConcept(models.Model):
             'overtime_id': None,
         }
 
+    def _NETO_CES_FOND(self, data_payslip):
+        total = round(data_payslip.get('CES_FOND', 0))
+
+        return {
+            'name': self.name,
+            'payslip_id': data_payslip['payslip_id'],
+            'category': self.category,
+            'value': total,
+            'qty': 1,
+            'rate': 100,
+            'total': total,
+            'origin': 'local',
+            'concept_id': self.id,
+            'leave_id': None,
+            'novelty_id': None,
+            'overtime_id': None,
+        }
+
     def _NETO(self, data_payslip):
         total_earnings = ['earnings', 'o_salarial_earnings',
                           'comp_earnings', 'o_rights', 'o_earnings', 'non_taxed_earnings']
@@ -1589,7 +1616,7 @@ class HrConcept(models.Model):
         for td in total_deductions:
             total -= round(data_payslip.get(td, 0))
 
-        ces_codes = ['CES']
+        ces_codes = ['CES', 'CES_FOND']
         total -= sum([round(data_payslip.get(code, 0)) for code in ces_codes])
         return {
             'name': self.name,
@@ -1616,7 +1643,7 @@ class HrConcept(models.Model):
         for td in total_deductions:
             total -= round(data_payslip.get(td, 0))
 
-        ces_codes = ['CES']
+        ces_codes = ['CES', 'CES_FOND']
         total -= sum([round(data_payslip.get(code, 0)) for code in ces_codes])
         return {
             'name': self.name,

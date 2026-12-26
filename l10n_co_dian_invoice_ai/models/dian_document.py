@@ -14,8 +14,9 @@ from markupsafe import Markup
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
+from odoo.tools import format_amount
 
-from odoo.addons.l10n_co_bloodo.models.dian_document_xml import NS, _text
+from .dian_document_xml import NS, _text
 
 _logger = logging.getLogger(__name__)
 
@@ -79,9 +80,12 @@ class DianDocument(models.Model):
          ('unsupported_type', 'Tipo de documento no soportado'),
          ('sender_mismatch', 'NIT del XML distinto al de la DIAN'),
          ('no_purchase', 'Sin orden de compra'),
+         ('no_vendor', 'Proveedor no encontrado'),
+         ('storable_no_purchase', 'Producto inventariable sin orden de compra'),
          ('po_not_approved', 'Orden de compra sin aprobar'),
          ('partner_mismatch', 'Proveedor distinto al de la orden'),
-         ('not_invoiceable', 'Orden sin cantidades por facturar')],
+         ('not_invoiceable', 'Orden sin cantidades por facturar'),
+         ('service_not_accepted', 'Servicio sin aceptación')],
         'Motivo de excepción', copy=False)
     ai_detail = fields.Text('Detalle del agente', copy=False)
     ai_attempts = fields.Integer('Intentos del agente', copy=False)
@@ -161,7 +165,10 @@ class DianDocument(models.Model):
                 portal=self.sender_vat, xml=self.sender_vat_xml)
         order = self.purchase_id
         if not order:
-            return 'no_purchase', _('Sin orden de compra asociada: se causa manualmente.')
+            if self._ai_po_pending_decision():
+                # The agent compares the open orders of the vendor before applying the policy
+                return False, False
+            return self._ai_get_exception_without_order()
         if not self._ai_po_is_approved(order):
             return 'po_not_approved', _(
                 'La orden %s no está aprobada.', order.name)
@@ -169,15 +176,141 @@ class DianDocument(models.Model):
             return 'partner_mismatch', _(
                 'El proveedor de la orden %(order)s (%(vat)s) no es el emisor del documento (%(sender)s).',
                 order=order.name, vat=order.partner_id.vat, sender=self.sender_vat)
+        return self._ai_service_acceptance_exception(order)
+
+    def _ai_service_acceptance_exception(self, order):
+        """With purchase_service_acceptance, services are billed up to the accepted quantity: the
+        document waits for the acceptance here, without running the model, and goes to the inbox
+        alone once it is validated. Compared by value (the XML and the order may use other
+        quantities and prices for the same service), with the total tolerance of the company (the
+        stricter of value and percentage, as in the comparison against the XML)."""
+        self.ensure_one()
+        if 'purchase.service.acceptance' not in self.env:
+            return False, False
+        lines = order.order_line.filtered(lambda line: not line.display_type)
+        services = lines.filtered(lambda line: line.product_id.type == 'service')
+        if not services:
+            return False, False
+        # What the bill of this document already took from the order is still available to it
+        own = {}
+        for move_line in self.move_id.invoice_line_ids.filtered('purchase_line_id'):
+            own[move_line.purchase_line_id] = own.get(move_line.purchase_line_id, 0.0) + move_line.quantity
+
+        def available(line):
+            if line.product_id.type == 'service':
+                quantity = line.qty_received - line.qty_invoiced + own.get(line, 0.0)
+            else:
+                quantity = line.qty_to_invoice + own.get(line, 0.0)
+            return max(quantity, 0.0) * line.price_unit
+
+        accepted = sum(available(line) for line in lines)
+        expected = self.tax_exclusive_amount or sum(self.invoice_line_ids.mapped('line_extension_amount'))
+        config = self._ai_any_config()
+        tolerance = min(config.total_tolerance_amount, expected * config.total_tolerance_percent / 100) if config else 0.0
+        if accepted > 0 and accepted + tolerance >= expected:
+            return False, False
+        pending = order.sudo().service_acceptance_ids.filtered(lambda acceptance: acceptance.state == 'draft')
+        todo = _('valide la aceptación %s', ', '.join(pending.mapped('name'))) if pending else _(
+            'cree y valide la aceptación del servicio desde la orden')
+        currency = order.currency_id
+        if accepted <= 0:
+            return 'service_not_accepted', _(
+                'La orden %(order)s no tiene servicios aceptados por facturar: %(todo)s para causar la factura.',
+                order=order.name, todo=todo)
+        return 'service_not_accepted', _(
+            'La orden %(order)s tiene aceptados %(accepted)s y el XML factura %(expected)s: %(todo)s '
+            'para causar la factura.', order=order.name, todo=todo,
+            accepted=format_amount(self.env, accepted, currency), expected=format_amount(self.env, expected, currency))
+
+    def _ai_ask_acceptance(self):
+        """Ask whoever accepts the service (the pending acceptance or the order) to validate it."""
+        self.ensure_one()
+        order = self.purchase_id.sudo()
+        pending = order.service_acceptance_ids.filtered(lambda acceptance: acceptance.state == 'draft')[:1]
+        record = pending or order
+        summary = _('Aceptar el servicio para causar la factura %s', self.name)
+        if record.activity_ids.filtered(lambda activity: activity.summary == summary):
+            return
+        # The buyer of the order may validate its acceptance (purchase_service_acceptance)
+        user = order.user_id or pending.user_id or self._ai_review_user()
+        record.activity_schedule(
+            'mail.mail_activity_data_todo', summary=summary, note=self.ai_detail, user_id=user.id)
+
+    def _ai_get_exception_without_order(self):
+        """A document without order is processed only if the company allows it for its vendor
+        or for all its products (services, listed products or categories), and never with
+        storable products: those have to be received against an order first."""
+        self.ensure_one()
+        config = self._ai_any_config()
+        if not config or config.purchase_order_policy == 'required':
+            return 'no_purchase', _('Sin orden de compra asociada: se causa manualmente.')
+        products = [self._ai_xml_line_product(line) for line in self.invoice_line_ids]
+        if config._ai_purchase_required(self.sender_vat, products):
+            pending = [
+                line.description or line.name for line, product in zip(self.invoice_line_ids, products)
+                if not config._ai_no_purchase_product(product)
+            ]
+            return 'no_purchase', _(
+                'Sin orden de compra asociada: se causa manualmente. Líneas que no son una '
+                'excepción a la orden de compra: %s', ', '.join(filter(None, pending)) or '-')
+        if not self._ai_vendor():
+            return 'no_vendor', _(
+                'No hay un contacto con el NIT %s para crear la factura sin orden de compra.',
+                self.sender_vat)
+        storable = [
+            product.display_name for product in products
+            if 'is_storable' in product._fields and product.is_storable
+        ]
+        if storable:
+            return 'storable_no_purchase', _(
+                'Productos inventariables sin orden de compra (%s): deben recibirse con una orden.',
+                ', '.join(storable))
         return False, False
+
+    def _ai_vendor(self):
+        """Vendor of the document: the one of the order or, without order, the one of the NIT."""
+        self.ensure_one()
+        if self.purchase_id:
+            return self.purchase_id.partner_id
+        config = self._ai_any_config()
+        vendor = config and config._ai_no_purchase_partner(self.sender_vat)
+        if vendor:
+            return vendor
+        return self._ai_vat_partners().sorted(lambda partner: not partner.is_company)[:1]
+
+    def _ai_xml_line_product(self, xml_line, default=True):
+        """Product of an XML line without order: by vendor code, then (if ``default``) the
+        default product of the vendor."""
+        self.ensure_one()
+        vendor = self._ai_vendor()
+        code = xml_line.sellers_item_identification
+        product = self.env['product.product']
+        if code:
+            seller = self.env['product.supplierinfo'].search([
+                ('partner_id', '=', vendor.id),
+                ('product_code', '=', code),
+                ('company_id', 'in', (False, self.company_id.id)),
+            ], limit=1)
+            product = seller.product_id or seller.product_tmpl_id.product_variant_id
+            if not product:
+                product = product.search([
+                    ('default_code', '=', code),
+                    ('purchase_ok', '=', True),
+                    ('company_id', 'in', (False, self.company_id.id)),
+                ], limit=1)
+        if product or not default:
+            return product
+        return vendor.with_company(self.company_id).dian_ai_default_product_id
 
     def _ai_classify(self):
         """Put each document in the inbox or in the exceptions view, with its reason."""
         pending = self.filtered(lambda d: not d.move_id and d.ai_state in (False, 'inbox', 'exception'))
         pending.action_match_account_moves()
         pending.action_find_purchase_order()
+        pending._ai_match_purchase_order()
         for document in pending:
             vals = {'ai_classified_on': fields.Datetime.now()}
+            ask_acceptance = False
             if document.move_id:
                 vals.update({'ai_state': False, 'ai_exception_code': False, 'ai_detail': False})
             elif document.invoice_type in ('91', '92') and document.xml_state == 'done':
@@ -186,12 +319,15 @@ class DianDocument(models.Model):
                 vals['ai_state'] = 'note_alert'
             else:
                 code, detail = document._ai_get_exception()
+                ask_acceptance = code == 'service_not_accepted' and document.ai_exception_code != code
                 vals.update({
                     'ai_state': 'exception' if code else 'inbox',
                     'ai_exception_code': code,
                     'ai_detail': detail,
                 })
             document.write(vals)
+            if ask_acceptance:
+                document._ai_ask_acceptance()
 
     @api.model
     def _ai_release_stale(self):
@@ -354,6 +490,8 @@ class DianDocument(models.Model):
 
     def action_ai_refresh(self):
         self.check_access('write')
+        # New orders may have been created since the agent found none
+        self.filtered(lambda d: d.ai_po_match == 'none' and not d.move_id).write({'ai_po_match': False})
         for company, documents in self.grouped('company_id').items():
             documents.with_company(company)._ai_classify()
         return True
@@ -474,6 +612,11 @@ class DianDocument(models.Model):
             lambda line: line.display_type == 'product' and line.quantity)
         if not lines:
             return False
+        if not self.purchase_id:
+            # Without order there is no receipt: only the services of a bill of the agent
+            # count as received once posted
+            return self.move_id.ai_document_id == self and all(
+                line.product_id.type == 'service' for line in lines)
         return all(
             line.purchase_line_id and line.purchase_line_id.qty_received >= line.quantity
             for line in lines

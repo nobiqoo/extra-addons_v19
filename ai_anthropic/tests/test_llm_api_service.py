@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 import json
+from collections import namedtuple
 from unittest.mock import patch
 
 import anthropic
@@ -59,6 +60,17 @@ class TestAnthropicProvider(TransactionCase):
         selection = dict(self.env['ai.agent']._fields['llm_model']._description_selection(self.env))
         self.assertIn('claude-sonnet-5-5', selection)
 
+    def test_provider_definition_accepts_short_and_extended_catalog(self):
+        fields = ('name', 'display_name', 'embedding_model', 'embedding_config', 'llms')
+        for extra in ((), ('extra_models', 'extra_config')):
+            with self.subTest(extra=extra):
+                Provider = namedtuple('Provider', fields + extra)
+                with patch.object(module.llm_providers, 'Provider', Provider):
+                    entry = module._provider_definition()
+                self.assertEqual(entry.name, 'anthropic')
+                self.assertEqual(entry.llms, module.MODELS)
+                self.assertEqual(entry[5:], ([], {}) if extra else ())
+
     def test_other_providers_are_not_affected(self):
         self.assertEqual(LLMApiService(self.env).base_url, 'https://api.openai.com/v1')
         with self.assertRaises(NotImplementedError):
@@ -87,6 +99,24 @@ class TestAnthropicProvider(TransactionCase):
         self.assertEqual(collector, {
             'input_tokens': 10, 'cached_tokens': 2, 'output_tokens': 5, 'model': 'claude-opus-5-5',
         })
+
+    def test_empty_messages_are_skipped(self):
+        """The Odoo chat sends an empty session context first; the API rejects empty text blocks."""
+        self.answers = [_api_message([{'type': 'text', 'text': 'OK'}])]
+        inputs = [
+            {'role': 'user', 'content': ''},
+            {'role': 'user', 'content': 'Hola'},
+            {'role': 'assistant', 'content': 'Hola, ¿en qué te ayudo?'},
+            {'role': 'user', 'content': '   '},
+            {'role': 'assistant', 'content': ''},
+            {'role': 'user', 'content': '¿Qué cuentas tiene el 5007?'},
+        ]
+        response = self.service.request_llm('claude-sonnet-5-5', ['System'], [], inputs=inputs)
+        self.assertEqual(response, ['OK'])
+        messages = self.requests[0]['body']['messages']
+        self.assertEqual([m['role'] for m in messages], ['user', 'assistant', 'user'])
+        for message in messages:
+            self.assertTrue(all(block['text'].strip() for block in message['content']))
 
     def test_haiku_has_no_adaptive_parameters(self):
         self.answers = [_api_message([{'type': 'text', 'text': 'OK'}], model='claude-haiku-4-5')]
@@ -153,3 +183,12 @@ class TestAnthropicProvider(TransactionCase):
                 'name': 'a.txt', 'agent_id': agent.id, 'attachment_id': attachment.id,
                 'type': 'binary',
             })
+
+
+@tagged('post_install', '-at_install')
+class TestAnthropicClient(TransactionCase):
+
+    def test_client_does_not_ask_for_brotli(self):
+        """odoo.sh has brotli 1.1, which httpx2 2.16 cannot use: compressed answers failed as connection errors."""
+        client = module._get_client('test-key')
+        self.assertEqual(client.default_headers.get('Accept-Encoding'), 'gzip, deflate')

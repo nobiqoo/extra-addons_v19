@@ -55,7 +55,6 @@ class ReportPurchase(models.TransientModel):
             INSERT INTO audit_journal_line (date, move_id, partner_vat, partner_id, account_id, name_aml, journal_id, debit, credit, state, create_date, write_date)
                 SELECT
                     am.date,
-                    am.create_date,
                     aml.move_id,
                     rp.vat,
                     aml.partner_id,
@@ -82,7 +81,6 @@ class ReportPurchase(models.TransientModel):
                 {wh}
             GROUP BY
             am.date,
-            am.create_date,
             aml.move_id,
             aml.partner_id,
             aml.account_id,
@@ -206,8 +204,7 @@ class ReportPurchase(models.TransientModel):
 
     def button_bi(self):
         self.compute_report()
-        view_id = self.env['ir.ui.view'].search(
-            [('name', '=', 'purchase_reports.report_purchase_line_pivot')])
+        view_id = self.env.ref('journal_report.audit_journal_line_pivot')
         dt_from = str(self.date_from)
         dt_to = str(self.date_to)
         domain = [('date', '>', dt_from), ('date', '<=', dt_to)]

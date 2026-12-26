@@ -24,28 +24,40 @@ class AccountTax(models.Model):
         digits='Account',
     )
 
-    def compute_base_tax(self, city=False):
+    @api.model
+    def _get_line_ica_scope(self, line):
+        """Alcance del ICA según el tipo del producto de la línea.
+
+        Devuelve 'consu' (bienes), 'service' (servicios) o False si no se puede
+        determinar (sin producto o combo); en ese caso se usa el alcance del
+        propio impuesto base.
+        """
+        product = getattr(line, 'product_id', False)
+        return product and product.type in ('consu', 'service') and product.type or False
+
+    def compute_base_tax(self, city=False, scope=False):
         self.ensure_one()
 
-        base_value = self.compute_base_value(city=city)
-        base_tax = self.compute_base_city(city)
+        base_value = self.compute_base_value(city=city, scope=scope)
+        base_tax = self.compute_base_city(city, scope=scope)
 
         return base_value, base_tax
 
-    def compute_base_value(self, city=False):
+    def compute_base_value(self, city=False, scope=False):
         self.ensure_one()
 
         if self.base_city and city:
-            if self.tax_scope == 'service':
+            scope = scope or self.tax_scope
+            if scope == 'service':
                 return city.base_value_service
-            elif self.tax_scope == 'consu':
+            elif scope == 'consu':
                 return city.base_value_consu
             else:
                 return city.base_value
 
         return self.base_value
 
-    def compute_base_city(self, city):
+    def compute_base_city(self, city, scope=False):
         self.ensure_one()
 
         Tax = self.env['account.tax']
@@ -64,7 +76,16 @@ class AccountTax(models.Model):
         classification_ids = city.classification_ids.filtered(
             lambda c: c.classification_id.id == classification_id.id)
 
-        return classification_ids and classification_ids.tax_id or Tax
+        city_taxes = classification_ids.tax_id
+        # Una ciudad puede tener para el mismo CIIU un ICA de bienes y otro de
+        # servicios. Solo se toma el que corresponde al alcance (bien/servicio);
+        # si ninguno lo tiene definido se conserva el comportamiento anterior.
+        scope = scope or self.tax_scope
+        if scope and city_taxes:
+            same_scope = city_taxes.filtered(lambda t: t.tax_scope == scope)
+            city_taxes = same_scope or city_taxes.filtered(lambda t: not t.tax_scope)
+
+        return city_taxes or Tax
 
     def calculate_base(self, lines, city_id, partner_id=False):
         if not any(t.base_minimum for t in self):
@@ -93,6 +114,9 @@ class AccountTax(models.Model):
 
             # Recordset de impuestos que siempre aplican
             taxes_to_apply = all_taxes - taxes_with_min
+            # Retenciones que maneja este cálculo (las de base mínima, sus hijos y
+            # los impuestos que pueden asignar las ciudades)
+            managed_taxes = taxes_with_min
 
             for tax in taxes_with_min:
                 total_base = tax_totals.get(tax, 0.0)
@@ -100,10 +124,22 @@ class AccountTax(models.Model):
                 if partner_id:
                     tax = tax.with_context(partner_id=partner_id)
 
-                base_amt, base_tax = tax.compute_base_tax(city=city_id)
+                base_amt, base_tax = tax.compute_base_tax(
+                    city=city_id, scope=self._get_line_ica_scope(line))
+
+                managed_taxes |= base_tax | tax._get_city_tax_candidates()
+                if tax.amount_type == 'group':
+                    managed_taxes |= tax.children_tax_ids
 
                 if total_base >= base_amt:
                     taxes_to_apply |= base_tax
+
+            if line._name == 'account.move.line':
+                # En facturas solo se agregan o quitan las retenciones, como en v16:
+                # los demás impuestos se dejan como están en la línea, para que el
+                # usuario pueda quitar a mano un impuesto (p. ej. el IVA de un
+                # proveedor no responsable) sin que vuelva a aparecer en cada cambio.
+                taxes_to_apply = (line.tax_ids._origin - managed_taxes) | (taxes_to_apply & managed_taxes)
 
             if line._name == 'sale.order.line':
                 line.tax_ids = [(6,0, taxes_to_apply.ids)]
@@ -113,37 +149,40 @@ class AccountTax(models.Model):
                 line.with_context(check_move_validity=False).tax_ids = [(6, 0, taxes_to_apply.ids)]
         return []
 
+    def _is_100_discount_sale_line(self, base_line, company):
+        """Línea de factura/nota crédito de cliente con descuento del 100 %
+        (obsequio o muestra sin valor comercial)."""
+        record = base_line.get('record')
+        if not record or getattr(record, '_name', None) != 'account.move.line':
+            return False
+        # Las cuentas especiales las define account_baseline y el tipo de
+        # impuesto DIAN l10n_co_data_bloodo; sin ellos no aplica.
+        if 'account_journal_tax_with_discount_id' not in company._fields \
+                or 'dian_tax_type_id' not in self._fields:
+            return False
+        return record.move_id.move_type in ('out_invoice', 'out_refund') \
+            and base_line.get('discount') == 100
+
     @api.model
     def _add_tax_details_in_base_line(self, base_line, company, rounding_method=None):
         """
         Override para calcular IVA sobre precio sin descuento cuando hay descuento del 100%
         en facturas de venta, pero manteniendo el subtotal en 0.
         """
-        # Verificar si es factura de venta con descuento 100%
-        record = base_line.get('record')
-        original_discount = None
-
-        if record and record._name == 'account.move.line' \
-                and 'account_journal_tax_with_discount_id' in company._fields:
-            move = record.move_id
-            if move.move_type in ('out_invoice', 'out_refund') and base_line.get('discount') == 100:
-                # Guardar descuento original y temporalmente ponerlo en 0 para calcular impuestos
-                original_discount = 100
-                base_line['discount'] = 0
-
-        if original_discount is None:
+        if not self._is_100_discount_sale_line(base_line, company):
             super()._add_tax_details_in_base_line(base_line, company, rounding_method)
             return
 
+        # Temporalmente sin descuento para calcular la base gravable del IVA
+        original_discount = base_line['discount']
+        base_line['discount'] = 0
+
         # El "IVA asumido" es un espejo de tasa negativa del IVA real (ver
-        # _get_tax_iva_assumed). Si se calculan juntos, Odoo los agrupa en el
-        # mismo "batch" de impuestos con precio incluido (mismo amount_type/
-        # price_include/include_base_amount) y, como sus tasas suman 0%
-        # (ej. 19% + -19%), el motor no extrae nada del precio: usa el precio
-        # bruto como base y el IVA real queda sobrevalorado (sobre 7500 con
-        # IVA 19% incluido calcularía 1425 en vez de los 1197.48 correctos).
-        # Por eso el IVA real se calcula aislado del asumido, y el asumido se
-        # agrega después como el espejo exacto del IVA ya bien calculado.
+        # account_baseline: _get_tax_iva_assumed). Si se calculan juntos, Odoo
+        # los agrupa en el mismo "batch" de impuestos y, como sus tasas suman
+        # 0% (ej. 19% + -19%), el IVA real puede quedar mal calculado cuando el
+        # precio incluye impuestos. Por eso el IVA real se calcula aislado del
+        # asumido, y el asumido se agrega después como el espejo exacto del IVA.
         all_taxes = base_line['tax_ids']
         real_taxes = all_taxes.filtered(
             lambda t: t.dian_tax_type_id and t.dian_tax_type_id.name == 'IVA')
@@ -166,11 +205,10 @@ class AccountTax(models.Model):
                     break
         else:
             # Patrón inesperado (sin IVA detectable, o sin impuesto asumido):
-            # se conserva el comportamiento anterior calculando todo junto.
+            # se calcula todo junto sobre el precio sin descuento.
             super()._add_tax_details_in_base_line(base_line, company, rounding_method)
             tax_details = base_line['tax_details']
 
-        # Restaurar el descuento original
         base_line['discount'] = original_discount
         # Marcar que tiene descuento 100% para uso posterior
         base_line['has_100_discount'] = True
@@ -179,53 +217,41 @@ class AccountTax(models.Model):
         # descuento solo se usa para calcular la base gravable del IVA).
         tax_details['raw_total_excluded_currency'] = 0.0
         tax_details['raw_total_excluded'] = 0.0
-    
+        tax_details['raw_total_included_currency'] = sum(
+            tax_data['raw_tax_amount_currency'] for tax_data in tax_details['taxes_data'])
+        tax_details['raw_total_included'] = sum(
+            tax_data['raw_tax_amount'] for tax_data in tax_details['taxes_data'])
+
     @api.model
     def _add_accounting_data_to_base_line_tax_details(self, base_line, company, include_caba_tags=False):
         """
         Override para modificar la cuenta contable del IVA cuando hay descuento del 100%
         en facturas de venta.
         """
-        # Llamar al super para que haga el cálculo normal
         super()._add_accounting_data_to_base_line_tax_details(base_line, company, include_caba_tags)
-        
-        # Verificar si es factura de venta con descuento 100%
-        has_100_discount = base_line.get('has_100_discount', False)
-        
-        if not has_100_discount:
+
+        if not base_line.get('has_100_discount'):
             return
 
-        # Las cuentas especiales las define account_baseline (dependencia
-        # opcional); sin ese módulo el campo no está en el registry.
-        if 'account_journal_tax_with_discount_id' not in company._fields:
-            return
-
-        # Obtener las cuentas especiales configuradas
         acc_tax_iva = company.account_journal_tax_with_discount_id
         acc_tax_iva_assumed = company.account_iva_debit
         tax_iva_assumed_configured = company.tax_iva_assumed_id
 
         if not acc_tax_iva:
             return
-        
-        # Modificar la cuenta del IVA en tax_details
-        tax_details = base_line.get('tax_details', {})
-        for tax_data in tax_details.get('taxes_data', []):
-            tax = tax_data['tax']
-            
-            # Verificar si es un impuesto IVA
-            is_iva = tax.dian_tax_type_id and tax.dian_tax_type_id.name == 'IVA'
 
-            # Verificar si es el impuesto IVA asumido configurado
-            is_iva_assumed = tax_iva_assumed_configured and tax.id == tax_iva_assumed_configured.id
+        for tax_data in base_line['tax_details'].get('taxes_data', []):
+            tax = tax_data['tax']
+            is_iva = tax.dian_tax_type_id and tax.dian_tax_type_id.name == 'IVA'
+            is_iva_assumed = tax_iva_assumed_configured \
+                and tax.id == tax_iva_assumed_configured.id
 
             for tax_rep_data in tax_data.get('tax_reps_data', []):
-                # Si es el IVA asumido configurado, usar la cuenta de reembolso
+                # IVA asumido configurado: cuenta de reembolso
                 if is_iva_assumed and acc_tax_iva_assumed:
                     tax_rep_data['account'] = acc_tax_iva_assumed
                     tax_rep_data['grouping_key']['account_id'] = acc_tax_iva_assumed.id
-
-                # Si es IVA normal, usar la cuenta especial de IVA con descuento
+                # IVA normal: cuenta especial de IVA con descuento
                 elif is_iva and not is_iva_assumed:
                     tax_rep_data['account'] = acc_tax_iva
                     tax_rep_data['grouping_key']['account_id'] = acc_tax_iva.id
@@ -255,7 +281,7 @@ class AccountTax(models.Model):
             ('classification_id', '=', classification_id.id),
         ]).tax_id
 
-    def calculate_base_single_line(self, line, city_id, partner_id=False):
+    def calculate_base_single_line(self, line, city_id, partner_id=False, amount_untaxed=None):
         Tax = self.env['account.tax']
 
         tax_ids = []
@@ -265,16 +291,21 @@ class AccountTax(models.Model):
         if not taxes_to_apply:
             return tax_ids
 
-        amount_untaxed = line.price_subtotal
+        # Dentro de un compute de tax_ids no se puede leer price_subtotal (depende
+        # de tax_ids), por eso quien llama puede pasar la base ya calculada.
+        if amount_untaxed is None:
+            amount_untaxed = line.price_subtotal
 
         taxes_add = Tax
         taxes_rem = Tax
+
+        scope = self._get_line_ica_scope(line)
 
         for tax in taxes_to_apply:
             if partner_id:
                 tax = tax.with_context(partner_id=partner_id)
 
-            base_amount, base_tax = tax.compute_base_tax(city=city_id)
+            base_amount, base_tax = tax.compute_base_tax(city=city_id, scope=scope)
 
             taxes_rem |= tax
             if tax.amount_type == 'group':

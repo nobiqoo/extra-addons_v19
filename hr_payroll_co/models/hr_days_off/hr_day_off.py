@@ -7,7 +7,7 @@ class HrDayOff(models.Model):
     _name = 'hr.day.off'
     _description = 'Day off'
 
-    name = fields.Char(string='Nombre', required=True)
+    name = fields.Char(string='Nombre del festivo', required=True)
     date = fields.Date(string='Fecha', required=True)
     year_id = fields.Many2one(
         comodel_name='hr.days.off.year', string='Año', required=True, ondelete='cascade')

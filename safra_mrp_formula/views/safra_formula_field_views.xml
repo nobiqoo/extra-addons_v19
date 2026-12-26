@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_safra_formula_field_list" model="ir.ui.view">
+        <field name="name">safra.formula.field.list</field>
+        <field name="model">safra.formula.field</field>
+        <field name="arch" type="xml">
+            <list string="Campos generales" editable="bottom">
+                <field name="sequence" widget="handle"/>
+                <field name="code"/>
+                <field name="name"/>
+                <field name="description"/>
+                <field name="uom_text"/>
+                <field name="safra_etapa"/>
+                <field name="tipo_pieza"/>
+                <field name="en_orden_corte"/>
+                <field name="location_id" options="{'no_create': True}" optional="show"/>
+                <field name="categoria_maquila" optional="show"/>
+                <field name="formula_count"/>
+                <field name="active" column_invisible="True"/>
+                <button name="action_ver_formulas" type="object" string="Fórmulas" icon="fa-list"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_safra_formula_field_form" model="ir.ui.view">
+        <field name="name">safra.formula.field.form</field>
+        <field name="model">safra.formula.field</field>
+        <field name="arch" type="xml">
+            <form string="Campo general">
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_ver_formulas" type="object" class="oe_stat_button" icon="fa-calculator">
+                            <field name="formula_count" widget="statinfo" string="Fórmulas"/>
+                        </button>
+                    </div>
+                    <widget name="web_ribbon" title="Archivado" bg_color="text-bg-danger" invisible="active"/>
+                    <group>
+                        <group>
+                            <field name="code"/>
+                            <field name="name"/>
+                            <field name="description"/>
+                            <field name="uom_text"/>
+                            <field name="sequence"/>
+                            <field name="active" invisible="1"/>
+                        </group>
+                        <group>
+                            <field name="safra_etapa"/>
+                            <field name="tipo_pieza"/>
+                            <field name="en_orden_corte"/>
+                            <field name="location_id" options="{'no_create': True}"
+                                   placeholder="La del sistema (accesorios)"/>
+                            <field name="categoria_maquila"/>
+                        </group>
+                    </group>
+                    <field name="system_ids" widget="many2many_tags"/>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_safra_formula_field_search" model="ir.ui.view">
+        <field name="name">safra.formula.field.search</field>
+        <field name="model">safra.formula.field</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="code"/>
+                <field name="name"/>
+                <filter name="inactive" string="Archivados" domain="[('active', '=', False)]"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_safra_formula_field" model="ir.actions.act_window">
+        <field name="name">Campos generales</field>
+        <field name="res_model">safra.formula.field</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Cree el primer campo general</p>
+            <p>Cada campo es un rubro de la LdM (tela, tubo, perfil…) y agrupa sus fórmulas.</p>
+        </field>
+    </record>
+</odoo>

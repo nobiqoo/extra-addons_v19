@@ -10,6 +10,41 @@
         <field name="arch" type="xml">
             <xpath expr="//form" position="inside">
                 <app string="Cotizador Safra" name="website_quotes_safra">
+                    <!-- Sprint 2 de precios: descuentos, exhibición y Safra Express -->
+                    <block title="Precios y descuentos" name="safra_precios_block">
+                        <setting string="Cuál descuento se aplica"
+                                 help="Los descuentos no se suman: se aplica uno solo sobre el precio de lista de la persiana (y uno solo en cada accesorio): la lista del cliente, la general del portal, la promoción del mes, el de fin de colección o el % descuento de la opción en Variables por sistema (Cotizador Safra › Precios › Descuentos y Variables por sistema). Lo normal es «El mayor de todos»; por prioridad se aplica el primero que exista en el orden de Cotizador Safra › Precios › Orden de los descuentos.">
+                            <field name="safra_descuento_modo"/>
+                        </setting>
+                        <setting string="Exhibición: descuentos máximos"
+                                 help="Lo que puede digitar el asesor en una persiana de exhibición: un descuento que se suma al que ya tiene la tela (la suma no puede pasar del máximo) y lo que se suma al del motor (cada motor puede tener su propio máximo en Precios › Variables por sistema). Pasarse es un error (Validaciones); hasta el tope, Gerencia comercial lo aprueba antes de confirmar.">
+                            <div class="row"><label for="safra_exhibicion_descuento_max" class="col-lg-7 o_light_label"/><field name="safra_exhibicion_descuento_max"/></div>
+                            <div class="row"><label for="safra_exhibicion_motor_max" class="col-lg-7 o_light_label"/><field name="safra_exhibicion_motor_max"/></div>
+                        </setting>
+                        <setting string="Motor en persianas alineadas"
+                                 help="Desde la segunda persiana alineada con motor en la misma localización, el motor lleva este descuento además del de su modelo. 0: no aplica.">
+                            <field name="safra_motor_alineado_pct"/>
+                        </setting>
+                        <setting string="Motor sin control"
+                                 help="Cuando en Control se elige una opción marcada «Descuento motor sin control» en Referencias (p. ej. «No Requiero Control»), el motor lleva este descuento además del de su modelo. «Sin control (canal de otra persiana)» no lo lleva. 0: no aplica.">
+                            <field name="safra_motor_sin_control_pct"/>
+                        </setting>
+                        <setting string="Texto de los descuentos del motor"
+                                 help="Lo que se ve junto al precio del motor en el cotizador, en el detalle del precio y en el informe de descuentos. Ejemplo con los textos de abajo: «Incluye 5 % de exhibición, 5 % por persiana alineada, 5 % sin control».">
+                            <div class="row"><label for="safra_motor_nota_prefijo" class="col-lg-5 o_light_label"/><field name="safra_motor_nota_prefijo"/></div>
+                            <div class="row"><label for="safra_motor_nota_exhibicion" class="col-lg-5 o_light_label"/><field name="safra_motor_nota_exhibicion"/></div>
+                            <div class="row"><label for="safra_motor_nota_alineado" class="col-lg-5 o_light_label"/><field name="safra_motor_nota_alineado"/></div>
+                            <div class="row"><label for="safra_motor_nota_sin_control" class="col-lg-5 o_light_label"/><field name="safra_motor_nota_sin_control"/></div>
+                        </setting>
+                        <setting string="Vencimiento de las listas del cliente"
+                                 help="Días antes de que venza una Lista del cliente en que el comercial del cliente recibe una actividad para renegociar. 0: no avisa.">
+                            <field name="safra_aviso_vencimiento_dias"/>
+                        </setting>
+                        <setting string="Safra Express"
+                                 help="Recargo sobre el precio de cada persiana del pedido.">
+                            <field name="safra_express_pct"/>
+                        </setting>
+                    </block>
                     <!-- Revisión 27-oct: estampado fuera de servicio -->
                     <block title="Estampación" name="safra_estampacion_block">
                         <setting id="safra_estampado_fuera_servicio"
@@ -120,6 +155,10 @@
                                             <tr><td><code>grosor_tela</code></td>
                                                 <td>Grosor de la tela, en mm (cuánto engrosa cada vuelta en el tubo).</td>
                                                 <td>Referencias / Telas › la tela › Grosor / densidad (mm).</td></tr>
+                                            <tr><td><code>espacio_util</code></td>
+                                                <td>Espacio útil de la tela: un factor que la fórmula puede usar (en la mayoría de las telas, 1).
+                                                    Para que una tela sin el dato cuente como 1, escriba <code>(espacio_util or 1)</code>.</td>
+                                                <td>Referencias / Telas › la tela › Espacio útil.</td></tr>
                                             <tr><td><code>peso_perfil</code></td>
                                                 <td>Peso del perfil elegido, en gramos por metro. 0 si no hay perfil; vacío si su producto
                                                     no tiene U_Peso digitado (en una cuenta vale 0: la fórmula queda solo con la tela).</td>
@@ -149,6 +188,7 @@
                                                 <td>Fijo.</td></tr>
                                         </tbody>
                                     </table>
+                                    <field name="ayuda_simbolos_formula" nolabel="1" readonly="1" class="mt-2"/>
                                 </div>
                             </div>
                         </setting>
@@ -229,7 +269,7 @@
                                                 <td>Tela que gasta el dobladillo de la opción. Solo tiene valor en «Alto máximo con un dobladillo» (en las otras vale 0).</td>
                                                 <td>Catálogo de Campos › Dobladillo o Bajo falso › Opciones › Consumo del dobladillo (m).</td></tr>
                                             <tr><td><code>alto_maximo_dobladillo</code></td>
-                                                <td>El mayor alto máximo entre los dobladillos del sistema. Vale 0 en «Alto máximo con un dobladillo» (es lo que esa fórmula calcula).</td>
+                                                <td>El alto máximo con el dobladillo de mayor consumo del sistema (el de 15 cm): hasta ese alto caben todos los dobladillos. Vale 0 en «Alto máximo con un dobladillo» (es lo que esa fórmula calcula).</td>
                                                 <td>La fórmula «Alto máximo con un dobladillo» con el consumo de cada opción.</td></tr>
                                             <tr><td><code>tela_con_diseno</code></td>
                                                 <td>Verdadero si la tela tiene diseño. Desde la reunión 30-oct no frena el bajo falso;
@@ -240,10 +280,11 @@
                                                     (en cortinas, atravesar es cortar por paños).</td>
                                                 <td>Referencias / Telas › la tela › Añadido (U_Añadido) o Atravesable Sí / Sí Cliente.</td></tr>
                                             <tr><td><code>&lt;código del campo&gt;</code></td>
-                                                <td>Cualquier campo del cotizador, con el valor elegido como texto (p. ej. <code>apertura == '3'</code>).</td>
-                                                <td>Catálogo de Campos › Código técnico del campo.</td></tr>
+                                                <td>Cualquier campo del cotizador por su código, igual que en las fórmulas de precio: las listas con el código de la opción como texto (p. ej. <code>apertura == '3'</code>), las casillas <code>True</code> o <code>False</code> y los números como número.</td>
+                                                <td>Todos los campos, con lo que vale cada uno, en «Campos del cotizador: código y valores», debajo de esta tabla.</td></tr>
                                         </tbody>
                                     </table>
+                                    <field name="ayuda_campos_formula" nolabel="1" readonly="1" class="mt-2"/>
                                 </div>
                             </div>
                         </setting>

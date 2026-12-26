@@ -10,12 +10,12 @@
             <list string="Detalle por Tabla" decoration-danger="size_percentage &gt; 20" decoration-warning="size_percentage &gt; 10">
                 <field name="analysis_id"/>
                 <field name="analysis_date"/>
+                <field name="rank" optional="show"/>
                 <field name="table_name"/>
                 <field name="model_name"/>
                 <field name="model_description"/>
                 <field name="category"/>
                 <field name="row_count" sum="Total"/>
-                <field name="row_count_formatted"/>
                 <field name="table_size" sum="Total" optional="show"/>
                 <field name="index_size" sum="Total" optional="show"/>
                 <field name="toast_size" sum="Total" optional="hide"/>
@@ -36,7 +36,8 @@
                 <field name="table_name"/>
                 <field name="model_name"/>
                 <field name="model_description"/>
-                <filter name="is_latest" string="Últimos Análisis" domain="[('is_latest', '=', True)]"/>
+                <filter name="latest" string="Último análisis" domain="[('analysis_id.is_latest', '=', True)]"/>
+                <filter name="top8" string="Top 8 (rank ≤ 8)" domain="[('rank', '&lt;=', 8)]"/>
                 <filter name="system" string="Sistema" domain="[('category', '=', 'system')]"/>
                 <filter name="data" string="Datos de Negocio" domain="[('category', '=', 'data')]"/>
                 <filter name="mail" string="Mensajería" domain="[('category', '=', 'mail')]"/>
@@ -48,6 +49,9 @@
                     <filter name="group_by_analysis" string="Análisis" context="{'group_by': 'analysis_id'}"/>
                     <filter name="group_by_category" string="Categoría" context="{'group_by': 'category'}"/>
                     <filter name="group_by_model" string="Modelo" context="{'group_by': 'model_name'}"/>
+                    <filter name="group_by_table" string="Tabla" context="{'group_by': 'table_name'}"/>
+                    <filter name="group_by_day" string="Día" context="{'group_by': 'analysis_date:day'}"/>
+                    <filter name="group_by_month" string="Mes" context="{'group_by': 'analysis_date:month'}"/>
                 </group>
             </search>
         </field>
@@ -61,6 +65,40 @@
         <field name="res_model">storage.analysis.table</field>
         <field name="view_mode">list,form,pivot,graph</field>
         <field name="search_view_id" ref="view_storage_analysis_table_search"/>
-        <field name="context">{'search_default_is_latest': 1}</field>
+        <field name="context">{'search_default_latest': 1}</field>
+    </record>
+
+    <!-- VISTAS GRÁFICO / PIVOT: histórico por tabla -->
+    <record id="view_storage_analysis_table_graph" model="ir.ui.view">
+        <field name="name">storage.analysis.table.graph</field>
+        <field name="model">storage.analysis.table</field>
+        <field name="arch" type="xml">
+            <graph string="Histórico por Tabla" type="line">
+                <field name="analysis_date" interval="day"/>
+                <field name="table_name"/>
+                <field name="total_size" type="measure"/>
+            </graph>
+        </field>
+    </record>
+
+    <record id="view_storage_analysis_table_pivot" model="ir.ui.view">
+        <field name="name">storage.analysis.table.pivot</field>
+        <field name="model">storage.analysis.table</field>
+        <field name="arch" type="xml">
+            <pivot string="Histórico por Tabla">
+                <field name="table_name" type="row"/>
+                <field name="analysis_date" interval="day" type="col"/>
+                <field name="total_size" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+
+    <!-- ACCIÓN: Histórico por tabla (sin filtro de último análisis) -->
+    <record id="action_storage_analysis_table_history" model="ir.actions.act_window">
+        <field name="name">Histórico por Tabla</field>
+        <field name="res_model">storage.analysis.table</field>
+        <field name="view_mode">graph,pivot,list</field>
+        <field name="search_view_id" ref="view_storage_analysis_table_search"/>
+        <field name="context">{'search_default_top8': 1}</field>
     </record>
 </odoo>

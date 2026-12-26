@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- Adds the Contact/Third Party field to the order line's inline editing UI:
+         the desktop table (list) AND the mobile/kanban card (form), since the
+         "sol_o2m" widget switches between the two depending on screen size. -->
+    <record id="view_order_form_line_partner_mandate_ilimitum" model="ir.ui.view">
+        <field name="name">sale.order.form.line.partner.mandate.ilimitum</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_order_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='order_line']/list//field[@name='name']" position="after">
+                <field name="partner_id" optional="show" string="Contact/Third Party"/>
+            </xpath>
+            <xpath expr="//field[@name='order_line']/form//field[@name='analytic_distribution']" position="after">
+                <field name="partner_id"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="sale_order_line_view_form_readonly_mandate_ilimitum" model="ir.ui.view">
+        <field name="name">sale.order.line.form.readonly.mandate.ilimitum</field>
+        <field name="model">sale.order.line</field>
+        <field name="inherit_id" ref="sale.sale_order_line_view_form_readonly"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='order_partner_id']" position="after">
+                <field name="partner_id"/>
+            </xpath>
+        </field>
+    </record>
+
+</odoo>

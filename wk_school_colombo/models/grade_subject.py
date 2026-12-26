@@ -14,7 +14,7 @@ class WkGradeSubjects(models.Model):
     modality_ids = fields.Many2many(
         'wk.school.colombo.class.modality',
         'wk_grade_subjects_modality_rel', 'subject_id', 'modality_id',
-        string="Modalidades")
+        string="Programas")
     sede_ids = fields.Many2many(
         'wk.school.colombo.sede',
         'wk_grade_subjects_sede_rel', 'subject_id', 'sede_id',
@@ -41,5 +41,5 @@ class WkGradeSubjects(models.Model):
         for subject in self:
             if not subject.modality_ids or not subject.sede_ids:
                 raise ValidationError(_(
-                    "La materia %(name)s debe tener al menos una modalidad y "
+                    "La materia %(name)s debe tener al menos un programa y "
                     "una sede.", name=subject.display_name))

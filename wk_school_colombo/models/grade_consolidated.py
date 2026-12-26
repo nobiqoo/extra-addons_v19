@@ -76,7 +76,17 @@ class GradeConsolidated(models.Model):
         string="Programa")
     modality_id = fields.Many2one(
         'wk.school.colombo.class.modality',
-        related='grading_scale_id.modality_id', string="Modalidad")
+        related='grading_scale_id.modality_id', string="Programa (escala)")
+    # Sesión 12-nov-2026: "Programa" pasa a ser la Modalidad de la Clase
+    # ofertada (la que se elige al crearla), almacenada para poder filtrar,
+    # agrupar y listar. El Tipo de programa (program_type_id) sigue existiendo
+    # solo para la lógica de la Escala (p. ej. equivalencia MCE).
+    class_modality_id = fields.Many2one(
+        'wk.school.colombo.class.modality',
+        related='populate_class_id.modality_id', store=True, string="Programa")
+    weekly_schedule_summary = fields.Char(
+        related='populate_class_id.weekly_schedule_summary', store=True,
+        string="Horario")
     pass_grade = fields.Float(
         related='grading_scale_id.pass_grade', string="Nota mínima de aprobación")
     class_assignment_type_ids = fields.One2many(
@@ -154,9 +164,14 @@ class GradeConsolidated(models.Model):
              "confirmed_snapshot.")
     final_reopened_date = fields.Datetime(string="Fecha de reapertura (Final)")
 
+    # Ajustes nov-2026: las líneas de estudiantes que salieron de la clase
+    # (Aplazado, Retirado, trasladado) pero conservan un corte confirmado
+    # quedan fuera de este campo (out_of_class), así no se ven en el
+    # Consolidado ni cuentan en promedios y ranking.
     line_ids = fields.One2many(
         'wk.school.colombo.grade.consolidated.line', 'consolidated_id',
-        string="Resultados por estudiante")
+        string="Resultados por estudiante",
+        domain=[('out_of_class', '=', False)])
     student_count = fields.Integer(
         string="Estudiantes", compute='_compute_student_count')
 
@@ -248,19 +263,35 @@ class GradeConsolidated(models.Model):
 
         Agrega líneas para estudiantes matriculados después de aplicar la
         estructura (requerimiento 2.9: "el usuario no debe registrar
-        nuevamente las calificaciones"); nunca elimina una línea existente,
-        aunque el estudiante ya no esté matriculado, para no perder su
-        resultado histórico.
+        nuevamente las calificaciones") y retira las líneas de estudiantes que
+        ya no pertenecen a la clase (por ejemplo, los trasladados a otra clase
+        del mismo nivel), salvo las que ya tienen un corte confirmado: esas se
+        conservan como resultado histórico congelado, pero marcadas como
+        "fuera de la clase" (``out_of_class``): dejan de mostrarse en el
+        Consolidado y de contar en promedios y ranking, y siguen disponibles
+        para el histórico académico del estudiante. Si el estudiante vuelve a
+        la clase, su línea se reactiva en vez de duplicarse.
         """
         Line = self.env['wk.school.colombo.grade.consolidated.line']
         for consolidated in self:
-            existing = consolidated.line_ids.mapped('student_subject_id')
-            missing = consolidated.populate_class_id.student_ids - existing
+            enrolled = consolidated.populate_class_id.student_ids
+            # Todas las líneas, también las ocultas por el dominio de line_ids.
+            all_lines = Line.search([('consolidated_id', '=', consolidated.id)])
+            stale = all_lines.filtered(
+                lambda l: l.student_subject_id not in enrolled)
+            stale.filtered(lambda l: not l.has_confirmed_snapshot).unlink()
+            stale.exists().filtered(
+                lambda l: not l.out_of_class).write({'out_of_class': True})
+            returning = (all_lines - stale).filtered('out_of_class')
+            returning.write({'out_of_class': False})
+            existing = all_lines.exists().mapped('student_subject_id')
+            missing = enrolled - existing
             for student_subject in missing:
                 Line.create({
                     'consolidated_id': consolidated.id,
                     'student_subject_id': student_subject.id,
                 })
+            consolidated.invalidate_recordset(['line_ids'])
             consolidated.line_ids._wk_recompute_all()
 
     # -- Confirmación ---------------------------------------------------------
@@ -370,8 +401,10 @@ class GradeConsolidated(models.Model):
         marcado, agrega los componentes académicos del corte elegido. Los
         botones del Consolidado (todos/Pass/Fail) siguen llamando a este
         mismo método sin pasar columnas adicionales.
+
+        Sesión 3 Colombo, punto 2: acepta varios Consolidados (una página por
+        clase) para el PDF de la consulta con filtros.
         """
-        self.ensure_one()
         return self.env.ref(
             'wk_school_colombo.report_class_list_action'
         ).report_action(self, data={
@@ -543,6 +576,12 @@ class GradeConsolidatedLine(models.Model):
         string="ABS / Horas de ausencia", compute='_compute_absence_hours',
         store=True, help="Acumulado automático desde Marcar Asistencia "
         "(models/class_attendance.py); no se vuelve a registrar aquí.")
+
+    out_of_class = fields.Boolean(
+        string="Fuera de la clase", default=False, index=True,
+        help="El estudiante ya no pertenece a la clase pero su resultado "
+             "confirmado se conserva como histórico. No se muestra en el "
+             "Consolidado ni participa en promedios o ranking.")
 
     ranking = fields.Integer(string="Ranking", default=0)
     midterm_ranking = fields.Integer(string="Ranking Midterm", default=0)

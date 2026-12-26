@@ -1,13 +1,20 @@
 # -*- coding: utf-8 -*-
+import logging
+
 from odoo import api, fields, models
 from odoo.exceptions import UserError
 
 from .fields_vacio import FloatVacio, IntegerVacio
 from .safra_field import DISPLAY_MODES
 
+_logger = logging.getLogger(__name__)
+
 
 class SafraFabric(models.Model):
     _name = 'safra.fabric'
+    # Al importar precios o descuentos desde Excel, la columna puede traer el
+    # nombre o el código.
+    _rec_names_search = ['name', 'code']
     _description = 'Tela / Referencia Safra'
     _order = 'name'
 
@@ -84,19 +91,35 @@ class SafraFabric(models.Model):
     # Sprint 1.6 (fila 167, obs. 3): el Espacio útil también se parametriza
     # en la referencia (eje central a techo en enrollables, espacio entre
     # rodachinas en Onda Moderna).
+    # Tubo: el Espacio útil llega como espacio_util a las fórmulas de
+    # Ajustes › Tubo: alto y peso máximo (factor del alto máximo por espacio).
     espacio_util = FloatVacio(
         string='Espacio útil',
-        help='En enrollables: espacio del eje central a techo. En Onda '
-             'Moderna: espacio entre rodachinas (rodachinas = ancho / '
+        help='En enrollables: variable espacio_util de las fórmulas de Ajustes › '
+             'Tubo: alto y peso máximo (un factor; en la mayoría de las telas, 1). '
+             'En Onda Moderna: espacio entre rodachinas (rodachinas = ancho / '
              'espacio + 1).')
     active = fields.Boolean(default=True)
     color_ids = fields.One2many('safra.fabric.color', 'fabric_id', string='Colores')
-    # Los mismos colores incluyendo los archivados, para la pestaña de la
-    # referencia: un color inactivo se sigue viendo y se reactiva marcando
-    # «Activo» de nuevo.
-    color_todos_ids = fields.One2many(
-        'safra.fabric.color', 'fabric_id', string='Colores (con archivados)',
-        context={'active_test': False})
+    # 24-nov (hallazgo R-028): con «Ver archivadas» el formulario muestra
+    # también las líneas quitadas del portal (en gris, sin «Activo»), para su
+    # trazabilidad; las repetidas y las de productos eliminados no. 25-nov:
+    # por defecto solo las activas (Safra, 12-nov). La casilla no se guarda.
+    ver_archivadas = fields.Boolean(
+        string='Ver archivadas', compute='_compute_ver_archivadas', inverse='_inverse_ver_archivadas',
+        help='Muestra también las líneas archivadas (en gris), con el motivo en «Archivada por». '
+             'No cambia el portal, que solo ofrece las activas.')
+    linea_todas_ids = fields.One2many(
+        'safra.fabric.color', 'fabric_id', string='Atributos / Variables',
+        context={'active_test': False},
+        domain=['|', ('archivado_por', '=', False),
+                ('archivado_por', 'not in', ('repetida', 'producto_eliminado'))])
+
+    def _compute_ver_archivadas(self):
+        self.ver_archivadas = False
+
+    def _inverse_ver_archivadas(self):
+        """Solo cambia lo que muestra el formulario; no hay nada que guardar."""
 
     def write(self, vals):
         res = super().write(vals)
@@ -260,14 +283,14 @@ class SafraFabric(models.Model):
         string='Familia Sheer',
         help='La referencia pertenece a la familia Sheer; los sistemas '
              '2 en 1 exigen una tela de esta familia.')
-    # OBS REU GENERALES 11-sep: Blackout Texturizado. La referencia
-    # «texturizada» es una máscara comercial sobre la tela blanca: al
-    # elegirla, el portal ofrece el catálogo de diseños de textura.
+    # OBS REU GENERALES 11-sep: Blackout Texturizado. Safra (21-dic): se
+    # maneja como Estampable: la referencia se marca y los colores que no se
+    # texturizan se marcan «No texturizable» en sus líneas.
     is_texturable = fields.Boolean(
         string='Texturizable',
-        help='Si la referencia se vende texturizada (ej. Blackout '
-             'Texturizado), el portal muestra el catálogo de diseños de '
-             'textura para que el cliente escoja el que se imprime.',
+        help='La referencia se puede texturizar: el portal muestra el catálogo de diseños de '
+             'textura para que el cliente escoja el que se imprime, salvo con los colores '
+             'marcados «No texturizable».',
     )
     # Punto 14 (OBS REU TELAS): Sesgable vive en la referencia y hace match
     # con el campo «Sesgo» del portal: solo se muestra si la tela lo permite.
@@ -309,7 +332,44 @@ class SafraFabric(models.Model):
 class SafraFabricColor(models.Model):
     _name = 'safra.fabric.color'
     _description = 'Color de Tela Safra'
-    _order = 'name'
+    # 24-nov (hallazgos R-032/R-033): el orden de las líneas en el portal se
+    # define arrastrándolas en Atributos / Variables; a igual orden, por nombre.
+    _order = 'sequence, name'
+
+    sequence = fields.Integer(string='Orden', default=10,
+                              help='Orden en que el portal ofrece las líneas (se arrastran en la lista). '
+                                   'A igual orden, por nombre.')
+
+    def _de_las_telas(self, telas):
+        """Los colores, cada uno en una de `telas`: al importar una lista desde
+        Excel el color llega por su nombre, que se repite en muchas telas
+        («Blanco»), y Odoo toma el primero que encuentra. Si no es de las
+        telas de la fila, se cambia por el del mismo nombre en ellas."""
+        res = self.browse()
+        for color in self:
+            if telas and color.fabric_id not in telas:
+                propio = self.with_context(active_test=False).search(
+                    [('fabric_id', 'in', telas.ids), ('name', '=', color.name)])
+                if len(propio) > 1:
+                    propio = propio.filtered('active')
+                color = propio if len(propio) == 1 else color
+            res |= color
+        return res
+
+    @api.model
+    def name_search(self, name='', domain=None, operator='ilike', limit=100):
+        res = super().name_search(name, domain, operator, limit)
+        if not (name and operator == '=' and self.env.context.get('import_file')):
+            return res
+        # Al importar una lista exportada, sus filas pueden tener colores
+        # archivados (un color que salió del portal sigue con su precio).
+        if not res:
+            res = super(SafraFabricColor, self.with_context(active_test=False)).name_search(
+                name, domain, operator, limit)
+        # El mismo nombre en varias telas no es ambiguo: el precio o el
+        # descuento lo cambia por el de su tela (_de_las_telas). Sin esto la
+        # pantalla de importar lo muestra como error.
+        return res[:1]
 
     fabric_id = fields.Many2one('safra.fabric', string='Referencia', required=True, ondelete='cascade', index=True)
     # Con producto vinculado, el producto ES el color: nombre y código se
@@ -332,6 +392,18 @@ class SafraFabricColor(models.Model):
     u_color_id = fields.Many2one(
         'safra.color', string='U_color',
         related='product_tmpl_id.safra_u_color', readonly=True)
+    # Safra (15-dic): en una referencia Estampable, los colores que no se
+    # estampan (p. ej. los negros).
+    no_estampable = fields.Boolean(
+        string='No estampable',
+        help='Este color no se estampa aunque la referencia sea Estampable: con él, el portal '
+             'oculta «Diseño de impresión» y la validación V_ESTAMPADO_COLOR lo bloquea.')
+    # Safra (21-dic): igual en una referencia Texturizable, los colores que
+    # no se texturizan.
+    no_texturizable = fields.Boolean(
+        string='No texturizable',
+        help='Este color no se texturiza aunque la referencia sea Texturizable: con él, el '
+             'portal oculta «Diseño de Textura» y la validación V_TEXTURA_COLOR lo bloquea.')
     # Punto 17 (validado con el funcional): cómo se ve el color en el
     # portal — Etiqueta si está llena; si no, el U_color; si no, el nombre
     # del producto.
@@ -340,15 +412,31 @@ class SafraFabricColor(models.Model):
         help='Nombre con el que este color se muestra en el portal. Vacío: '
              'se usa el U_color del producto y, en su defecto, el nombre '
              'del producto.')
+    # 19-nov: cuando varias líneas comparten artículo (p. ej. Cover Light de
+    # 1, 2 o 3 laterales), en los rieles y en los controles, el portal guarda
+    # la línea («ref-<id>») y no el código del artículo.
+    codigo_linea = fields.Char(
+        string='ID de la línea', compute='_compute_codigo_linea',
+        help='Con este código guarda el portal la línea cuando el código del '
+             'artículo no basta para distinguirla: líneas con el mismo '
+             'artículo, rieles y controles. En Precios › Variables por sistema '
+             'es el «Código de la opción» de esas líneas.')
     active = fields.Boolean(default=True)
     # 9-nov: archivar es bidireccional entre el producto (Inventario) y su
     # línea en Referencias. Se guarda quién la archivó para reactivar al
     # desarchivar solo las que se archivaron por eso.
     archivado_por = fields.Selection(
-        [('producto', 'Producto archivado'), ('referencia', 'Referencia archivada')],
+        [('producto', 'Producto archivado'), ('referencia', 'Referencia archivada'),
+         ('producto_eliminado', 'Producto eliminado'), ('repetida', 'Línea repetida'),
+         ('atributo', 'Desmarcado como atributo'), ('u_referencia', 'Quitada del U_Referencia')],
         string='Archivada por', readonly=True, copy=False,
-        help='Se archivó sola porque se archivó el producto en Inventario o la referencia. '
-             'Al desarchivarlos, la línea vuelve a estar activa.')
+        help='Se archivó sola porque se archivó el producto en Inventario o la referencia '
+             '(al desarchivarlos, la línea vuelve a estar activa), porque se eliminó el '
+             'producto en Inventario, porque repetía, sin producto, otra línea de la '
+             'referencia con el mismo código, porque al producto se le quitó «¿Es un '
+             'atributo del cotizador?», o porque se quitó la '
+             'referencia del U_Referencia del producto (vuelve a estar activa al ponerla '
+             'otra vez). Vacío: se desmarcó Activo en la línea.')
     # Revisión 17-sep (apunte): los sistemas permitidos también se pueden
     # acotar POR ATRIBUTO — si el color tiene sistemas, solo se ofrece en
     # ellos; vacío hereda los de la referencia.
@@ -366,6 +454,14 @@ class SafraFabricColor(models.Model):
         'product.template', 'safra_fabric_color_motor_rel', 'color_id', 'motor_id',
         string='Motores (solo estos)', domain=[('safra_is_color', '=', True)],
         help='Motores con los que se ofrece este control; vacío = todos.')
+    # Hallazgo R-077 (Safra): el descuento del motor sin control solo va con
+    # las opciones de control marcadas (p. ej. «No Requiero Control», que se
+    # ofrece solo con unos motores).
+    con_descuento_sin_control = fields.Boolean(
+        string='Descuento motor sin control',
+        help='Controles: al elegir esta opción, el motor lleva el descuento «Motor sin control» (el de '
+             'su opción en Precios › Variables por sistema o el de Ajustes). Las demás opciones, '
+             'incluida «Sin control (canal de otra persiana)», no lo llevan.')
     canales = IntegerVacio(
         string='Canales',
         help='Canales del control en esta línea: 1 = monocanal (el portal no '
@@ -387,14 +483,60 @@ class SafraFabricColor(models.Model):
              'con el mismo nombre en el portal (p. ej. un perfil en varios colores) '
              'comparten la restricción: basta marcarla en una.')
 
+    # Hallazgo R-034 (felpa del Cover Light): como las opciones del Catálogo de
+    # campos, la línea se ofrece solo con lo elegido en otros campos (uno o
+    # varios; se cumplen todos). Dos líneas con la misma etiqueta (p. ej. «Si»
+    # con la felpa 5x5 y con la 5x7) se muestran como una sola opción y la que
+    # se guarda es la que cumple sus condiciones (p. ej. según el Perfil).
+    condicion_ids = fields.One2many(
+        'safra.fabric.color.condicion', 'color_id', string='Se activa con',
+        help='La línea solo se ofrece en el portal cuando lo elegido en cada uno de estos '
+             'campos es uno de sus valores (se cumplen todos). Vacío: con cualquier valor.')
+    condiciones_resumen = fields.Char(
+        string='Se activa con', compute='_compute_condiciones_resumen',
+        help='Condiciones de la línea: campo y valores que la activan (se cumplen todas). '
+             'Se editan con el botón del embudo.')
+
+    @api.depends('condicion_ids.field_id', 'condicion_ids.valores')
+    def _compute_condiciones_resumen(self):
+        for rec in self:
+            rec.condiciones_resumen = ' · '.join(
+                '%s: %s' % (c.field_id.name or '', c.valores or 'cualquier valor')
+                for c in rec.condicion_ids) or False
+
+    def _condiciones(self):
+        """[(campo, valores)] de las condiciones «Se activa con» de la línea
+        (hallazgo R-034); vacío si se ofrece con cualquier valor."""
+        self.ensure_one()
+        return [(c.field_id, c.valores) for c in self.condicion_ids if c.field_id]
+
+    def action_condiciones(self):
+        """Ventana para editar las condiciones «Se activa con» de la línea."""
+        self.ensure_one()
+        return {
+            'type': 'ir.actions.act_window',
+            'name': 'Se activa con · %s' % self._nombre_completo(con_etiqueta=True),
+            'res_model': self._name,
+            'res_id': self.id,
+            'view_mode': 'form',
+            'views': [(self.env.ref('website_quotes_safra.view_safra_fabric_color_condiciones_form').id, 'form')],
+            'target': 'new',
+        }
+
     def _telas_excluidas(self):
-        """Telas no compatibles de la línea y de las de su referencia con el
-        mismo nombre en el portal: el portal las muestra como una sola opción."""
+        """Telas con las que no sirve la opción del portal: las líneas de la
+        referencia con el mismo nombre se muestran como una sola opción. 24-nov
+        (hallazgo R-036): son las telas que NINGUNA de esas líneas acepta (p. ej.
+        «Perfil Sheer Elegance Deluxe»: unas líneas no sirven con Sheer Screen y
+        otras sí, y la opción debe ofrecerse). Antes bastaba una."""
         self.ensure_one()
         nombre = (self._portal_label() or '').strip().lower()
         hermanas = self.fabric_id.color_ids.filtered(
             lambda c: (c._portal_label() or '').strip().lower() == nombre)
-        return (self | hermanas).tela_excluida_ids
+        excluidas = self.tela_excluida_ids
+        for linea in hermanas - self:
+            excluidas &= linea.tela_excluida_ids
+        return excluidas
 
     def _sirve_con_telas(self, telas):
         """La línea se puede usar con las telas de la persiana: ninguna es de
@@ -424,6 +566,23 @@ class SafraFabricColor(models.Model):
         'product.template', string='Ítem cargador',
         help='Artículo del maestro que se agrega como cargador cuando el '
              'cliente lo solicita.')
+    # El control que el portal elige solo al escoger
+    # este motor (el cliente lo puede cambiar).
+    control_defecto_id = fields.Many2one(
+        'safra.fabric.color', string='Control por defecto', ondelete='set null',
+        domain="[('fabric_id.category_id.es_control', '=', True)]",
+        help='Motores: el control que el portal deja elegido al escoger este motor, si sirve con él '
+             '(columna Motores del control) y en el sistema. El cliente lo puede cambiar.')
+
+    @api.model
+    def _marcar_descuento_sin_control(self):
+        """Hallazgo R-077, una sola vez por base: la opción «No Requiero
+        Control» de las referencias de controles queda marcada con el
+        descuento del motor sin control."""
+        lineas = self.sudo().with_context(active_test=False).search(
+            [('fabric_id.category_id.es_control', '=', True)])
+        lineas.filtered(lambda l: 'no requier' in ' '.join(
+            (l.etiqueta or '', l.name or '')).lower()).con_descuento_sin_control = True
 
     @api.model
     def _lineas_control(self, motor_product, system=None):
@@ -472,6 +631,10 @@ class SafraFabricColor(models.Model):
         Param.set_param(marca, '1')
         return True
 
+    def _compute_codigo_linea(self):
+        for line in self:
+            line.codigo_linea = 'ref-%d' % line.id if isinstance(line.id, int) else False
+
     def _valor_control(self):
         """Valor de la opción en el portal: '0' para «Sin control» (línea
         sin producto) y 'ref-<id>' para cada línea — un mismo control del
@@ -488,13 +651,60 @@ class SafraFabricColor(models.Model):
             return self.sudo().with_context(active_test=False).browse(int(value[4:])).exists()
         if not value or value in ('0', 'sin'):
             return self.browse()
-        return self.sudo().with_context(active_test=False).search([('code', '=', value)], limit=1)
+        return self._lineas_desde_valor(value)[:1]
+
+    def _lineas_desde_valor(self, value, field=None, system=None):
+        """Todas las líneas que pueden ser el valor guardado, las disponibles
+        primero. Varias líneas pueden compartir producto y código y
+        diferenciarse por la etiqueta (configuración de Safra; dependencias
+        «eti:»), y el código puede estar también en líneas de otras
+        referencias o inactivas. Con `field` y `system` se toman las que el
+        portal ofrece en ese campo: las de su categoría de Referencias y las
+        que aplican al sistema (sin sistemas = todos)."""
+        value = str(value or '')
+        Color = self.sudo().with_context(active_test=False)
+        if value.startswith('ref-') and value[4:].isdigit():
+            return Color.browse(int(value[4:])).exists()
+        if not value or value in ('0', 'sin'):
+            return Color.browse()
+        lineas = Color.search([('code', '=', value)])
+        if field and field.ref_category_id:
+            del_campo = lineas.filtered(lambda l: l.fabric_id.category_id == field.ref_category_id)
+            lineas = del_campo or lineas
+        if system:
+            del_sistema = lineas.filtered(
+                lambda l: (not l.system_ids or system in l.system_ids)
+                and (not l.fabric_id.system_ids or system in l.fabric_id.system_ids))
+            lineas = del_sistema or lineas
+        return lineas.sorted(lambda l: not l._disponible_por_activo())
+
+    def _disponible_por_activo(self):
+        """La línea, su referencia y su producto tienen la casilla Activo."""
+        self.ensure_one()
+        producto = self.product_tmpl_id.with_context(active_test=False)
+        return bool(self.active and self.fabric_id.active and (not producto or producto.active))
 
     def _canales_portal(self):
         """Canales efectivos de la línea (la línea manda; el maestro es
         informativo y queda de respaldo)."""
         self.ensure_one()
         return self.canales or self.product_tmpl_id.safra_u_cantidad_canales or 0
+
+    def _nombre_completo(self, con_etiqueta=False):
+        """Nombre para el back office, donde «Blanco» se repite en muchas
+        referencias: la referencia y el nombre de la línea (p. ej. «Perfil ·
+        De Lujo Blanco»). `con_etiqueta` agrega la etiqueta del portal, para
+        las líneas que comparten producto y nombre y solo la etiqueta las
+        distingue (p. ej. Cover Light de 1, 2 o 3 laterales)."""
+        self.ensure_one()
+        referencia = (self.fabric_id.name or '').strip()
+        linea = (self.name or self._portal_label() or '').strip()
+        etiqueta = (self.etiqueta or '').strip() if con_etiqueta else ''
+        if etiqueta and etiqueta.lower() not in linea.lower():
+            linea = '%s (%s)' % (linea, etiqueta) if linea else etiqueta
+        if referencia and not linea.lower().startswith(referencia.lower()):
+            return '%s · %s' % (referencia, linea) if linea else referencia
+        return linea or referencia
 
     def _portal_label(self):
         """Nombre a mostrar en el portal: Etiqueta → U_color → producto."""
@@ -503,6 +713,19 @@ class SafraFabricColor(models.Model):
                 or self.u_color_id.name
                 or self.product_tmpl_id.name
                 or self.name or self.code or '')
+
+    def _hermanas_de_color(self, system=None):
+        """Hallazgo R-024 (regla de Safra del 02-dic): los colores de la
+        referencia que el portal muestra como uno solo: mismo nombre en el portal
+        (Etiqueta → U_color → producto) y, si se da el sistema, que sirvan en él.
+        Suelen ser la misma tela en rollos de distinto ancho (Gris 2,50 y Gris
+        2,60 NFPA701)."""
+        self.ensure_one()
+        nombre = (self._portal_label() or '').strip().lower()
+        sid = system.id if hasattr(system, 'id') else system
+        return self.fabric_id.color_ids.filtered(
+            lambda c: c.active and (c._portal_label() or '').strip().lower() == nombre
+            and (not sid or not c.system_ids or sid in c.system_ids.ids))
 
     def _stock_disponible(self):
         """Stock del artículo del color, en las bodegas de la referencia."""
@@ -544,6 +767,130 @@ class SafraFabricColor(models.Model):
                 rollos[quant.lot_id] = rollos.get(quant.lot_id, 0.0) + libre
         return rollos
 
+    def _en_cotizaciones(self):
+        """Líneas de la referencia que alguna cotización usa."""
+        Line = self.env['safra.quote.line'].sudo().with_context(active_test=False)
+        return self.filtered(lambda c: Line.search_count(['|', '|', ('color_id', '=', c.id),
+                                                          ('color_id_2', '=', c.id),
+                                                          ('color_id_3', '=', c.id)]))
+
+    @api.model
+    def _quitar_por_producto_eliminado(self, productos):
+        """13-nov (Safra): al eliminar el producto en Inventario su línea deja
+        de salir en la referencia: se borra, o se archiva si una cotización la
+        usa (la cotización conserva su color)."""
+        lineas = self.sudo().with_context(active_test=False, safra_sync_activo=True,
+                                          safra_desmarcando=True).search(
+            [('product_tmpl_id', 'in', productos.ids)])
+        usadas = lineas._en_cotizaciones()
+        usadas.write({'active': False, 'archivado_por': 'producto_eliminado'})
+        (lineas - usadas).unlink()
+
+    def _quitar_por_no_atributo(self, productos):
+        """24-nov (hallazgo R-030): al desmarcar «¿Es un atributo del
+        cotizador?» el producto sale de Referencias. 25-nov: sus líneas se
+        archivan («Desmarcado como atributo»), no se borran: conservan su
+        configuración, se ven con «Ver archivadas» (R-028) y vuelven al marcar
+        otra vez el atributo (R-029)."""
+        self.sudo().with_context(active_test=False, safra_sync_activo=True, safra_desmarcando=True).search([
+            ('product_tmpl_id', 'in', productos.ids),
+            '|', ('archivado_por', '=', False),
+            ('archivado_por', 'not in', ('repetida', 'producto_eliminado')),
+        ]).write({'active': False, 'archivado_por': 'atributo'})
+
+    def _reactivar_por_referencia(self, product, fabrics):
+        """24-nov (hallazgo R-029): al volver a asociar el producto a una
+        referencia (U_Referencia o «¿Es un atributo del cotizador?»), su línea
+        archivada en esa referencia vuelve a estar activa (antes quedaba
+        archivada y no aparecía). Las repetidas no se tocan."""
+        if not fabrics:
+            return
+        Color = self.sudo().with_context(active_test=False, safra_sync_activo=True)
+        if not product.active:
+            # Producto archivado: la línea vuelve con él al desarchivarlo.
+            Color.search([('product_tmpl_id', '=', product.id), ('fabric_id', 'in', fabrics.ids),
+                          ('archivado_por', '=', 'u_referencia')]).write({'archivado_por': 'producto'})
+            return
+        Color.search([
+            ('product_tmpl_id', '=', product.id), ('fabric_id', 'in', fabrics.ids),
+            ('active', '=', False), ('archivado_por', '!=', 'repetida'),
+        ]).write({'active': True, 'archivado_por': False})
+
+    def _quitar_por_u_referencia(self, product, fabrics):
+        """25-nov (hallazgos R-029/R-030): el U_Referencia del producto y su
+        línea en la referencia son la misma asociación. Borrar la línea ya
+        quitaba la referencia del U_Referencia (R-031); quitar la referencia
+        del U_Referencia saca la línea de esa referencia: se archiva («Quitada
+        del U_Referencia»), no se borra, para que conserve su configuración
+        (etiqueta, imagen, orden), se vea con «Ver archivadas» (R-028) y vuelva
+        a estar activa al poner otra vez la referencia (R-029)."""
+        if not fabrics:
+            return
+        self.sudo().with_context(active_test=False, safra_sync_activo=True).search([
+            ('product_tmpl_id', '=', product.id), ('fabric_id', 'in', fabrics.ids),
+            '|', ('archivado_por', '=', False),
+            ('archivado_por', 'not in', ('repetida', 'producto_eliminado', 'atributo')),
+        ]).write({'active': False, 'archivado_por': 'u_referencia'})
+
+    @api.model
+    def _ajuste_productos_eliminados(self, _ids=None):
+        """13-nov (Safra), una sola vez por base: las líneas de productos que
+        ya se eliminaron en Inventario quedaron sin producto y seguían saliendo.
+        Se reconocen porque conservan el código del producto y ya no hay
+        ningún producto (ni archivado) con ese código; las líneas sin producto
+        a propósito («Sin control», «No», tamaños de abrazadera) no tienen
+        código (y las «Sin …»/«No» nunca se tocan). Se archivan (no se borran): dejan de salir y, si alguna fuera
+        legítima, se reactiva."""
+        Product = self.env['product.template'].sudo().with_context(active_test=False)
+        sin_producto = self.sudo().with_context(active_test=False, safra_sync_activo=True).search(
+            [('product_tmpl_id', '=', False), ('active', '=', True), ('code', '!=', False)])
+        def opcion_sin(c):
+            texto = ' '.join((c.etiqueta or c.name or '').lower().split())
+            return texto.startswith('sin ') or texto in ('sin', 'no', 'ninguno', 'ninguna')
+        huerfanas = sin_producto.filtered(lambda c: c.code.strip() and not opcion_sin(c) and not Product.search_count([
+            '|', '|', ('safra_code', '=', c.code.strip()), ('default_code', '=', c.code.strip()),
+            ('safra_item_code', '=', c.code.strip())]))
+        huerfanas.write({'active': False, 'archivado_por': 'producto_eliminado'})
+        _logger.info('Líneas de productos eliminados archivadas: %s',
+                     ', '.join('%s · %s' % (c.fabric_id.name, c.code) for c in huerfanas) or 'ninguna')
+
+    @api.model
+    def _ajuste_lineas_sin_producto(self, _ids=None):
+        """13-nov (Safra), una sola vez por base: líneas sin producto cuyo
+        código es el de un producto que sí existe (quedaron así al eliminar y
+        volver a crear el producto con el mismo código, o al crearlas solo con
+        el código).
+        - Si en la referencia ya hay una línea enlazada a ese producto, la sin
+          producto es repetida: se archiva («Línea repetida»).
+        - Si no, se enlaza al producto (solo si el código es de un único
+          producto); con el producto archivado, la línea queda archivada."""
+        Product = self.env['product.template'].sudo().with_context(active_test=False)
+        Color = self.sudo().with_context(active_test=False, safra_sync_activo=True)
+        sin_producto = Color.search([('product_tmpl_id', '=', False), ('active', '=', True),
+                                     ('code', '!=', False)])
+        repetidas, enlazadas = Color.browse(), Color.browse()
+        for linea in sin_producto:
+            codigo = (linea.code or '').strip()
+            if not codigo:
+                continue
+            productos = Product.search(['|', '|', ('safra_code', '=', codigo), ('default_code', '=', codigo),
+                                        ('safra_item_code', '=', codigo)])
+            if not productos:
+                continue
+            if Color.search_count([('fabric_id', '=', linea.fabric_id.id), ('active', '=', True),
+                                   ('product_tmpl_id', 'in', productos.ids)]):
+                repetidas |= linea
+            elif len(productos) == 1:
+                vals = {'product_tmpl_id': productos.id}
+                if not productos.active:
+                    vals.update(active=False, archivado_por='producto')
+                linea.write(vals)
+                enlazadas |= linea
+        repetidas.write({'active': False, 'archivado_por': 'repetida'})
+        _logger.info('Líneas sin producto: %d repetidas archivadas, %d enlazadas a su producto (%s)',
+                     len(repetidas), len(enlazadas),
+                     ', '.join('%s · %s' % (c.fabric_id.name, c.code) for c in enlazadas) or 'ninguna')
+
     def unlink(self):
         """Sprint1-rev (17-sep): borrar un color usado por cotizaciones
         revienta con un error de base de datos ilegible — mejor explicar y
@@ -562,6 +909,14 @@ class SafraFabricColor(models.Model):
         pares = [(c.product_tmpl_id, c.fabric_id) for c in self if c.product_tmpl_id]
         res = super().unlink()
         self._quitar_u_referencia(pares)
+        # 24-nov (hallazgo R-031): el producto que ya no queda en ninguna
+        # referencia deja de ser atributo del cotizador.
+        if not self.env.context.get('safra_desmarcando'):
+            Color = self.sudo().with_context(active_test=False)
+            sueltos = self.env['product.template'].sudo().browse(
+                list({p.id for p, _f in pares})).exists().filtered(
+                lambda p: p.safra_is_color and not Color.search_count([('product_tmpl_id', '=', p.id)]))
+            sueltos.with_context(safra_desmarcando=True).write({'safra_is_color': False})
         return res
 
     # 27-oct: el depends había quedado pegado a unlink (22-sep) y el nombre
@@ -658,18 +1013,15 @@ class SafraFabricColor(models.Model):
         lineas.write({'active': False, 'archivado_por': 'producto'})
 
     def _sincronizar_producto_activo(self, activo):
-        """9-nov: al archivar la línea, su producto se archiva si ya no queda
-        activo en ninguna otra referencia (sigue en uso si está en otra); al
-        activarla, el producto se activa."""
-        Color = self.sudo().with_context(active_test=False)
+        """Al activar la línea, su producto se activa. 24-nov (hallazgos
+        R-027/R-028): archivar la línea solo la quita del portal; el producto
+        no se archiva y la línea sigue en la referencia (trazabilidad). Antes
+        (9-nov) se archivaba el producto si no quedaba en otra referencia."""
+        if not activo:
+            return
         productos = self.mapped('product_tmpl_id').sudo().with_context(
             active_test=False, safra_sync_activo=True)
-        for product in productos:
-            if activo and not product.active:
-                product.write({'active': True})
-            elif not activo and product.active and not Color.search_count([
-                    ('product_tmpl_id', '=', product.id), ('active', '=', True)]):
-                product.write({'active': False})
+        productos.filtered(lambda p: not p.active).write({'active': True})
 
     # Reunión 09-oct (fila 19): sincronía en el otro sentido. Hasta ahora
     # el U_Referencia del producto creaba la línea en Referencias; ahora
@@ -680,7 +1032,9 @@ class SafraFabricColor(models.Model):
         for color in self.filtered('product_tmpl_id'):
             product = color.product_tmpl_id.sudo()
             if color.fabric_id not in product.safra_u_referencia_ids:
-                product.write({'safra_u_referencia_ids': [(4, color.fabric_id.id)]})
+                # Viene de la línea: no es «volver a asociar» (no reactiva nada).
+                product.with_context(safra_desde_linea=True).write(
+                    {'safra_u_referencia_ids': [(4, color.fabric_id.id)]})
 
     def _quitar_u_referencia(self, pares):
         Color = self.sudo().with_context(active_test=False)
@@ -691,7 +1045,7 @@ class SafraFabricColor(models.Model):
                 continue
             if not Color.search_count([('fabric_id', '=', fabric.id),
                                        ('product_tmpl_id', '=', product.id)]):
-                product.sudo().write({'safra_u_referencia_ids': [(3, fabric.id)]})
+                product.sudo().with_context(safra_desde_linea=True).write({'safra_u_referencia_ids': [(3, fabric.id)]})
     # Imagen del producto (tela + color), mostrada en la ficha técnica del portal.
     image = fields.Image(string='Imagen producto', max_width=512, max_height=512)
 
@@ -701,3 +1055,25 @@ class SafraFabricColor(models.Model):
         domain=[('safra_is_color', '=', True)],
         help='Artículo del maestro (marcado "Es color del cotizador") para '
              'esta combinación de referencia y color.')
+
+
+class SafraFabricColorCondicion(models.Model):
+    """Hallazgo R-034: una condición de la línea de Referencias — el campo y
+    los valores con los que se ofrece. La línea puede tener varias (2, 3…
+    campos) y se cumplen todas."""
+    _name = 'safra.fabric.color.condicion'
+    _description = 'Condición de una línea de Referencias'
+    _order = 'sequence, id'
+
+    color_id = fields.Many2one('safra.fabric.color', string='Línea', required=True,
+                               ondelete='cascade', index=True)
+    sequence = fields.Integer(default=10)
+    field_id = fields.Many2one('safra.field', string='Campo', required=True, ondelete='cascade')
+    valores = fields.Char(
+        string='Valores',
+        help="Códigos (columna Valor) del campo que activan la línea, separados por coma; "
+             "'!' adelante para «ninguno de estos». Casilla: 1 = marcada, not-selected = sin "
+             "marcar. not-selected = campo vacío (sin elegir). En un campo de Referencias: "
+             "eti:Etiqueta (la etiqueta de la opción elegida) o ref:CÓDIGO (su referencia), "
+             "p. ej. eti:Perfil Estandar o !eti:Perfil Estandar. Vacío = con cualquier valor "
+             "elegido. Más en la pestaña «Ayuda de las fórmulas».")

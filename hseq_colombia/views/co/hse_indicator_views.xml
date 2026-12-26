@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_hse_indicator_period_list" model="ir.ui.view">
+        <field name="name">hse.indicator.period.list</field>
+        <field name="model">hse.indicator.period</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="year" options="{'enable_formatting': false}"/>
+                <field name="month"/>
+                <field name="worker_count"/>
+                <field name="at_count"/>
+                <field name="frequency"/>
+                <field name="severity"/>
+                <field name="mortality"/>
+                <field name="prevalence"/>
+                <field name="incidence"/>
+                <field name="absenteeism"/>
+                <field name="company_id" groups="base.group_multi_company" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_hse_indicator_period_form" model="ir.ui.view">
+        <field name="name">hse.indicator.period.form</field>
+        <field name="model">hse.indicator.period</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_compute" string="Calcular" type="object" class="btn-primary"/>
+                    <button name="action_recompute_defaults" string="Recalcular trabajadores y días" type="object"
+                            confirm="Se reemplazarán el número de trabajadores y los días programados por los valores calculados. ¿Continuar?"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group string="Periodo">
+                            <field name="year" options="{'enable_formatting': false}"/>
+                            <field name="month"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="computed_on"/>
+                        </group>
+                        <group string="Datos base">
+                            <field name="worker_count"/>
+                            <field name="scheduled_days"/>
+                            <field name="at_count"/>
+                            <field name="at_days"/>
+                            <field name="at_count_year"/>
+                            <field name="at_fatal_year"/>
+                            <field name="el_cases_year"/>
+                            <field name="el_new_cases_year"/>
+                            <field name="avg_workers_year"/>
+                            <field name="absence_days"/>
+                        </group>
+                    </group>
+                    <group string="Indicadores (Res. 0312 de 2019, art. 30)">
+                        <group>
+                            <field name="frequency"/>
+                            <field name="severity"/>
+                            <field name="mortality"/>
+                        </group>
+                        <group>
+                            <field name="prevalence"/>
+                            <field name="incidence"/>
+                            <field name="absenteeism"/>
+                        </group>
+                    </group>
+                    <field name="notes" placeholder="Análisis del periodo y acciones derivadas"/>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_hse_indicator_period_graph" model="ir.ui.view">
+        <field name="name">hse.indicator.period.graph</field>
+        <field name="model">hse.indicator.period</field>
+        <field name="arch" type="xml">
+            <graph type="line">
+                <field name="date_from" interval="month"/>
+                <field name="frequency" type="measure"/>
+            </graph>
+        </field>
+    </record>
+
+    <record id="view_hse_indicator_period_pivot" model="ir.ui.view">
+        <field name="name">hse.indicator.period.pivot</field>
+        <field name="model">hse.indicator.period</field>
+        <field name="arch" type="xml">
+            <pivot>
+                <field name="date_from" interval="month" type="row"/>
+                <field name="frequency" type="measure"/>
+                <field name="severity" type="measure"/>
+                <field name="mortality" type="measure"/>
+                <field name="prevalence" type="measure"/>
+                <field name="incidence" type="measure"/>
+                <field name="absenteeism" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="action_hse_indicator_period" model="ir.actions.act_window">
+        <field name="name">Indicadores mínimos</field>
+        <field name="res_model">hse.indicator.period</field>
+        <field name="view_mode">list,form,graph,pivot</field>
+    </record>
+</odoo>

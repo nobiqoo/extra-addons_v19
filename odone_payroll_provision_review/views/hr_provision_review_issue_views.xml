@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="hr_provision_review_issue_view_list" model="ir.ui.view">
+        <field name="name">hr.provision.review.issue.list</field>
+        <field name="model">hr.provision.review.issue</field>
+        <field name="arch" type="xml">
+            <list create="0" decoration-danger="severity == 'error' and state == 'open'"
+                  decoration-warning="severity == 'warning' and state == 'open'" decoration-muted="state != 'open'">
+                <header>
+                    <button name="action_justify" type="object" string="Justificar"
+                            groups="odone_payroll_provision_review.group_provision_review_analyst"/>
+                    <button name="action_mark_corrected" type="object" string="Marcar corregidas"
+                            groups="odone_payroll_provision_review.group_provision_review_analyst"/>
+                </header>
+                <field name="review_id" optional="hide"/>
+                <field name="rule_code"/>
+                <field name="severity"/>
+                <field name="origin"/>
+                <field name="identification_id" optional="show"/>
+                <field name="employee_id"/>
+                <field name="contract_id" optional="show"/>
+                <field name="concept_id"/>
+                <field name="message"/>
+                <field name="currency_id" column_invisible="1"/>
+                <field name="expected_value" optional="show"/>
+                <field name="actual_value" optional="show"/>
+                <field name="difference"/>
+                <field name="legal_ref" optional="show"/>
+                <field name="state" widget="badge" decoration-danger="state == 'open'"
+                       decoration-success="state != 'open'"/>
+                <field name="justification" optional="hide"/>
+                <field name="user_id" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="hr_provision_review_issue_view_form" model="ir.ui.view">
+        <field name="name">hr.provision.review.issue.form</field>
+        <field name="model">hr.provision.review.issue</field>
+        <field name="arch" type="xml">
+            <form string="Inconsistencia" create="0">
+                <header>
+                    <button name="action_justify" type="object" string="Justificar" class="btn-primary"
+                            invisible="state != 'open'"
+                            groups="odone_payroll_provision_review.group_provision_review_analyst"/>
+                    <button name="action_mark_corrected" type="object" string="Marcar corregida"
+                            invisible="state != 'open'"
+                            groups="odone_payroll_provision_review.group_provision_review_analyst"/>
+                    <button name="action_reopen_issue" type="object" string="Reabrir"
+                            invisible="state == 'open'"
+                            groups="odone_payroll_provision_review.group_provision_review_analyst"/>
+                    <button name="action_false_positive" type="object" string="Falso positivo"
+                            invisible="origin != 'ai' or false_positive"
+                            groups="odone_payroll_provision_review.group_provision_review_analyst"/>
+                    <button name="action_ai_missed" type="object" string="La IA no lo detectó"
+                            groups="odone_payroll_provision_review.group_provision_review_analyst"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_title">
+                        <h2><field name="rule_code" readonly="1"/> · <field name="severity" readonly="1"/></h2>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="review_id" readonly="1"/>
+                            <field name="line_id" readonly="1"/>
+                            <field name="employee_id"/>
+                            <field name="identification_id"/>
+                            <field name="contract_id"/>
+                            <field name="concept_id"/>
+                            <field name="rule_id" readonly="1"/>
+                            <field name="lesson_id" readonly="1" invisible="not lesson_id"/>
+                            <field name="origin" readonly="1"/>
+                            <field name="false_positive" invisible="not false_positive"/>
+                        </group>
+                        <group>
+                            <field name="currency_id" invisible="1"/>
+                            <field name="expected_value" readonly="1"/>
+                            <field name="actual_value" readonly="1"/>
+                            <field name="difference" readonly="1"/>
+                            <field name="legal_ref" readonly="1"/>
+                        </group>
+                    </group>
+                    <group>
+                        <field name="message" readonly="1"/>
+                        <field name="suggested_action" readonly="1"/>
+                        <field name="justification" readonly="1" invisible="state == 'open'"/>
+                        <field name="user_id" readonly="1" invisible="state == 'open'"/>
+                        <field name="resolution_date" readonly="1" invisible="state == 'open'"/>
+                    </group>
+                    <separator string="Detalle del cálculo" invisible="not calculation_detail"/>
+                    <field name="calculation_detail" readonly="1" nolabel="1" invisible="not calculation_detail"/>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="hr_provision_review_issue_view_pivot" model="ir.ui.view">
+        <field name="name">hr.provision.review.issue.pivot</field>
+        <field name="model">hr.provision.review.issue</field>
+        <field name="arch" type="xml">
+            <pivot string="Inconsistencias">
+                <field name="rule_code" type="row"/>
+                <field name="severity" type="col"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="hr_provision_review_issue_view_search" model="ir.ui.view">
+        <field name="name">hr.provision.review.issue.search</field>
+        <field name="model">hr.provision.review.issue</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="employee_id"/>
+                <field name="identification_id"/>
+                <field name="contract_id"/>
+                <field name="rule_code"/>
+                <field name="concept_id"/>
+                <field name="review_id"/>
+                <field name="message"/>
+                <filter name="open" string="Abiertas" domain="[('state', '=', 'open')]"/>
+                <filter name="resolved" string="Resueltas" domain="[('state', '!=', 'open')]"/>
+                <separator/>
+                <filter name="errors" string="Errores" domain="[('severity', '=', 'error')]"/>
+                <filter name="warnings" string="Advertencias" domain="[('severity', '=', 'warning')]"/>
+                <separator/>
+                <filter name="from_ai" string="De la IA" domain="[('origin', '=', 'ai')]"/>
+                <group>
+                    <filter name="group_severity" string="Severidad" context="{'group_by': 'severity'}"/>
+                    <filter name="group_rule" string="Regla" context="{'group_by': 'rule_code'}"/>
+                    <filter name="group_concept" string="Concepto" context="{'group_by': 'concept_id'}"/>
+                    <filter name="group_state" string="Estado" context="{'group_by': 'state'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+</odoo>

@@ -33,6 +33,12 @@ VARIABLES = [
     ('localizacion', 'localización digitada (texto)'),
     ('alineado', 'casilla Alineado'),
     ('exhibicion', 'casilla Exhibición'),
+    ('descuento_exhibicion', '% de descuento de exhibición que digitó el asesor (0 sin exhibición)'),
+    ('descuento_motor_exhibicion', '% adicional del motor en exhibición (0 sin exhibición)'),
+    ('descuento_exhibicion_max', 'tope del descuento de exhibición (%), de Ajustes'),
+    ('descuento_motor_exhibicion_max', 'tope del adicional del motor en exhibición (%): el de su opción en '
+                                       'Variables por sistema o, si no lo tiene, el de Ajustes'),
+    ('descuento_tela', '% de descuento que ya tiene la tela sin el de exhibición (0 sin exhibición)'),
     ('con_motor', 'True si la persiana es motorizada (casilla o motor elegido)'),
     ('motor_ref', 'motor elegido (línea de Referencias; vacío si no hay motor o no viene de Referencias)'),
     ('kit', 'kit motorizado del motor y el tubo: kit.motor_name, kit.control_values (vacío si no hay)'),
@@ -47,6 +53,9 @@ VARIABLES = [
     ('maximo_lamas', 'máximo de lamas/telos calculado (None si el sistema no lo calcula)'),
     ('traslape', 'paneles: tamaño del traslape (m)'),
     ('ancho_telo', 'paneles: ancho de cada telo (m)'),
+    ('riel_panel', "paneles: riel_panel['elegido'] (vías del Tipo de Riel elegido, 'velcrado' o vacío con Auto), "
+                   "riel_panel['combinacion'] (lista de rieles de la combinación de ancho, telos y apertura; vacía "
+                   "si no hay), riel_panel['nombre'], riel_panel['combinacion_texto'], riel_panel['apertura']"),
     ('tipo_corte', "corte de la tela: 'normal', 'atravesado', 'anadido', 'anadido_excede', "
                    "'bajo_falso', 'panos', 'no_fabricable', 'sin_ancho_rollo' (el color no tiene U_Ancho) "
                    "o '' si el sistema no aplica"),
@@ -83,11 +92,57 @@ VARIABLES = [
               "('MANDO', 'MOTOR', 'DEP', 'INDEP', 'TERMINAL' o False), linea.has_motor, "
               "linea.same_header"),
     ('tramo', "solo «Al finalizar el pedido»: si la persiana está unida a otras por soportes "
-              "dependientes, el tramo calculado como una sola persiana: tramo['ancho'] y "
-              "tramo['alto'] (m), tramo['persianas'] (texto, p. ej. 'persiana 1, persiana 2'), "
-              "tramo['numeros'], tramo['tubo'] ('' si ningún tubo lo soporta), "
-              "tramo['alto_maximo'], tramo['alto_ok'], tramo['peso'] y tramo['carga'] (g), "
-              "tramo['peso_ok']; vacío {} si no está en un tramo"),
+              "dependientes, todas las persianas del tramo (cada una con su tubo; la secuencia "
+              "va con el mayor): tramo['ancho'] (suma) y tramo['alto'] (el mayor) en m, "
+              "tramo['persianas'] (texto, p. ej. 'persiana 1, persiana 2, persiana 3'), "
+              "tramo['numeros'], tramo['tubo'] (el de la secuencia; '' si a alguna no le alcanza "
+              "ningún tubo), tramo['alto_maximo'] (el menor), tramo['alto_ok'], tramo['peso'] "
+              "(suma del peso de las persianas, g), tramo['carga'] (g, la del motor del tramo o, "
+              "sin motor, la del mando; None sin dato) y tramo['peso_ok'] (peso <= carga); "
+              "vacío {} si no está en un tramo"),
+    # Hallazgo R-088: los datos de las validaciones que antes decidía el
+    # cálculo interno («hallazgo»).
+    ('diseno_impresion', "diseño del catálogo elegido: ['nombre'], ['dpi'] (el que da la imagen a "
+                         "esta medida), ['dpi_minimo'], ['proporcion_imagen'], "
+                         "['proporcion_persiana'] (ancho / alto) y ['tolerancia'] (% que se acepta; "
+                         "0 = no se revisa); vacío {} sin diseño del catálogo"),
+    ('controles_del_motor', "controles que sirven con el motor elegido: ['motor'] (nombre) y "
+                            "['controles'] (lista de valores); vacío {} sin motor o si el motor no "
+                            "restringe el control"),
+    ('opciones_dependencia', "lista de opciones elegidas que dependen de otro campo y lo elegido "
+                             "allí no es lo que piden: cada una {'campo', 'opcion', 'padre'}"),
+    ('opcion_automatica', "lista de campos que con estas medidas deben llevar una opción que se "
+                          "elige sola: cada uno {'campo', 'opcion', 'aviso'}"),
+    ('opciones_formula', "lista de opciones con fórmula que no aplican con estas medidas: cada "
+                         "una {'campo', 'opcion'}"),
+    ('opciones_tela', "lista de opciones de Referencias que no sirven con las telas de la "
+                      "persiana: cada una {'campo', 'opcion', 'telas'}"),
+    ('opciones_tubo', "lista de opciones cuyo producto no se fabrica con el tubo de la persiana: "
+                      "cada una {'campo', 'opcion', 'tubo'}"),
+    ('panel', "Panel Track: ['lamas'], ['traslape'], ['libre'] (Apertura Libre o Doble función), "
+              "['apertura'], ['apertura_nombre'], ['apertura_codigo'], ['combinaciones'] (nombres "
+              "de las aperturas posibles), ['aperturas_validas'] (sus códigos), ['telo_cm'], "
+              "['telo_min_cm'], ['telo_max_cm'], ['telos_max'], ['ancho_max']; vacío {} si el "
+              "sistema no tiene Tamaño del Traslape"),
+    ('riel_curvo', "cortinas con Riel curvo: ['plano'], ['partes'] (medidas que deben sumar el "
+                   "ancho, m; 0 = sin digitar) y ['suma']; vacío {} sin Riel curvo"),
+    ('canal_compartido', "solo «Al finalizar el pedido»: persiana con motor, «Sin control» y un "
+                         "canal: ['canal'], ['canal_numero'], ['canales_disponibles'] (del control "
+                         "multicanal más grande del mismo sistema; 0 si no hay) y ['tomado_por'] "
+                         "(persiana que ya usa el canal; 0 si está libre); vacío {} en las demás"),
+    ('control_pedido', "solo «Al finalizar el pedido»: persiana con motor que pide control: "
+                       "['control'] ('' sin elegir; '0' o 'sin' = Sin control), ['pide_canal'], "
+                       "['canal'], ['hay_control'] (alguna persiana del pedido lleva control) y "
+                       "['primera'] (primera persiana con motor); vacío {} en las demás"),
+    ('rollo', "solo «Al finalizar el pedido», telas controladas por lotes: ['tela'], ['largo'], "
+              "['hay_rollos'], ['sin_rollo'], ['largo_sin_rollo'], ['libre_mas_largo'], "
+              "['rollo_mas_largo'], ['alineadas'], ['largo_alineadas'], ['primera_alineada']; "
+              "vacío {} si la tela no se controla por lotes"),
+    ('plano_segmentos', "solo «Al finalizar el pedido», en la primera persiana de cada cabezal con "
+                        "Tipo de Plano: ['nombre'], ['plano'], ['segmento'], ['mezclados'], "
+                        "['segmentos'], ['usado_por'], ['faltan']; vacío {} en las demás"),
+    ('segmentos_plano', "solo «Al finalizar el pedido»: {Tipo de Plano en mayúsculas: Segmentos del "
+                        "catálogo}, p. ej. {'A': 2, 'D': 3}; los planos sin segmentos no salen"),
 ]
 
 DATOS_TELA = ('name', 'code', 'is_blackout', 'is_sheer', 'is_printable', 'has_franjas',
@@ -318,6 +373,13 @@ class SafraValidationRulePrompt(models.TransientModel):
             "10. En otras_lineas y lineas, los campos de cada persiana se leen por su código "
             "en l['atributos'], p. ej. l['atributos'].get('same_header'); usa .get() porque un "
             "campo puede no estar.",
+            # 16-dic (Safra): varias líneas de Referencias con la misma
+            # etiqueta (las cinco «Cenefa Metálica» de colores).
+            "11. Si piden la condición por lo que el cliente ve (la etiqueta) y varias opciones "
+            "la comparten, usa eti('código del campo', 'Etiqueta'), p. ej. eti('cenefa_panel', "
+            "'Cenefa Metálica'); eti('campo') da la etiqueta como texto. Nunca escribas "
+            "'eti:Etiqueta' en una condición: eso solo sirve en las dependencias y aquí no "
+            "coincide con nada.",
         ]
         return self._seccion('ERRORES QUE NO DEBES COMETER', lineas)
 
@@ -374,8 +436,11 @@ class SafraValidationRulePrompt(models.TransientModel):
         lineas += [
             "  (tela.pierceable_type es 'no', 'si' o 'si_cliente'; peso_gm2 en g/m²; "
             "grosor_mm en mm)",
-            '  color.name, color.code%s' % (
-                '    # %r, %r' % (color.name, color.code) if color else ''),
+            '  color.name, color.code, color.no_estampable, color.no_texturizable%s' % (
+                '    # %r, %r, %r, %r' % (color.name, color.code, color.no_estampable,
+                                        color.no_texturizable) if color else ''),
+            '  (color.no_estampable: el color no se estampa aunque tela.is_printable sea verdadero;',
+            '  color.no_texturizable: no se texturiza aunque tela.is_texturable sea verdadero)',
             'tela_2 … tela_5, color_2 … color_5: referencias y colores 2 a 5, con los mismos '
             'datos (vacíos si no se eligieron).',
             'telas: lista de las parejas (referencia, color) elegidas; len(telas) dice cuántas.',
@@ -390,7 +455,10 @@ class SafraValidationRulePrompt(models.TransientModel):
             "  {'numero': 2, 'sistema': '%s', 'ancho': 1.8, 'alto': 2.0, 'cantidad': 1, "
             "'tela': <referencia>, 'color': <color>, 'localizacion': 'Sala', "
             "'alineado': False, 'secuencia': '', 'con_motor': False, "
-            "'atributos': {código de cualquier campo: valor}}" % codigo,
+            "'atributos': {código de cualquier campo: valor}, 'largo_corte': 2.15, "
+            "'telas': <todas sus referencias>, 'soporte_izq': '', 'soporte_der': ''}" % codigo,
+            "  largo_corte: metros de rollo de una unidad (alto, o ancho si la tela va "
+            "atravesada, por el Factor de peso de tela del sistema, más el aumento del tubo).",
             "  Ejemplo: len([l for l in otras_lineas if l['localizacion'] == localizacion])",
             # Revisión 28-oct: secuencia y soportes del configurador.
             "secuencia_lineas: las persianas de la misma secuencia (Mismo cabezal y mismo "
@@ -400,13 +468,33 @@ class SafraValidationRulePrompt(models.TransientModel):
             "linea.soporte_der; de las demás l['linea'].soporte_izq y l['linea'].soporte_der. "
             "Valores: 'MANDO', 'MOTOR', 'DEP' (soporte central dependiente), 'INDEP' "
             "(independiente), 'TERMINAL' (False si no tiene).",
+            # Hallazgo R-085: también como variables (sirven en las fórmulas de precio).
+            "soporte_izq, soporte_der: los mismos soportes de esta persiana como texto ('' si no "
+            "va en secuencia). soportes_dependientes: 1 si su soporte derecho es 'DEP' (cada "
+            "soporte dependiente une dos persianas y se cuenta en la de la izquierda), si no 0.",
             "pedido = {'express': False, 'exportacion': False, 'verificacion': False, "
-            "'unidades': 3, 'lineas': 2}   # unidades = suma de cantidades",
+            "'unidades': 3, 'express_maximo': 10, 'lineas': 2}   # unidades = suma de cantidades; "
+            "express_maximo = tope de unidades de Safra Express (Ajustes)",
             # Datos de despacho (filas 184-188).
             "Datos de despacho del pedido: pedido['pide_despacho'] (el formulario trae el bloque; "
             "False en cotizaciones guardadas antes), pedido['recoge_fabrica'] (True/False), "
             "pedido['pais'], pedido['ciudad'], pedido['direccion'] y pedido['destinatario'] "
             "(texto, '' si está vacío) y pedido['fecha_despacho'] (fecha o False).",
+            # Safra (17-dic): campos de despacho, flete y maquila.
+            "Más datos de despacho: pedido['pais_codigo'] (ISO, 'CO'), pedido['ciudad_codigo'] "
+            "(DANE, '11001' = Bogotá), pedido['flete_opcion'] ('facturar', 'otro_pedido', "
+            "'contra_entrega'), pedido['fecha_cliente'] (fecha que pidió el cliente o False), "
+            "pedido['fecha_cliente_habil'] (la fecha pedida es día hábil; True si no pidió otra), "
+            "pedido['ancho_ruta_maximo'] (m, Ajustes), pedido['maquila'] (confeccionista, '' = "
+            "planta de SAFRA), pedido['maquila_categorias'] = {'tela', 'perfileria', 'accesorios'} "
+            "con 'safra', 'envia' o 'aporta'. Solo al finalizar el pedido: pedido['tipo_despacho'] "
+            "('1' Ruta, '2' Recoge en fábrica, '3' Safra Express, '4' Nacional, '5' Exportación), "
+            "pedido['modo_despacho'] ('ruta', 'recoge', 'nacional', 'exportacion'), "
+            "pedido['reexpedicion'] (la ciudad no es destino directo), pedido['ciudad_ruta'] (es la "
+            "ciudad de Ruta), pedido['fecha_calculada'], pedido['fecha_maxima'] (fechas o False) y "
+            "pedido['fecha_calculada_texto'], pedido['fecha_maxima_texto'] (dd-mm-aaaa, para el mensaje).",
+            "ancho_despacho: ancho de la persiana o, en secuencia de mismo cabezal, la suma de la "
+            "secuencia (m). fabricacion_externa: el sistema permite maquila (True/False).",
         ])
 
     # ------------------------------------------------------------------
@@ -463,10 +551,11 @@ class SafraValidationRulePrompt(models.TransientModel):
             return [(str(o.value), o.name) for o in recs]
         return []
 
-    def _opciones_referencia(self, category, system):
+    def _opciones_referencia(self, category, system, con_linea=False):
         """Como el portal (_ref_category_options): las líneas activas de las
         referencias de la categoría que aplican al sistema; None si la
-        categoría no tiene referencias."""
+        categoría no tiene referencias. Con `con_linea`, cada opción lleva
+        también su línea de referencia (safra.fabric.color)."""
         fabrics = self.env['safra.fabric'].sudo().search([('category_id', '=', category.id)])
         if not fabrics:
             return None
@@ -498,7 +587,8 @@ class SafraValidationRulePrompt(models.TransientModel):
                 valor = 'ref-%d' % linea
             if valor not in vistos:
                 vistos.add(valor)
-                salida.append((valor, etiqueta))
+                salida.append((valor, etiqueta, self.env['safra.fabric.color'].browse(linea))
+                              if con_linea else (valor, etiqueta))
         return salida
 
     def _seccion_campos(self, systems, campos):
@@ -506,7 +596,9 @@ class SafraValidationRulePrompt(models.TransientModel):
                  'char': 'texto libre', 'design': 'texto: código del diseño elegido',
                  # Reunión 28-oct (fila 89): listas con las telas elegidas.
                  'telas_color': 'texto: una de las telas elegidas en el pedido («Referencia Color»)',
-                 'telas_referencia': 'texto: una de las telas elegidas en el pedido (solo la referencia)'}
+                 'telas_color_linea': 'texto: una de las telas de la misma persiana («Referencia Color»)',
+                 'telas_referencia': 'texto: una de las telas de la misma persiana (solo la referencia)',
+                 'telas_referencia_pedido': 'texto: una de las telas elegidas en el pedido (solo la referencia)'}
         ejemplo = next((c['code'] for c in campos if c['opciones']), 'perfil')
         lineas = ['(código: nombre en pantalla — tipo — valores). Se usan por su código, '
                   'p. ej. %s.' % ejemplo]

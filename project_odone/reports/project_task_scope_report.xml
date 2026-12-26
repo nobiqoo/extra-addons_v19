@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<odoo>
+    <record id="paperformat_project_task_scope" model="report.paperformat">
+        <field name="name">Documento de Alcance</field>
+        <field name="default" eval="False"/>
+        <field name="format">A4</field>
+        <field name="page_height">0</field>
+        <field name="page_width">0</field>
+        <field name="orientation">Portrait</field>
+        <field name="margin_top">10</field>
+        <field name="margin_bottom">20</field>
+        <field name="margin_left">10</field>
+        <field name="margin_right">10</field>
+        <field name="header_line" eval="False"/>
+        <field name="header_spacing">0</field>
+        <field name="dpi">90</field>
+    </record>
+
+    <!-- Acción del reporte -->
+    <record id="action_report_project_task_scope" model="ir.actions.report">
+        <field name="name">Documento de Alcance</field>
+        <field name="model">project.task</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">project_odone.report_project_task_scope_document</field>
+        <field name="report_file">project_odone.report_project_task_scope_document</field>
+        <field name="print_report_name">'Alcance - ' + (object.name or '')</field>
+        <field name="paperformat_id" ref="project_odone.paperformat_project_task_scope"/>
+    </record>
+
+    <!-- Plantilla del reporte -->
+    <template id="report_project_task_scope_document">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="task">
+                <t t-call="web.basic_layout">
+                    <div class="page">
+                        <style>
+                            .company-header { margin-bottom: 20px; font-size: 11px; line-height: 1.6; }
+                            .company-header strong { font-size: 13px; }
+                            .scope-title { font-size: 20px; font-weight: bold; margin-bottom: 8px; }
+                            .scope-subtitle { font-size: 13px; color: #666; margin-bottom: 20px; }
+                            .scope-meta { margin-bottom: 20px; border: 1px solid #ddd; border-radius: 4px; padding: 12px 16px; background: #f9f9f9; }
+                            .scope-meta table { width: 100%; }
+                            .scope-meta td { padding: 4px 0; }
+                            .scope-meta td:first-child { font-weight: bold; width: 160px; color: #333; }
+                            .scope-body { margin-top: 20px; }
+                            .scope-body h3 { font-size: 14px; font-weight: bold; color: #333; border-bottom: 2px solid #875A7B; padding-bottom: 4px; margin-bottom: 12px; }
+                            .scope-description { font-size: 12px; line-height: 1.6; }
+                            .disclaimer { margin-top: 30px; padding: 12px 16px; background: #fff9e6; border-left: 4px solid #f0ad4e; font-size: 11px; color: #555; }
+                            .signature-section { margin-top: 60px; }
+                            .signature-box { text-align: center; width: 45%; }
+                            .signature-line { border-top: 1px solid #333; margin-top: 40px; padding-top: 6px; font-size: 11px; color: #555; }
+                        </style>
+
+                        <!-- Información de la empresa (solo en la primera página) -->
+                        <div class="company-header">
+                            <strong><t t-esc="task.company_id.name"/></strong><br/>
+                            <t t-if="task.company_id.street"><t t-esc="task.company_id.street"/><br/></t>
+                            <t t-if="task.company_id.city">
+                                <t t-esc="task.company_id.city"/>
+                                <t t-if="task.company_id.zip"> <t t-esc="task.company_id.zip"/></t><br/>
+                            </t>
+                            <t t-if="task.company_id.country_id"><t t-esc="task.company_id.country_id.name"/></t>
+                        </div>
+
+                        <!-- Encabezado del documento -->
+                        <div class="scope-title">Documento de Alcance de Desarrollo</div>
+                        <div class="scope-subtitle">
+                            Este documento formaliza el alcance del desarrollo solicitado. Al firmarlo, el cliente acepta
+                            que las funcionalidades y requerimientos descritos a continuación representan fielmente
+                            la necesidad a implementar.
+                        </div>
+
+                        <!-- Datos de la tarea -->
+                        <div class="scope-meta">
+                            <table>
+                                <tr>
+                                    <td>Tarea / Desarrollo:</td>
+                                    <td><t t-esc="task.name"/></td>
+                                </tr>
+                                <tr t-if="task.project_id">
+                                    <td>Proyecto:</td>
+                                    <td><t t-esc="task.project_id.name"/></td>
+                                </tr>
+                                <tr t-if="task.project_id.partner_id">
+                                    <td>Cliente:</td>
+                                    <td><t t-esc="task.project_id.partner_id.name"/></td>
+                                </tr>
+                                <tr t-if="task.allocated_hours">
+                                    <td>Horas estimadas:</td>
+                                    <td><t t-esc="'%.1f h' % task.allocated_hours"/></td>
+                                </tr>
+                                <tr>
+                                    <td>Fecha de emisión:</td>
+                                    <td><t t-esc="context_timestamp(datetime.datetime.now()).strftime('%d/%m/%Y')"/></td>
+                                </tr>
+                            </table>
+                        </div>
+
+                        <!-- Descripción / Alcance -->
+                        <div class="scope-body">
+                            <h3>Descripción del Alcance</h3>
+                            <div class="scope-description">
+                                <t t-if="task.description">
+                                    <div t-field="task.description"/>
+                                </t>
+                                <t t-else="">
+                                    <p><em>No se ha definido una descripción para esta tarea.</em></p>
+                                </t>
+                            </div>
+                        </div>
+
+                        <!-- Sección de firma - siempre en página nueva para coordinar con sign.item -->
+                        <div class="signature-section" style="margin-top: 0; padding-top: 20px;">
+                            <div class="signature-box">
+                                <div class="signature-line" style="margin-top: 60px;">
+                                    Firma del Cliente<br/>
+                                    <t t-if="task.project_id.partner_id">
+                                        <strong><t t-esc="task.project_id.partner_id.name"/></strong>
+                                    </t>
+                                </div>
+                            </div>
+                            
+                            <!-- <div class="signature-box">
+                                <div class="signature-line">
+                                    Firma Autorizada<br/>
+                                    <strong><t t-esc="task.company_id.name or ''"/></strong>
+                                </div>
+                            </div> -->
+                           
+                        </div>
+
+                        <!-- Aviso -->
+                        <div class="disclaimer">
+                            <strong>Nota:</strong> El presente documento representa el alcance acordado entre el cliente y
+                            <t t-esc="task.company_id.name or ''"/>. Cualquier funcionalidad adicional no contemplada
+                            en esta descripción será objeto de una nueva solicitud de desarrollo.
+                        </div>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+</odoo>

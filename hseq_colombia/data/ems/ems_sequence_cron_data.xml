@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <record id="seq_ems_waste_record" model="ir.sequence">
+            <field name="name">Registro de residuos</field>
+            <field name="code">ems.waste.record</field>
+            <field name="prefix">RES/%(year)s/</field>
+            <field name="padding">5</field>
+            <field name="company_id" eval="False"/>
+        </record>
+        <record id="cron_ems_aspect_review" model="ir.cron">
+            <field name="name">Ambiental ISO 14001: revisión de aspectos ambientales</field>
+            <field name="model_id" ref="model_ems_aspect"/>
+            <field name="state">code</field>
+            <field name="code">model._cron_review_reminder()</field>
+            <field name="interval_number">1</field>
+            <field name="interval_type">days</field>
+        </record>
+        <record id="cron_ems_respel_storage" model="ir.cron">
+            <field name="name">Ambiental ISO 14001: RESPEL próximos a 12 meses de almacenamiento</field>
+            <field name="model_id" ref="model_ems_waste_record"/>
+            <field name="state">code</field>
+            <field name="code">model._cron_storage_limit()</field>
+            <field name="interval_number">1</field>
+            <field name="interval_type">days</field>
+        </record>
+        <record id="cron_ems_monitoring" model="ir.cron">
+            <field name="name">Ambiental ISO 14001: monitoreos ambientales programados</field>
+            <field name="model_id" ref="model_ems_monitoring"/>
+            <field name="state">code</field>
+            <field name="code">model._cron_next_monitoring()</field>
+            <field name="interval_number">1</field>
+            <field name="interval_type">days</field>
+        </record>
+        <record id="cron_ems_emergency_test" model="ir.cron">
+            <field name="name">Ambiental ISO 14001: pruebas de planes de emergencia ambiental</field>
+            <field name="model_id" ref="model_ems_emergency_scenario"/>
+            <field name="state">code</field>
+            <field name="code">model._cron_test_reminder()</field>
+            <field name="interval_number">1</field>
+            <field name="interval_type">days</field>
+        </record>
+    </data>
+</odoo>

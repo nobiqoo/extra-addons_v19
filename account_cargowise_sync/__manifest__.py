@@ -8,6 +8,7 @@
         - Creación de terceros: CargoWise a Odoo.
         - Creación de Factura de Venta: CargoWise a Odoo.
         - Creación de Factura de Compra: CargoWise a Odoo.
+        - Creación de Orden de Compra: CargoWise a Odoo.
         - Sincronización de estados de facturas hacia CargoWise.
         - Campos adicionales de operación logística en account.move.
         - Documentación interactiva disponible en la URL: /account_cargowise_sync/docs/ui
@@ -23,6 +24,7 @@
         'base_automation',
         'l10n_latam_base',
         'account_payment_order',
+        'purchase',
     ],
     'data': [
         'security/ir.model.access.csv',
@@ -38,6 +40,7 @@
         'views/account_journal_views.xml',
         'views/invoice_cw_log_views.xml',
         'views/account_move_views.xml',
+        'views/purchase_order_views.xml',
         'views/cw_template.xml',
     ],
 }

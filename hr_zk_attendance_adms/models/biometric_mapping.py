@@ -22,9 +22,13 @@ class BiometricUserMapping(models.Model):
     def _compute_cast_pin(self):
         for rec in self:
             try:
-                rec.cast_pin = int(rec.device_user_id) if rec.device_user_id and rec.device_user_id.isdigit() else 999999999
+                if rec.device_user_id and rec.device_user_id.isdigit():
+                    val = int(rec.device_user_id)
+                    rec.cast_pin = val if val <= 2147483647 else 2147483647
+                else:
+                    rec.cast_pin = 2147483647
             except Exception:
-                rec.cast_pin = 999999999
+                rec.cast_pin = 2147483647
 
     @api.model
     def is_name_compatible(self, name_device, name_odoo):
@@ -233,8 +237,8 @@ class BiometricUserMapping(models.Model):
                 raise UserError(_("Error al eliminar usuario en biométrico Pull: %s") % e)
             msg = _("Usuario %s eliminado correctamente del biométrico Pull.") % pin
         else:
-            # En ADMS encolamos el comando DATA DELETE user
-            cmd_str = f"DATA DELETE user Pin={pin}"
+            # En ADMS encolamos el comando DATA DELETE user / USERINFO
+            cmd_str = f"DATA DELETE user Pin={pin}" if dev._is_adms_v3_device() else f"DATA DELETE USERINFO PIN={pin}"
             self.env['biometric.device.command'].create({
                 'device_id': dev.id,
                 'command': cmd_str,

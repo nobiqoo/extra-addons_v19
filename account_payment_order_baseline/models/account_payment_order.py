@@ -267,14 +267,17 @@ class AccountPaymentOrder(models.Model):
                     _("There are no transactions on payment order %s.") % order.name
                 )
             # Unreconcile, cancel and delete existing account payments
-            if order.payment_mode_id.combined_move_account_payment_order and order.move_ids:
+            is_combined_move = order.payment_mode_id.combined_move_account_payment_order
+            if is_combined_move and order.move_ids:
                 order.move_ids.button_draft()
                 order.move_ids.button_cancel()
-                for move in order.move_ids.filtered(lambda m: m.state == 'cancel'):
-                    move.line_ids.unlink()
             order.payment_ids.action_draft()
             order.payment_ids.action_cancel()
             order.payment_ids.unlink()
+            # Always clear cancelled moves.
+            for move in order.move_ids.filtered(lambda m: m.state == 'cancel'):
+                move.line_ids.unlink()
+                move.unlink()
             # Prepare account payments from the payment lines
             payline_err_text = []
             group_paylines = {}  # key = hashcode
@@ -350,67 +353,91 @@ class AccountPaymentOrder(models.Model):
                     )
                 payment_vals.append(
                     paydict["paylines"]._prepare_account_payment_vals())
-            new_payments = self.env["account.payment"].create(payment_vals)
-            if order.payment_mode_id.combined_move_account_payment_order:
-                """ If the payment mode of the order has the option to combine accounting
-                    flows, generate the (draft) journal entry of each new payment so their
-                    lines can be merged into a single combined entry, instead of leaving one
-                    entry per payment. The individual entries are kept in draft (never
-                    posted) and are discarded later on, in generated2uploaded().
-                """
-                new_payments._generate_journal_entry()
-                if order.move_ids:
-                    debit_line_vals_list = []
-                    total_credit = 0
-                    total_currency_credit = 0
-                    credit_line_vals = None
-
-                    for move in order.move_ids:
-                        for line in move.line_ids:
-                            if line.debit > 0:
-                                debit_line_vals_list.append((0, 0, {
-                                    'account_id': line.account_id.id,
-                                    'debit': line.debit,
-                                    'credit': 0,
-                                    'name': line.name,
-                                    'partner_id': line.partner_id.id,
-                                    'currency_id': line.currency_id.id,
-                                    'amount_currency': line.amount_currency,
-                                }))
-                            else:
-                                total_credit += line.credit
-                                total_currency_credit += line.amount_currency
-                                if not credit_line_vals:
-                                    credit_line_vals = {
-                                        'account_id': line.account_id.id,
-                                        'debit': 0,
-                                        'credit': 0,
-                                        'name': line.name,
-                                        'partner_id': line.partner_id.id,
-                                        'currency_id': line.currency_id.id,
-                                        'amount_currency': 0,
-                                    }
-
-                    if credit_line_vals:
-                        credit_line_vals['credit'] = total_credit
-                        credit_line_vals['amount_currency'] = total_currency_credit
-                        debit_line_vals_list.append((0, 0, credit_line_vals))
-
-                    if debit_line_vals_list:
-                        combined_move_vals = {
-                            'date': order.move_ids[0].date,
-                            'ref': order.move_ids[0].ref,
-                            'journal_id': order.move_ids[0].journal_id.id,
-                            'company_id': order.move_ids[0].company_id.id,
-                            'currency_id': order.move_ids[0].currency_id.id,
-                            'partner_id': False,
-                            'line_ids': debit_line_vals_list,
-                        }
-                        combined_move = self.env['account.move'].create(
-                            combined_move_vals)
-                        order.move_ids = [(6, 0, [combined_move.id])]
+            if not is_combined_move:
+                self.env["account.payment"].create(payment_vals)
+            elif payment_vals:
+                # Combined entry: no account.payment records are created, only
+                # the journal entry is generated from the payment values.
+                order._create_combined_move(payment_vals)
         self.write({"state": "open"})
         return True
+
+    def _get_combined_counterpart_account_id(self):
+        """Bank / transit account used on the counterpart line of the
+        combined journal entry."""
+        self.ensure_one()
+        payment_method = self.payment_mode_id.payment_method_id
+        company = self.journal_id.company_id
+        if self.payment_type == 'outbound':
+            if company.payments_from_the_journal:
+                return self.journal_id.default_account_id.id
+            return self.journal_id.outbound_payment_method_line_ids.filtered(
+                lambda x: x.payment_method_id == payment_method
+            ).payment_account_id[:1].id
+        if company.charges_from_the_journal:
+            return self.journal_id.default_account_id.id
+        return self.journal_id.inbound_payment_method_line_ids.filtered(
+            lambda x: x.payment_method_id == payment_method
+        ).payment_account_id[:1].id
+
+    def _create_combined_move(self, payment_vals):
+        """Create the single (draft) journal entry of a combined order from
+        the values of the payments that would otherwise be created."""
+        self.ensure_one()
+        company = self.company_id
+        company_currency = company.currency_id
+        is_outbound = self.payment_type == 'outbound'
+        counterpart_account_id = self._get_combined_counterpart_account_id()
+        if not counterpart_account_id:
+            raise UserError(
+                _("The account for %s could not be found.\n"
+                  "Check the journal configuration.")
+                % (_("outgoing payments") if is_outbound
+                   else _("incoming payments"))
+            )
+        move_date = self.order_date or fields.Date.context_today(self)
+        line_vals_list = []
+        total_company = 0.0
+        total_currency = 0.0
+        for vals in payment_vals:
+            currency = self.env['res.currency'].browse(vals['currency_id'])
+            amount_fc = vals['amount']
+            amount_cc = currency._convert(
+                amount_fc, company_currency, company, move_date)
+            partner = self.env['res.partner'].browse(vals['partner_id'])
+            line_vals_list.append((0, 0, {
+                'account_id': vals['destination_account_id'],
+                'debit': amount_cc if is_outbound else 0.0,
+                'credit': 0.0 if is_outbound else amount_cc,
+                'name': (vals.get('payment_reference') or vals.get('memo')
+                         or partner.name or self.name),
+                'partner_id': partner.id or False,
+                'currency_id': currency.id,
+                'amount_currency': amount_fc if is_outbound else -amount_fc,
+            }))
+            total_company += amount_cc
+            total_currency += amount_fc
+        counterpart_currency_id = payment_vals[0]['currency_id']
+        line_vals_list.append((0, 0, {
+            'account_id': counterpart_account_id,
+            'debit': 0.0 if is_outbound else total_company,
+            'credit': total_company if is_outbound else 0.0,
+            'name': self.name,
+            'partner_id': company.partner_id.id,
+            'currency_id': counterpart_currency_id,
+            'amount_currency': -total_currency if is_outbound else total_currency,
+        }))
+        combined_move = self.env['account.move'].create({
+            'date': move_date,
+            'ref': self.name,
+            'journal_id': self.journal_id.id,
+            'company_id': company.id,
+            'currency_id': company_currency.id,
+            'partner_id': False,
+            'line_ids': line_vals_list,
+        })
+        combined_move.payment_order_id = self
+        return combined_move
 
     def open2generated(self):
         if not self.env.su:
@@ -449,7 +476,12 @@ class AccountPaymentOrder(models.Model):
                     "generated state."
                 ))
         self = self.with_context(allow_order_state_write=_ORDER_STATE_AUTH)
-        if self.payment_mode_id.combined_move_account_payment_order and self.move_ids:
+        if self.payment_mode_id.combined_move_account_payment_order:
+            if not self.move_ids:
+                raise UserError(_(
+                    "There is no journal entry on this payment order, "
+                    "please confirm it again."
+                ))
             # Guard against re-running this on an order that was already
             # processed: nothing below ever marked the order as "uploaded",
             # so a second click on an already-completed order tried to
@@ -469,23 +501,27 @@ class AccountPaymentOrder(models.Model):
             # would no longer find them.
             draft_moves = self.find_draft_moves_linked_to_payments()
 
-            for payment in self.payment_ids:
-
-                payment_lines = payment.payment_line_ids.move_line_id
-
-                combined_move_lines = self.move_ids.line_ids.filtered(
-                    lambda line: line.account_id == payment.destination_account_id and
-                    line.partner_id == payment.partner_id and
-                    not line.reconciled
+            # Reconcile the source lines with the combined entry, per
+            # account and partner.
+            source_lines = self.payment_line_ids.move_line_id
+            for account, partner in {
+                (line.account_id, line.partner_id) for line in source_lines
+            }:
+                invoice_lines = source_lines.filtered(
+                    lambda l, a=account, p=partner:
+                    l.account_id == a and l.partner_id == p
                 )
+                combined_lines = self.move_ids.line_ids.filtered(
+                    lambda l, a=account, p=partner:
+                    l.account_id == a and l.partner_id == p
+                    and not l.reconciled
+                )
+                (invoice_lines + combined_lines).reconcile()
 
-                (payment_lines + combined_move_lines).reconcile()
-
-                # Re-point the payment to the surviving combined move before
-                # its own individual draft entry is discarded below.
-                # Otherwise the payment keeps a non-draft state without any
-                # journal entry, and account.payment._check_move_id() blocks
-                # it from ever being confirmed again.
+            # Orders confirmed before payments stopped being created in
+            # combined mode may still have payments: re-point them to the
+            # surviving combined move so they do not keep a missing entry.
+            for payment in self.payment_ids:
                 payment.move_id = self.move_ids
 
             for move in draft_moves:

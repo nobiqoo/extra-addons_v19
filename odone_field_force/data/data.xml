@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <data noupdate="1">
+        <record id="seq_ff_route" model="ir.sequence">
+            <field name="name">Rutero de fuerza de campo</field>
+            <field name="code">ff.route</field>
+            <field name="prefix">RUT/%(year)s/</field>
+            <field name="padding">4</field>
+            <field name="company_id" eval="False"/>
+        </record>
+        <record id="seq_ff_replenishment" model="ir.sequence">
+            <field name="name">Orden de surtido</field>
+            <field name="code">ff.replenishment</field>
+            <field name="prefix">SUR/</field>
+            <field name="padding">5</field>
+            <field name="company_id" eval="False"/>
+        </record>
+
+        <!-- Motivos -->
+        <record id="reason_closed" model="ff.reason">
+            <field name="name">Punto de venta cerrado</field>
+            <field name="kind">not_done</field>
+            <field name="sequence">10</field>
+        </record>
+        <record id="reason_no_access" model="ff.reason">
+            <field name="name">No permitieron el ingreso</field>
+            <field name="kind">not_done</field>
+            <field name="sequence">20</field>
+        </record>
+        <record id="reason_health" model="ff.reason">
+            <field name="name">Incapacidad o calamidad</field>
+            <field name="kind">not_done</field>
+            <field name="sequence">30</field>
+        </record>
+        <record id="reason_transport" model="ff.reason">
+            <field name="name">Problema de transporte u orden público</field>
+            <field name="kind">not_done</field>
+            <field name="sequence">40</field>
+        </record>
+        <record id="reason_other" model="ff.reason">
+            <field name="name">Otro</field>
+            <field name="kind">not_done</field>
+            <field name="sequence">90</field>
+        </record>
+        <record id="reason_discard_stock" model="ff.reason">
+            <field name="name">El cliente tiene inventario en bodega</field>
+            <field name="kind">discard</field>
+            <field name="sequence">10</field>
+        </record>
+        <record id="reason_discard_no_buy" model="ff.reason">
+            <field name="name">El cliente no compra por ahora</field>
+            <field name="kind">discard</field>
+            <field name="sequence">20</field>
+        </record>
+        <record id="reason_discard_credit" model="ff.reason">
+            <field name="name">Cartera vencida o sin cupo</field>
+            <field name="kind">discard</field>
+            <field name="sequence">30</field>
+        </record>
+
+        <!-- Checklists generales: aplican a los puntos que no tengan uno propio -->
+        <record id="checklist_before_default" model="ff.checklist.template">
+            <field name="name">Cómo encontré el punto de venta</field>
+            <field name="stage">before</field>
+            <field name="min_photos">1</field>
+        </record>
+        <record id="question_before_1" model="ff.checklist.question">
+            <field name="template_id" ref="checklist_before_default"/>
+            <field name="sequence">10</field>
+            <field name="name">¿El producto está exhibido en su espacio asignado?</field>
+            <field name="answer_type">yesno</field>
+        </record>
+        <record id="question_before_2" model="ff.checklist.question">
+            <field name="template_id" ref="checklist_before_default"/>
+            <field name="sequence">20</field>
+            <field name="name">Estado de la exhibición</field>
+            <field name="answer_type">selection</field>
+            <field name="options">Ordenada
+Desordenada
+Sin producto</field>
+        </record>
+        <record id="question_before_3" model="ff.checklist.question">
+            <field name="template_id" ref="checklist_before_default"/>
+            <field name="sequence">30</field>
+            <field name="name">Número de caras de la marca en góndola</field>
+            <field name="answer_type">number</field>
+        </record>
+        <record id="question_before_4" model="ff.checklist.question">
+            <field name="template_id" ref="checklist_before_default"/>
+            <field name="sequence">40</field>
+            <field name="name">Observaciones</field>
+            <field name="answer_type">text</field>
+            <field name="required" eval="False"/>
+        </record>
+
+        <record id="checklist_after_default" model="ff.checklist.template">
+            <field name="name">Cómo entregué el punto de venta</field>
+            <field name="stage">after</field>
+            <field name="min_photos">1</field>
+        </record>
+        <record id="question_after_1" model="ff.checklist.question">
+            <field name="template_id" ref="checklist_after_default"/>
+            <field name="sequence">10</field>
+            <field name="name">¿Surtió la góndola con el inventario del punto?</field>
+            <field name="answer_type">yesno</field>
+        </record>
+        <record id="question_after_2" model="ff.checklist.question">
+            <field name="template_id" ref="checklist_after_default"/>
+            <field name="sequence">20</field>
+            <field name="name">¿Limpió y organizó la exhibición?</field>
+            <field name="answer_type">yesno</field>
+        </record>
+        <record id="question_after_3" model="ff.checklist.question">
+            <field name="template_id" ref="checklist_after_default"/>
+            <field name="sequence">30</field>
+            <field name="name">¿Verificó los precios marcados?</field>
+            <field name="answer_type">yesno</field>
+        </record>
+        <record id="question_after_4" model="ff.checklist.question">
+            <field name="template_id" ref="checklist_after_default"/>
+            <field name="sequence">40</field>
+            <field name="name">Observaciones</field>
+            <field name="answer_type">text</field>
+            <field name="required" eval="False"/>
+        </record>
+
+        <record id="cron_ff_workday_auto_close" model="ir.cron">
+            <field name="name">Fuerza de campo: cerrar jornadas abiertas</field>
+            <field name="model_id" ref="model_ff_workday"/>
+            <field name="state">code</field>
+            <field name="code">model._cron_auto_close()</field>
+            <field name="interval_number">1</field>
+            <field name="interval_type">hours</field>
+        </record>
+    </data>
+
+    <record id="action_ff_create_from_employees" model="ir.actions.server">
+        <field name="name">Crear usuarios de campo</field>
+        <field name="model_id" ref="hr.model_hr_employee"/>
+        <field name="binding_model_id" ref="hr.model_hr_employee"/>
+        <field name="binding_view_types">list,form</field>
+        <field name="group_ids" eval="[(4, ref('group_ff_admin'))]"/>
+        <field name="state">code</field>
+        <field name="code">action = env['ff.field.user'].action_create_from_employees()</field>
+    </record>
+</odoo>

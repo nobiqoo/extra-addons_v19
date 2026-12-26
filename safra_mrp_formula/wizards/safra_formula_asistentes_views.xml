@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_safra_formula_armar_form" model="ir.ui.view">
+        <field name="name">safra.formula.armar.form</field>
+        <field name="model">safra.formula.armar</field>
+        <field name="arch" type="xml">
+            <form string="Armar con listas">
+                <div class="alert alert-info py-2" role="alert">
+                    Elija en las listas <b>qué producto</b> se lleva, <b>cuándo</b> entra y <b>cuánto</b> se consume por persiana.
+                    Abajo ve cómo queda escrita y el resultado con un caso de prueba. La fórmula no cambia hasta pulsar <b>Pasar a la fórmula</b>.
+                </div>
+                <field name="formula_id" invisible="1"/>
+                <field name="sistema_ids" invisible="1"/>
+                <group string="1. Qué producto se lleva">
+                    <field name="producto_modo" widget="radio" nolabel="1" colspan="2"/>
+                    <field name="product_id" invisible="producto_modo != 'fijo'" options="{'no_create': True}"
+                           placeholder="Busque por código o nombre"/>
+                    <field name="grupo_id" invisible="producto_modo != 'grupo'" options="{'no_create': True}"/>
+                    <field name="grupo_segun" invisible="producto_modo != 'grupo'"/>
+                    <field name="grupo_valores" invisible="producto_modo != 'grupo' or not grupo_id" readonly="1"/>
+                    <field name="portal_campo" invisible="producto_modo != 'portal'"/>
+                    <field name="validation_message" invisible="producto_modo != 'validacion'"
+                           placeholder="La persiana no tiene perfil elegido en el portal."/>
+                    <field name="product_expr_libre" invisible="producto_modo != 'libre'"
+                           placeholder="producto('I100002294') if motorizado else grupo('Tubo', tubo)"/>
+                </group>
+                <group string="2. Cuándo entra (Aplica si)">
+                    <field name="condicion_modo" widget="radio" options="{'horizontal': true}" nolabel="1" colspan="2"/>
+                    <field name="unir" widget="radio" options="{'horizontal': true}" invisible="condicion_modo != 'lista'"/>
+                    <field name="condicion_libre" invisible="condicion_modo != 'libre'" placeholder="not motorizado"/>
+                </group>
+                <field name="linea_ids" invisible="condicion_modo != 'lista'" nolabel="1">
+                    <list editable="bottom">
+                        <field name="sequence" widget="handle"/>
+                        <field name="variable"/>
+                        <field name="operador"/>
+                        <field name="valor" placeholder="Cuadrado   ·   R8, R16   ·   2.5"/>
+                        <field name="ayuda" class="text-muted small"/>
+                    </list>
+                </field>
+                <group string="3. Cuánto se consume por persiana" invisible="producto_modo == 'validacion'">
+                    <field name="cant_modo" widget="radio" options="{'horizontal': true}" nolabel="1" colspan="2"/>
+                    <field name="cant_numero" invisible="cant_modo != 'numero'"/>
+                    <label for="cant_base" invisible="cant_modo != 'medida'"/>
+                    <div class="d-flex gap-2" invisible="cant_modo != 'medida'">
+                        <field name="cant_base" style="min-width: 260px;"/>
+                        <field name="cant_op" style="min-width: 140px;"/>
+                        <field name="cant_ajuste" placeholder="0.03 o desc_tubo" invisible="cant_op == 'nada'"/>
+                    </div>
+                    <field name="cant_libre" invisible="cant_modo != 'libre'"
+                           placeholder="max(2, ceil(ancho / 0.65))"/>
+                    <field name="corte_modo"/>
+                </group>
+                <group string="Así queda escrita">
+                    <field name="condicion_txt" readonly="1"/>
+                    <field name="producto_txt" readonly="1" invisible="producto_modo == 'validacion'"/>
+                    <field name="cantidad_txt" readonly="1" invisible="producto_modo == 'validacion'"/>
+                </group>
+                <div class="border rounded p-2 bg-light">
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                        <b>Resultado</b>
+                        <div class="ms-auto d-flex align-items-center gap-2">
+                            <label for="case_id" class="mb-0 small"/>
+                            <field name="case_id" options="{'no_create': True, 'no_open': True}" class="w-auto"/>
+                        </div>
+                    </div>
+                    <field name="vista_previa" nolabel="1" readonly="1"/>
+                </div>
+                <footer>
+                    <button name="action_aplicar" type="object" string="Pasar a la fórmula" class="btn-primary"/>
+                    <button string="Cancelar" special="cancel" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_safra_formula_prompt_form" model="ir.ui.view">
+        <field name="name">safra.formula.prompt.form</field>
+        <field name="model">safra.formula.prompt</field>
+        <field name="arch" type="xml">
+            <form string="Escribir con IA">
+                <div class="alert alert-info py-2 mb-3" role="alert">
+                    <b>1.</b> Escriba en palabras qué debe hacer la fórmula (qué producto, cuándo y cuánto), con los nombres de la pestaña <b>Valores que puede usar</b>.
+                    <b>2.</b> Pulse <b>Copiar instrucción</b> y péguela en la IA que use (ChatGPT, Gemini, Copilot…).
+                    <b>3.</b> Pegue aquí la respuesta completa: Odoo la prueba con los casos y muestra cómo quedaría.
+                    <b>4.</b> Si sale en rojo, pulse <b>Copiar pedido de corrección</b>, péguelo en la misma conversación de la IA y pegue aquí la nueva respuesta.
+                    <b>5.</b> Cuando esté bien, pulse <b>Pasar a la fórmula</b>.
+                </div>
+                <field name="sistema_ids" invisible="1"/>
+                <field name="hay_problemas" invisible="1"/>
+                <field name="producto_dudoso" invisible="1"/>
+                <group>
+                    <field name="formula_id" readonly="1"/>
+                    <field name="case_id" options="{'no_create': True, 'no_open': True}"/>
+                    <field name="solicitud"
+                           placeholder="Ej.: el tubo se lleva del grupo Tubo según el tubo de la persiana; el largo es el ancho menos el descuento del tubo; va a corte con ese largo. Si es motorizada con tubo R8 o R16 no entra."/>
+                </group>
+                <notebook>
+                    <page string="Instrucción para la IA" name="instruccion">
+                        <div class="d-flex align-items-center gap-2 mb-1">
+                            <field name="prompt" widget="CopyClipboardButton" string="Copiar instrucción"/>
+                            <span class="text-muted small">Incluye lo que escribió arriba.</span>
+                        </div>
+                        <div class="border rounded p-2 mb-2 small font-monospace" style="max-height: 260px; overflow-y: auto;">
+                            <field name="prompt" readonly="1" nolabel="1"/>
+                        </div>
+                    </page>
+                    <page string="Valores que puede usar" name="valores">
+                        <div class="small" style="max-height: 320px; overflow-y: auto;">
+                            <field name="valores_html" readonly="1" nolabel="1"/>
+                        </div>
+                    </page>
+                </notebook>
+                <group>
+                    <field name="respuesta" placeholder="APLICA SI:&#10;…&#10;&#10;TIPO DE PRODUCTO:&#10;…&#10;&#10;PRODUCTO:&#10;…&#10;&#10;CANTIDAD:&#10;…"/>
+                </group>
+                <div invisible="not respuesta" class="border rounded p-2 bg-light mb-2">
+                    <b>Así quedaría</b>
+                    <field name="resultado_html" readonly="1" nolabel="1"/>
+                    <div invisible="not producto_dudoso" class="d-flex flex-wrap align-items-center gap-2 mt-2">
+                        <label for="producto_elegido_id" class="fw-bold mb-0"/>
+                        <field name="producto_elegido_id" options="{'no_create': True}" style="min-width: 320px;"
+                               placeholder="Escriba el nombre o el código"/>
+                        <span class="text-muted small">Elíjalo aquí sin volver a la IA; manda sobre el de la respuesta.</span>
+                    </div>
+                    <div invisible="not correccion" class="d-flex align-items-center gap-2 mt-2">
+                        <field name="correccion" widget="CopyClipboardButton" string="Copiar pedido de corrección"/>
+                        <span class="text-muted small">Péguelo en la misma conversación de la IA.</span>
+                    </div>
+                </div>
+                <footer>
+                    <button name="action_aplicar" type="object" string="Pasar a la fórmula" class="btn-primary"
+                            invisible="not respuesta"/>
+                    <button name="action_cerrar" type="object" string="Cerrar" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>

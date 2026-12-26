@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="survey_survey_view_form_requisition" model="ir.ui.view">
+        <field name="name">survey.survey.form.requisition</field>
+        <field name="model">survey.survey</field>
+        <field name="inherit_id" ref="survey.survey_survey_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//page[@name='options']" position="inside">
+                <group string="Requisición de personal" name="personnel_requisition">
+                    <group>
+                        <field name="is_requisition_form"/>
+                        <field name="requisition_team_id" invisible="not is_requisition_form"
+                            required="is_requisition_form" options="{'no_create': True}"/>
+                    </group>
+                    <div class="text-muted" colspan="2" invisible="not is_requisition_form">
+                        Al finalizar el formulario se crean un ticket del equipo y una requisición en Borrador.
+                        Debe tener preguntas obligatorias mapeadas al correo y al documento del solicitante,
+                        al área y al cargo; las demás son opcionales y Recursos Humanos las completa.
+                    </div>
+                </group>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="survey_question_form_requisition" model="ir.ui.view">
+        <field name="name">survey.question.form.requisition</field>
+        <field name="model">survey.question</field>
+        <field name="inherit_id" ref="survey.survey_question_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='question_type']" position="after">
+                <field name="requisition_field_ttype" invisible="1"/>
+                <field name="requisition_field_id" invisible="is_page"
+                    options="{'no_create': True, 'no_open': True}"/>
+                <button name="action_load_requisition_options" type="object" string="Cargar opciones del catálogo"
+                    class="btn-link ps-0" icon="fa-refresh" colspan="2"
+                    invisible="is_page or requisition_field_ttype not in ('selection', 'many2one', 'many2many')"/>
+            </xpath>
+            <xpath expr="//field[@name='suggested_answer_ids']/list/field[@name='value']" position="after">
+                <field name="requisition_record_name" optional="show" string="Registro de la requisición"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

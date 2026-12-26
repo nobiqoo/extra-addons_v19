@@ -17,7 +17,7 @@ class ModelBasicPayslipNovelty(models.AbstractModel):
     _description = 'model.basic.payslip.novelty'
     _order = 'name'
 
-    name = fields.Char(string='Nombre', readonly=True)
+    name = fields.Char(string='Name', readonly=True)
     state = fields.Selection(string='Estado', selection=STATE, default='draft')
 
     contract_id = fields.Many2one(comodel_name='hr.contract', string='Contrato',

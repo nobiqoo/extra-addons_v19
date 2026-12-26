@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_bi_data_source_list" model="ir.ui.view">
+        <field name="name">bi.data.source.list</field>
+        <field name="model">bi.data.source</field>
+        <field name="arch" type="xml">
+            <list decoration-muted="not active">
+                <field name="name"/>
+                <field name="model_id"/>
+                <field name="date_field_id"/>
+                <field name="active" widget="boolean_toggle"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_bi_data_source_form" model="ir.ui.view">
+        <field name="name">bi.data.source.form</field>
+        <field name="model">bi.data.source</field>
+        <field name="arch" type="xml">
+            <form string="Fuente de datos BI">
+                <header>
+                    <button name="action_discover_fields" type="object" string="Preparar todos los campos"
+                            class="btn-primary" icon="fa-magic"/>
+                </header>
+                <sheet>
+                    <widget name="web_ribbon" title="Archivada" bg_color="text-bg-danger" invisible="active"/>
+                    <div class="oe_title"><h1><field name="name" placeholder="Nombre de la fuente"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="active" invisible="1"/>
+                            <field name="model_id" options="{'no_create': True, 'no_open': True}"/>
+                            <field name="model_name" readonly="1"/>
+                            <field name="date_field_id" options="{'no_create': True}"/>
+                            <field name="include_related_fields"/>
+                        </group>
+                        <group>
+                            <field name="domain" widget="domain" options="{'model': 'model_name'}"/>
+                            <field name="description" placeholder="Qué información ofrece esta fuente..."/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Campos permitidos">
+                            <field name="field_ids" context="{'default_source_id': id}">
+                                <list editable="bottom">
+                                    <field name="sequence" widget="handle"/>
+                                    <field name="model_id" column_invisible="True"/>
+                                    <field name="field_id" options="{'no_create': True, 'no_open': True}"/>
+                                    <field name="calculation_kind" readonly="1" optional="show"/>
+                                    <field name="label"/>
+                                    <field name="path" readonly="1"/>
+                                    <field name="field_type" readonly="1"/>
+                                    <field name="role"/>
+                                    <field name="is_related" optional="show"/>
+                                    <field name="formula" optional="hide"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_bi_data_source" model="ir.actions.act_window">
+        <field name="name">Fuentes de datos</field>
+        <field name="res_model">bi.data.source</field>
+        <field name="view_mode">list,form</field>
+    </record>
+</odoo>

@@ -1,14 +1,15 @@
 # -*- coding: utf-8 -*-
 {
-    'name': 'Purchase Import - Flujo de Validación PR',
+    'name': 'Purchase Import - Flujo de Validación PR (obsoleto)',
     'summary': '''
-        Restaura el flujo de validación de importaciones previo (estilo PR)
+        Obsoleto: integrado en purchase_import. Actualícelo y luego desinstálelo.
     ''',
     'description': '''
-        Sobrescribe purchase.import.action_validate() y stock.picking.button_validate()
-        para permitir validar el picking de recepción desde Inventario/Compras
-        (en vez de bloquear y exigir hacerlo desde el registro de importación),
-        cerrando la importación automáticamente cuando ya no queden pickings pendientes.
+        El flujo por recepción (validar la recepción desde Inventario/Compras, estado
+        «Recepción parcial» y cierre al recibir el 100 %) ahora está en purchase_import,
+        en Ajustes > Compras > Importaciones > Flujo de validación.
+        Al actualizar este módulo se activa ese flujo en todas las compañías para conservar
+        el comportamiento; después se puede desinstalar sin perder datos.
     ''',
     'author': 'OdOne S.A.S.',
     'website': 'https://www.odone.com.co/',
@@ -18,5 +19,7 @@
     'depends': [
         'purchase_import',
     ],
-    'data': [],
+    'data': [
+        'data/res_company_data.xml',
+    ],
 }

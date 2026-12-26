@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<odoo>
+    <record id="project_resource_availability_wizard_form_view" model="ir.ui.view">
+        <field name="name">project.resource.availability.wizard.form.view</field>
+        <field name="model">project.resource.availability.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Disponibilidad de recursos">
+                <group>
+                    <group>
+                        <field name="project_id" options="{'no_create': True}"/>
+                        <field name="process_id" options="{'no_create': True}"/>
+                    </group>
+                    <group>
+                        <label for="date_from" string="Rango"/>
+                        <div class="d-flex">
+                            <field name="date_from" class="oe_inline"/>
+                            <i class="fa fa-long-arrow-right mx-2 align-self-center" aria-label="Arrow icon" title="Arrow"/>
+                            <field name="date_to" class="oe_inline"/>
+                        </div>
+                        <field name="required_hours" widget="float_time"/>
+                    </group>
+                </group>
+                <field
+                    name="line_ids"
+                    readonly="1"
+                    invisible="not line_ids"
+                >
+                    <list
+                        decoration-bf="is_top"
+                        decoration-success="is_top"
+                        decoration-muted="not specialty_match"
+                    >
+                        <field name="rank"/>
+                        <field name="is_top" widget="boolean_toggle" optional="show"/>
+                        <field name="employee_id"/>
+                        <field name="employee_process_id" optional="show"/>
+                        <field name="seniority" optional="hide"/>
+                        <field name="hourly_cost" optional="hide"/>
+                        <field name="specialty_match"/>
+                        <field name="capacity" widget="float_time"/>
+                        <field name="occupied" widget="float_time"/>
+                        <field name="free" widget="float_time" decoration-danger="free &lt;= 0"/>
+                        <field name="utilization" widget="percentage_value" decoration-danger="utilization &gt; 100"/>
+                        <field
+                            name="availability"
+                            widget="badge"
+                            decoration-danger="availability in ('overloaded', 'no_room')"
+                            decoration-warning="availability == 'tight'"
+                            decoration-success="availability == 'available'"
+                        />
+                        <field name="resulting_utilization" decoration-danger="overload" optional="show"/>
+                        <field name="overload" optional="show"/>
+                        <field name="feasible" optional="show"/>
+                        <field
+                            name="viability"
+                            widget="badge"
+                            decoration-success="viability == 'viable'"
+                            decoration-warning="viability == 'no_room'"
+                            decoration-muted="viability == 'no_match'"
+                        />
+                        <field name="continuity" optional="hide"/>
+                        <field name="score" optional="hide"/>
+                    </list>
+                </field>
+                <footer>
+                    <button name="action_compute" type="object" string="Calcular" class="btn-primary" data-hotkey="q"/>
+                    <button string="Cerrar" class="btn-secondary" special="cancel" data-hotkey="x"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_project_resource_availability_wizard" model="ir.actions.act_window">
+        <field name="name">Disponibilidad de recursos</field>
+        <field name="res_model">project.resource.availability.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+    <menuitem
+        name="Disponibilidad de recursos"
+        id="menu_planning_resource_availability"
+        parent="planning.planning_menu_reporting"
+        action="action_project_resource_availability_wizard"
+        groups="planning.group_planning_manager,project.group_project_manager"
+        sequence="20"/>
+
+    <menuitem
+        name="Disponibilidad de recursos"
+        id="menu_project_resource_availability"
+        parent="project_odone.menu_task_management"
+        action="action_project_resource_availability_wizard"
+        sequence="10"/>
+</odoo>

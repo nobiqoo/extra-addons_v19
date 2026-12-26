@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="sale_order_line_analytic_assignment_view_list" model="ir.ui.view">
+        <field name="name">sale.order.line.analytic.assignment.list</field>
+        <field name="model">sale.order.line</field>
+        <field name="priority">100</field>
+        <field name="arch" type="xml">
+            <list string="Analytic Assignment" create="0" edit="0" delete="0" decoration-warning="analytic_review_required" decoration-info="analytic_assignment_case == 'manual'">
+                <header>
+                    <button name="action_reset_analytic_assignment" type="object" string="Reset Automatic Assignment" groups="sales_team.group_sale_manager,account.group_account_manager"/>
+                </header>
+                <field name="order_id"/>
+                <field name="create_date" string="Date" optional="hide"/>
+                <field name="salesman_id" widget="many2one_avatar_user"/>
+                <field name="order_partner_id" optional="hide"/>
+                <field name="product_id"/>
+                <field name="categ_id" optional="show"/>
+                <field name="business_line_id"/>
+                <field name="analytic_assignment_case"/>
+                <field name="analytic_review_reason" optional="show"/>
+                <field name="analytic_distribution" widget="analytic_distribution" optional="show" options="{'product_field': 'product_id', 'business_domain': 'sale_order', 'amount_field': 'price_subtotal'}"/>
+                <field name="price_subtotal" sum="Total" optional="show"/>
+                <field name="invoice_status" optional="hide"/>
+                <field name="analytic_review_required" column_invisible="True"/>
+                <field name="currency_id" column_invisible="True"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="sale_order_line_analytic_assignment_view_pivot" model="ir.ui.view">
+        <field name="name">sale.order.line.analytic.assignment.pivot</field>
+        <field name="model">sale.order.line</field>
+        <field name="priority">100</field>
+        <field name="arch" type="xml">
+            <pivot string="Analytic Assignment" sample="1">
+                <field name="business_line_id" type="row"/>
+                <field name="analytic_assignment_case" type="col"/>
+                <field name="price_subtotal" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="sale_order_line_analytic_assignment_view_search" model="ir.ui.view">
+        <field name="name">sale.order.line.analytic.assignment.search</field>
+        <field name="model">sale.order.line</field>
+        <field name="priority">100</field>
+        <field name="arch" type="xml">
+            <search string="Analytic Assignment">
+                <field name="order_id"/>
+                <field name="salesman_id"/>
+                <field name="product_id"/>
+                <field name="categ_id"/>
+                <field name="business_line_id"/>
+                <filter string="To Review" name="to_review" domain="[('analytic_review_required', '=', True)]"/>
+                <filter string="Manual" name="manual" domain="[('analytic_assignment_case', '=', 'manual')]"/>
+                <separator/>
+                <filter string="Single Line" name="case_single" domain="[('analytic_assignment_case', '=', 'single')]"/>
+                <filter string="Cross Match" name="case_cross" domain="[('analytic_assignment_case', '=', 'cross')]"/>
+                <filter string="Priority Resolution" name="case_priority" domain="[('analytic_assignment_case', '=', 'priority')]"/>
+                <filter string="Missing Data" name="case_fallback" domain="[('analytic_assignment_case', '=', 'fallback')]"/>
+                <separator/>
+                <filter string="Confirmed Orders" name="confirmed" domain="[('state', '=', 'sale')]"/>
+                <filter string="Order Date" name="filter_create_date" date="create_date"/>
+                <group>
+                    <filter string="Business Line" name="group_business_line" context="{'group_by': 'business_line_id'}"/>
+                    <filter string="Assignment" name="group_case" context="{'group_by': 'analytic_assignment_case'}"/>
+                    <filter string="Review Reason" name="group_reason" context="{'group_by': 'analytic_review_reason'}"/>
+                    <filter string="Salesperson" name="group_salesman" context="{'group_by': 'salesman_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="sale_order_line_analytic_assignment_action" model="ir.actions.act_window">
+        <field name="name">Analytic Assignment</field>
+        <field name="res_model">sale.order.line</field>
+        <field name="view_mode">list,pivot</field>
+        <field name="domain">[('analytic_assignment_case', '!=', False)]</field>
+        <field name="search_view_id" ref="sale_order_line_analytic_assignment_view_search"/>
+        <field name="view_ids" eval="[Command.clear(),
+            Command.create({'view_mode': 'list', 'view_id': ref('sale_order_line_analytic_assignment_view_list')}),
+            Command.create({'view_mode': 'pivot', 'view_id': ref('sale_order_line_analytic_assignment_view_pivot')})]"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_empty_folder">No sale lines with an automatic cost center yet</p>
+            <p>Sale lines whose salesperson has business lines appear here with the rule applied.</p>
+        </field>
+    </record>
+
+</odoo>

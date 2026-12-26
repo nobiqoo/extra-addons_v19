@@ -14,11 +14,13 @@
         'hr_expense',
         'hr_expense_extract',
         'account_voucher',
-        'account_baseline'
+        'account_baseline',
+        'ai',
     ],
     'data': [
         'security/ir.model.access.csv',
         'data/mail_template_data.xml',
+        'data/hr_expense_advance_approval_data.xml',
         'data/hr_expense_sequence.xml',
         'data/ir_cron_data.xml',
         'wizard/hr_expense_wizard.xml',
@@ -29,8 +31,21 @@
         'views/hr_employee_views.xml',
         'views/hr_expense_advance_views.xml',
         'views/hr_expense_views.xml',
+        'views/hr_expense_sheet_views.xml',
          'views/res_company.xml',
          'views/res_partner_views.xml',
         'security/ir_rule.xml',
+        'security/hr_expense_sheet_security.xml',
+        'data/hr_expense_sheet_migration.xml',
+        'data/hr_expense_ai_data.xml',
+        'views/hr_expense_ai_views.xml',
     ],
+    'assets': {
+        'web.assets_backend': [
+            'hr_expense_baseline/static/src/views/expense_list_sheet.js',
+            'hr_expense_baseline/static/src/views/expense_list_sheet.xml',
+            'hr_expense_baseline/static/src/widgets/expense_receipt_upload.js',
+            'hr_expense_baseline/static/src/widgets/expense_receipt_upload.xml',
+        ],
+    },
 }

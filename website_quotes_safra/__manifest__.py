@@ -22,6 +22,11 @@
         'helpdesk',
         # Datos de despacho (filas 184-188): ciudades por país.
         'base_address_extended',
+        # Campos de despacho (17-dic): transportadora del pedido y de la ciudad.
+        'stock_delivery',
+        # Flujo después de confirmar (17-dic, sección 4): rutero (lotes) y
+        # guías de Coordinadora por lío.
+        'delivery_coordinadora',
     ],
     'data': [
         'security/ir.model.access.csv',
@@ -94,30 +99,48 @@
         'data/safra_ajustes_1415.xml',
         'data/safra_sprint17.xml',
         'data/safra_ajustes_16.xml',
-        'data/safra_ajustes_0911.xml',
-        'data/safra_combinaciones_0911.xml',
-        'data/safra_cierre_0911.xml',
-        # Siempre de último: protege todo lo sembrado.
-        'data/safra_proteger_datos.xml',
         'views/safra_quote_views.xml',
         'views/safra_field_views.xml',
         'views/safra_structure_views.xml',
+        'views/safra_ayuda_formulas.xml',
         'views/safra_validation_views.xml',
         'views/safra_portal_templates.xml',
         'views/product_template_views.xml',
         'views/helpdesk_ticket_views.xml',
         'views/res_config_settings_views.xml',
         'views/sale_order_views.xml',
+        'views/safra_precio_views.xml',
+        'views/safra_despacho_views.xml',
+        'views/safra_logistica_views.xml',
+        'views/safra_logistica_reports.xml',
+        # Sprint 2.1: carga inicial de cobro, variables y precios de ejemplo.
+        'data/safra_precios_21.xml',
+        'data/safra_descuento_orden.xml',
+        'data/safra_exportar.xml',
+        'data/safra_ajustes_0911.xml',
+        'data/safra_combinaciones_0911.xml',
+        'data/safra_cierre_0911.xml',
+        'data/safra_hallazgos_s1.xml',
+        # Campos de despacho, fletes y maquila (documentos de Safra, 17-dic).
+        'data/safra_despacho.xml',
+        'data/safra_logistica.xml',
+        # Siempre de último: protege todo lo sembrado.
+        'data/safra_proteger_datos.xml',
     ],
     'assets': {
         'web.assets_backend': [
             'website_quotes_safra/static/src/js/backend/campo_vacio.js',
+            'website_quotes_safra/static/src/js/backend/lista_aviso.js',
+            'website_quotes_safra/static/src/js/backend/lista_aviso.xml',
+            'website_quotes_safra/static/src/js/backend/valor_defecto.js',
+            'website_quotes_safra/static/src/js/backend/valor_defecto.xml',
         ],
         'web.assets_frontend': [
             'website_quotes_safra/static/src/css/safra_quoter.css',
             'website_quotes_safra/static/src/js/safra_quoter.js',
             'website_quotes_safra/static/src/js/safra_secuencia.js',
             'website_quotes_safra/static/src/js/safra_despacho.js',
+            'website_quotes_safra/static/src/js/safra_cliente.js',
         ],
     },
     'installable': True,

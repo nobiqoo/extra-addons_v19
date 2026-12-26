@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="res_config_settings_view_form_rut" model="ir.ui.view">
+        <field name="name">res.config.settings.view.form.rut</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="base_setup.res_config_settings_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//block[@name='contacts_setting_container']" position="inside">
+                <setting string="Terceros desde el RUT" company_dependent="1"
+                         help="IA que lee los RUT escaneados o lo que el parser no pudo leer (cualquier proveedor), vigencia y formato de la dirección.">
+                    <div class="content-group">
+                        <div class="row mt8">
+                            <label for="rut_ai_connection" string="Conexión de IA" class="col-lg-4 o_light_label"/>
+                            <field name="rut_ai_connection" widget="radio"/>
+                        </div>
+                        <div class="row" invisible="rut_ai_connection != 'odoo'">
+                            <label for="rut_ai_agent_id" string="Agente" class="col-lg-4 o_light_label"/>
+                            <field name="rut_ai_agent_id"/>
+                        </div>
+                        <div invisible="rut_ai_connection != 'compatible'" groups="base.group_system">
+                            <div class="row">
+                                <label for="rut_ai_provider" string="Proveedor" class="col-lg-4 o_light_label"/>
+                                <field name="rut_ai_provider"/>
+                            </div>
+                            <div class="row">
+                                <label for="rut_ai_base_url" string="URL de la API" class="col-lg-4 o_light_label"/>
+                                <field name="rut_ai_base_url" placeholder="https://.../v1"
+                                       required="rut_ai_connection == 'compatible'"/>
+                            </div>
+                            <div class="row">
+                                <label for="rut_ai_model" string="Modelo" class="col-lg-4 o_light_label"/>
+                                <field name="rut_ai_model" placeholder="p. ej. deepseek-chat, mistral-small-latest, gemini-2.5-flash"
+                                       required="rut_ai_connection == 'compatible'"/>
+                            </div>
+                            <div class="row">
+                                <label for="rut_ai_api_key" string="Llave de la API" class="col-lg-4 o_light_label"/>
+                                <field name="rut_ai_api_key" password="True" placeholder="Vacía para Ollama u otro servidor sin llave"/>
+                            </div>
+                        </div>
+                        <div class="mt8">
+                            <button name="action_rut_ai_test" type="object" string="Probar conexión"
+                                    icon="fa-plug" class="btn-link"/>
+                        </div>
+                        <div class="row mt16">
+                            <label for="rut_validity_months" string="Vigencia (meses)" class="col-lg-4 o_light_label"/>
+                            <field name="rut_validity_months"/>
+                        </div>
+                        <div class="row">
+                            <label for="bank_certificate_validity_days" string="Vigencia del certificado bancario (días)" class="col-lg-4 o_light_label"/>
+                            <field name="bank_certificate_validity_days"/>
+                        </div>
+                        <div class="row">
+                            <label for="rut_address_format" string="Formato # y - en la dirección" class="col-lg-4 o_light_label"/>
+                            <field name="rut_address_format"/>
+                        </div>
+                    </div>
+                </setting>
+            </xpath>
+        </field>
+    </record>
+
+</odoo>

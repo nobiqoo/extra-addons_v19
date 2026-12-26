@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="gf_ai_log_view_list" model="ir.ui.view">
+        <field name="name">gf.ai.log.list</field>
+        <field name="model">gf.ai.log</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" decoration-danger="error" decoration-warning="validation == 'warning'">
+                <field name="create_date" string="Fecha"/>
+                <field name="kind"/>
+                <field name="user_id"/>
+                <field name="tool" optional="show"/>
+                <field name="request" optional="show"/>
+                <field name="validation" optional="show"/>
+                <field name="llm_model" optional="show"/>
+                <field name="input_tokens" optional="hide" sum="Total"/>
+                <field name="output_tokens" optional="hide" sum="Total"/>
+                <field name="duration_ms" optional="show"/>
+                <field name="error" column_invisible="True"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="gf_ai_log_view_form" model="ir.ui.view">
+        <field name="name">gf.ai.log.form</field>
+        <field name="model">gf.ai.log</field>
+        <field name="arch" type="xml">
+            <form create="0" edit="0">
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="create_date" string="Fecha"/>
+                            <field name="kind"/>
+                            <field name="user_id"/>
+                            <field name="company_id"/>
+                            <field name="tool"/>
+                        </group>
+                        <group>
+                            <field name="provider"/>
+                            <field name="llm_model"/>
+                            <field name="input_tokens"/>
+                            <field name="output_tokens"/>
+                            <field name="duration_ms"/>
+                            <field name="validation"/>
+                        </group>
+                    </group>
+                    <group>
+                        <field name="request"/>
+                        <field name="params"/>
+                        <field name="result"/>
+                        <field name="unverified" invisible="not unverified"/>
+                        <field name="error" invisible="not error"/>
+                        <field name="conversation"/>
+                        <field name="turn"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="gf_ai_log_view_search" model="ir.ui.view">
+        <field name="name">gf.ai.log.search</field>
+        <field name="model">gf.ai.log</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="request"/>
+                <field name="tool"/>
+                <field name="user_id"/>
+                <field name="turn"/>
+                <filter name="turns" string="Preguntas" domain="[('kind', '=', 'turn')]"/>
+                <filter name="tools" string="Herramientas" domain="[('kind', '=', 'tool')]"/>
+                <filter name="warnings" string="Cifras sin verificar" domain="[('validation', '=', 'warning')]"/>
+                <filter name="errors" string="Errores" domain="[('error', '!=', False)]"/>
+                <group>
+                    <filter name="group_user" string="Usuario" context="{'group_by': 'user_id'}"/>
+                    <filter name="group_month" string="Mes" context="{'group_by': 'create_date:month'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="gf_ai_log_action" model="ir.actions.act_window">
+        <field name="name">Auditoría de la IA</field>
+        <field name="res_model">gf.ai.log</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_turns': 1}</field>
+    </record>
+
+</odoo>

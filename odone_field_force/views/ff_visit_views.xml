@@ -1,0 +1,272 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <record id="view_ff_visit_list" model="ir.ui.view">
+        <field name="name">ff.visit.list</field>
+        <field name="model">ff.visit</field>
+        <field name="arch" type="xml">
+            <list decoration-muted="state == 'cancelled'" decoration-danger="needs_review">
+                <field name="planned_date"/>
+                <field name="field_user_id"/>
+                <field name="partner_id"/>
+                <field name="customer_id" optional="show"/>
+                <field name="checkin_time" optional="show"/>
+                <field name="checkout_time" optional="show"/>
+                <field name="duration_min" optional="show" sum="Total"/>
+                <field name="checkin_distance_m" optional="show"/>
+                <field name="out_of_geofence" optional="show"/>
+                <field name="is_suspicious" optional="show"/>
+                <field name="needs_review" column_invisible="1"/>
+                <field name="review_state" optional="show" widget="badge"
+                       decoration-warning="review_state == 'pending'"
+                       decoration-success="review_state == 'approved'"
+                       decoration-danger="review_state == 'rejected'"/>
+                <field name="state" widget="badge" decoration-success="state == 'done'"
+                       decoration-info="state == 'in_progress'" decoration-danger="state == 'not_done'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_ff_visit_form" model="ir.ui.view">
+        <field name="name">ff.visit.form</field>
+        <field name="model">ff.visit</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_review_approve" type="object" string="Aprobar visita" class="oe_highlight"
+                            invisible="not needs_review" groups="odone_field_force.group_ff_marketing"/>
+                    <button name="action_review_reject" type="object" string="Rechazar visita"
+                            invisible="not needs_review" groups="odone_field_force.group_ff_marketing"/>
+                    <button name="action_open_map" type="object" string="Ver en el mapa" icon="fa-map"/>
+                    <button name="action_cancel" type="object" string="Cancelar" invisible="state != 'planned'"
+                            groups="odone_field_force.group_ff_marketing"/>
+                    <button name="action_reset_planned" type="object" string="Reactivar" invisible="state != 'cancelled'"
+                            groups="odone_field_force.group_ff_marketing"/>
+                    <field name="state" widget="statusbar" statusbar_visible="planned,in_progress,done"/>
+                </header>
+                <sheet>
+                    <field name="needs_review" invisible="1"/>
+                    <widget name="web_ribbon" title="Fuera de geocerca" bg_color="text-bg-warning"
+                            invisible="not out_of_geofence or is_suspicious"/>
+                    <widget name="web_ribbon" title="Sospechosa" bg_color="text-bg-danger"
+                            invisible="not is_suspicious"/>
+                    <div class="oe_title">
+                        <h1><field name="name"/></h1>
+                    </div>
+                    <group>
+                        <group string="Programación">
+                            <field name="partner_id" readonly="state != 'planned'"/>
+                            <field name="customer_id"/>
+                            <field name="field_user_id" readonly="state != 'planned'"/>
+                            <field name="supervisor_id"/>
+                            <field name="planned_date" readonly="state != 'planned'"/>
+                            <field name="route_id" readonly="1"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                        <group string="Revisión">
+                            <field name="is_suspicious"/>
+                            <field name="suspicious_reason" invisible="not is_suspicious"/>
+                            <field name="clock_skew_s" invisible="not clock_skew_s"/>
+                            <field name="review_state"/>
+                            <field name="review_comment" placeholder="Comentario para quien hizo la visita"/>
+                            <field name="received_at"/>
+                        </group>
+                    </group>
+                    <group invisible="state in ('planned', 'cancelled', 'not_done')">
+                        <group string="Check-in">
+                            <field name="checkin_time"/>
+                            <field name="checkin_distance_m"/>
+                            <field name="checkin_distance_app_m"/>
+                            <field name="out_of_geofence"/>
+                            <field name="checkin_accuracy"/>
+                            <field name="checkin_low_accuracy"/>
+                            <label for="checkin_lat" string="Coordenadas"/>
+                            <div><field name="checkin_lat" class="oe_inline"/>, <field name="checkin_lng" class="oe_inline"/></div>
+                        </group>
+                        <group string="Check-out">
+                            <field name="checkout_time"/>
+                            <field name="duration_min"/>
+                            <field name="checkout_distance_m"/>
+                            <field name="checkout_accuracy"/>
+                            <label for="checkout_lat" string="Coordenadas"/>
+                            <div><field name="checkout_lat" class="oe_inline"/>, <field name="checkout_lng" class="oe_inline"/></div>
+                        </group>
+                    </group>
+                    <group string="Visita no realizada" invisible="state != 'not_done'">
+                        <group>
+                            <field name="not_done_reason_id"/>
+                            <field name="not_done_time"/>
+                        </group>
+                        <group>
+                            <field name="not_done_note"/>
+                            <label for="not_done_lat" string="Coordenadas"/>
+                            <div><field name="not_done_lat" class="oe_inline"/>, <field name="not_done_lng" class="oe_inline"/></div>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Fotos antes y después" name="photos">
+                            <div class="row">
+                                <div class="col-12 col-lg-6">
+                                    <h4>Al llegar</h4>
+                                    <field name="photo_before_ids" mode="kanban" readonly="1" nolabel="1">
+                                        <kanban>
+                                            <templates>
+                                                <t t-name="card">
+                                                    <field name="image" widget="image" options="{'img_class': 'w-100'}"/>
+                                                    <div class="text-muted small mt-1">
+                                                        <field name="stage"/> · <field name="taken_at"/>
+                                                    </div>
+                                                </t>
+                                            </templates>
+                                        </kanban>
+                                    </field>
+                                </div>
+                                <div class="col-12 col-lg-6">
+                                    <h4>Al salir</h4>
+                                    <field name="photo_after_ids" mode="kanban" readonly="1" nolabel="1">
+                                        <kanban>
+                                            <templates>
+                                                <t t-name="card">
+                                                    <field name="image" widget="image" options="{'img_class': 'w-100'}"/>
+                                                    <div class="text-muted small mt-1">
+                                                        <field name="stage"/> · <field name="taken_at"/>
+                                                    </div>
+                                                </t>
+                                            </templates>
+                                        </kanban>
+                                    </field>
+                                </div>
+                            </div>
+                        </page>
+                        <page string="Checklist" name="answers">
+                            <field name="answer_ids" readonly="1">
+                                <list>
+                                    <field name="stage"/>
+                                    <field name="question_id"/>
+                                    <field name="value"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Agotados" name="stockouts">
+                            <field name="stockout_ids" readonly="1">
+                                <list>
+                                    <field name="product_id"/>
+                                    <field name="kind"/>
+                                    <field name="qty_to_order"/>
+                                    <field name="note"/>
+                                    <field name="replenishment_id"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Todas las fotos" name="all_photos">
+                            <field name="photo_ids" readonly="1">
+                                <list>
+                                    <field name="stage"/>
+                                    <field name="taken_at"/>
+                                    <field name="lat"/>
+                                    <field name="lng"/>
+                                    <field name="from_gallery"/>
+                                    <field name="image" widget="image" options="{'size': [90, 90]}"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_ff_visit_calendar" model="ir.ui.view">
+        <field name="name">ff.visit.calendar</field>
+        <field name="model">ff.visit</field>
+        <field name="arch" type="xml">
+            <calendar date_start="planned_date" color="field_user_id" mode="week" quick_create="0">
+                <field name="partner_id"/>
+                <field name="field_user_id" filters="1"/>
+                <field name="state"/>
+            </calendar>
+        </field>
+    </record>
+
+    <record id="view_ff_visit_pivot" model="ir.ui.view">
+        <field name="name">ff.visit.pivot</field>
+        <field name="model">ff.visit</field>
+        <field name="arch" type="xml">
+            <pivot string="Cumplimiento del rutero">
+                <field name="field_user_id" type="row"/>
+                <field name="state" type="col"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="view_ff_visit_graph" model="ir.ui.view">
+        <field name="name">ff.visit.graph</field>
+        <field name="model">ff.visit</field>
+        <field name="arch" type="xml">
+            <graph string="Cumplimiento del rutero" type="bar" stacked="1">
+                <field name="field_user_id"/>
+                <field name="state"/>
+            </graph>
+        </field>
+    </record>
+
+    <record id="view_ff_visit_search" model="ir.ui.view">
+        <field name="name">ff.visit.search</field>
+        <field name="model">ff.visit</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="partner_id"/>
+                <field name="customer_id"/>
+                <field name="field_user_id"/>
+                <field name="supervisor_id"/>
+                <filter name="today" string="Hoy"
+                        domain="[('planned_date', '=', context_today().strftime('%Y-%m-%d'))]"/>
+                <filter name="planned_date" string="Fecha planeada" date="planned_date"/>
+                <separator/>
+                <filter name="planned" string="Planeadas" domain="[('state', '=', 'planned')]"/>
+                <filter name="in_progress" string="En curso" domain="[('state', '=', 'in_progress')]"/>
+                <filter name="done" string="Realizadas" domain="[('state', '=', 'done')]"/>
+                <filter name="not_done" string="No realizadas" domain="[('state', '=', 'not_done')]"/>
+                <separator/>
+                <filter name="needs_review" string="Por revisar" domain="[('needs_review', '=', True)]"/>
+                <filter name="out_of_geofence" string="Fuera de geocerca" domain="[('out_of_geofence', '=', True)]"/>
+                <filter name="suspicious" string="Sospechosas" domain="[('is_suspicious', '=', True)]"/>
+                <group>
+                    <filter name="group_user" string="Responsable" context="{'group_by': 'field_user_id'}"/>
+                    <filter name="group_supervisor" string="Supervisor" context="{'group_by': 'supervisor_id'}"/>
+                    <filter name="group_customer" string="Cliente" context="{'group_by': 'customer_id'}"/>
+                    <filter name="group_partner" string="Punto de venta" context="{'group_by': 'partner_id'}"/>
+                    <filter name="group_state" string="Estado" context="{'group_by': 'state'}"/>
+                    <filter name="group_reason" string="Motivo de no realizada" context="{'group_by': 'not_done_reason_id'}"/>
+                    <filter name="group_date" string="Fecha" context="{'group_by': 'planned_date:day'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_ff_visit" model="ir.actions.act_window">
+        <field name="name">Visitas</field>
+        <field name="res_model">ff.visit</field>
+        <field name="view_mode">list,calendar,form,pivot,graph</field>
+        <field name="context">{'search_default_today': 1}</field>
+    </record>
+
+    <record id="action_ff_visit_review" model="ir.actions.act_window">
+        <field name="name">Visitas por revisar</field>
+        <field name="res_model">ff.visit</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_needs_review': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No hay visitas por revisar</p>
+            <p>Aquí llegan las visitas registradas fuera de la geocerca del punto o marcadas
+               como sospechosas por los controles antifraude.</p>
+        </field>
+    </record>
+
+    <record id="action_ff_visit_analysis" model="ir.actions.act_window">
+        <field name="name">Cumplimiento del rutero</field>
+        <field name="res_model">ff.visit</field>
+        <field name="view_mode">pivot,graph,list</field>
+        <field name="domain">[('state', '!=', 'cancelled')]</field>
+    </record>
+</odoo>

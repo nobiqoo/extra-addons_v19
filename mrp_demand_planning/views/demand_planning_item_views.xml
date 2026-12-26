@@ -1,0 +1,234 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="demand_planning_item_view_list" model="ir.ui.view">
+        <field name="name">demand.planning.item.list</field>
+        <field name="model">demand.planning.item</field>
+        <field name="arch" type="xml">
+            <list decoration-danger="health_state == 'blocking'" decoration-warning="health_state == 'warning'">
+                <field name="product_id"/>
+                <field name="warehouse_id" optional="show"/>
+                <field name="categ_id" optional="hide"/>
+                <field name="abc_class"/>
+                <field name="xyz_class"/>
+                <field name="profile_id" optional="show"/>
+                <field name="pattern" optional="show"/>
+                <field name="method_used" optional="show"/>
+                <field name="demand_mean" sum="Total"/>
+                <field name="forecast_next" sum="Total"/>
+                <field name="lt_used" optional="show"/>
+                <field name="safety_stock" sum="Total"/>
+                <field name="reorder_point" optional="show"/>
+                <field name="lot_size" optional="hide"/>
+                <field name="supply_kind" optional="hide"/>
+                <field name="health_state" widget="badge" decoration-success="health_state == 'ok'"
+                       decoration-warning="health_state == 'warning'" decoration-danger="health_state == 'blocking'"/>
+                <field name="peak_pending_count" optional="show"/>
+                <field name="health_sequence" column_invisible="1"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="demand_planning_item_view_form" model="ir.ui.view">
+        <field name="name">demand.planning.item.form</field>
+        <field name="model">demand.planning.item</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_recompute" type="object" string="Recalcular" class="btn-primary"
+                            groups="mrp_demand_planning.group_demand_planner"/>
+                    <button name="action_view_mps" type="object" string="Ver en el MPS" invisible="not mps_schedule_id"/>
+                    <button name="action_open_analysis" type="object" string="Análisis avanzado" icon="fa-area-chart"
+                            invisible="not last_run_id"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_peaks" type="object" class="oe_stat_button" icon="fa-line-chart">
+                            <field name="peak_pending_count" widget="statinfo" string="Picos por revisar"/>
+                        </button>
+                    </div>
+                    <div class="oe_title">
+                        <h1><field name="product_id"/></h1>
+                        <h3><field name="warehouse_id"/></h3>
+                    </div>
+                    <div class="alert alert-warning" role="alert" invisible="health_state == 'ok'">
+                        <strong>Salud de datos: <field name="health_state" readonly="1"/></strong>
+                        <field name="health_issues"/>
+                    </div>
+                    <group>
+                        <group string="Perfil">
+                            <field name="profile_id"/>
+                            <field name="profile_origin"/>
+                            <field name="abc_class"/>
+                            <field name="xyz_class"/>
+                            <field name="planner_id"/>
+                        </group>
+                        <group string="Demanda">
+                            <field name="pattern"/>
+                            <field name="demand_mean"/>
+                            <field name="demand_std"/>
+                            <field name="forecast_next"/>
+                            <field name="forecast_total"/>
+                            <field name="qty_available"/>
+                            <field name="coverage_days"/>
+                        </group>
+                        <group string="Lead time">
+                            <field name="supply_kind"/>
+                            <field name="vendor_id" invisible="supply_kind != 'purchase'"/>
+                            <field name="lt_theoretical"/>
+                            <field name="lt_real_mean"/>
+                            <field name="lt_real_std"/>
+                            <field name="lt_used"/>
+                            <field name="lt_cumulative"/>
+                            <field name="lt_alert" invisible="1"/>
+                        </group>
+                        <group string="Reabastecimiento">
+                            <field name="safety_stock"/>
+                            <field name="reorder_point"/>
+                            <field name="lot_size"/>
+                            <field name="demand_lt_forecast"/>
+                            <field name="min_qty"/>
+                            <field name="max_qty"/>
+                            <field name="mps_schedule_id" invisible="not mps_schedule_id"/>
+                            <field name="orderpoint_id" invisible="not orderpoint_id"/>
+                            <field name="published_run_id"/>
+                            <field name="published_on"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Método" name="method">
+                            <group>
+                                <group>
+                                    <field name="method_used"/>
+                                    <field name="method_reason"/>
+                                    <field name="method_fixed"/>
+                                </group>
+                                <group>
+                                    <field name="adi"/>
+                                    <field name="cv2"/>
+                                    <field name="last_run_id"/>
+                                </group>
+                            </group>
+                            <field name="ranking_html" nolabel="1"/>
+                        </page>
+                        <page string="Cálculo" name="calculation">
+                            <field name="calculation" nolabel="1" class="font-monospace"/>
+                            <field name="minmax_calculation" nolabel="1" class="font-monospace" invisible="not minmax_calculation"/>
+                            <field name="mps_consumption" nolabel="1" class="font-monospace" invisible="not mps_consumption"/>
+                        </page>
+                        <page string="Historia" name="history">
+                            <field name="history_ids" readonly="1">
+                                <list decoration-warning="is_outlier" decoration-info="is_manual">
+                                    <field name="date"/>
+                                    <field name="qty_source" optional="show"/>
+                                    <field name="qty_imported" optional="hide"/>
+                                    <field name="qty_returns" optional="show"/>
+                                    <field name="stockout_days" optional="show"/>
+                                    <field name="qty_lost" optional="show"/>
+                                    <field name="qty_raw"/>
+                                    <field name="qty_clean"/>
+                                    <field name="is_outlier"/>
+                                    <field name="treatment"/>
+                                    <field name="is_manual" column_invisible="1"/>
+                                    <field name="adjust_reason" optional="show"/>
+                                    <button name="action_open_adjust" type="object" icon="fa-pencil" title="Ajustar"
+                                            groups="mrp_demand_planning.group_demand_planner"/>
+                                    <button name="action_reset_adjust" type="object" icon="fa-undo" title="Quitar ajuste"
+                                            invisible="not is_manual" groups="mrp_demand_planning.group_demand_planner"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Pronóstico" name="forecast">
+                            <field name="forecast_ids" readonly="1" domain="[('run_id', '=', last_run_id)]">
+                                <list>
+                                    <field name="run_id" optional="hide"/>
+                                    <field name="date"/>
+                                    <field name="qty_low"/>
+                                    <field name="qty_statistical"/>
+                                    <field name="qty_high"/>
+                                    <field name="qty_final"/>
+                                    <field name="published"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="demand_planning_item_view_search" model="ir.ui.view">
+        <field name="name">demand.planning.item.search</field>
+        <field name="model">demand.planning.item</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="product_id"/>
+                <field name="categ_id"/>
+                <field name="warehouse_id"/>
+                <field name="profile_id"/>
+                <filter name="health_issue" string="Con problemas de datos" domain="[('health_state', '!=', 'ok')]"/>
+                <filter name="blocking" string="Bloqueantes" domain="[('health_state', '=', 'blocking')]"/>
+                <filter name="no_profile" string="Sin perfil" domain="[('profile_id', '=', False)]"/>
+                <filter name="lt_alert" string="Lead time desviado" domain="[('leadtime_id.alert', '=', True)]"/>
+                <separator/>
+                <filter name="class_a" string="Clase A" domain="[('abc_class', '=', 'A')]"/>
+                <filter name="mps" string="Por MPS" domain="[('profile_id.planning_mode', '=', 'mps')]"/>
+                <filter name="orderpoint" string="Por mín/máx" domain="[('profile_id.planning_mode', '=', 'orderpoint')]"/>
+                <separator/>
+                <filter name="archived" string="Archivados" domain="[('active', '=', False)]"/>
+                <filter name="group_profile" string="Perfil" context="{'group_by': 'profile_id'}"/>
+                <filter name="group_pattern" string="Patrón" context="{'group_by': 'pattern'}"/>
+                <filter name="group_method" string="Método" context="{'group_by': 'method_used'}"/>
+                <filter name="group_health" string="Salud" context="{'group_by': 'health_state'}"/>
+                <filter name="group_abc" string="ABC" context="{'group_by': 'abc_class'}"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_demand_planning_item" model="ir.actions.act_window">
+        <field name="name">Productos a planear</field>
+        <field name="res_model">demand.planning.item</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Aún no hay productos a planear</p>
+            <p>Se crean al calcular un plan: uno por producto almacenable y almacén, con su perfil efectivo.</p>
+        </field>
+    </record>
+
+    <record id="action_demand_planning_item_health" model="ir.actions.act_window">
+        <field name="name">Salud de datos maestros</field>
+        <field name="res_model">demand.planning.item</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_health_issue': 1, 'search_default_group_health': 1}</field>
+    </record>
+
+    <record id="action_demand_planning_item_export_excel" model="ir.actions.server">
+        <field name="name">Informe Excel del cálculo</field>
+        <field name="model_id" ref="model_demand_planning_item"/>
+        <field name="binding_model_id" ref="model_demand_planning_item"/>
+        <field name="binding_view_types">list,form</field>
+        <field name="state">code</field>
+        <field name="code">action = records.action_export_excel()</field>
+    </record>
+
+    <record id="demand_planning_history_adjust_view_form" model="ir.ui.view">
+        <field name="name">demand.planning.history.adjust.form</field>
+        <field name="model">demand.planning.history.adjust</field>
+        <field name="arch" type="xml">
+            <form>
+                <group>
+                    <field name="history_id" readonly="1"/>
+                    <field name="qty_raw"/>
+                    <field name="qty"/>
+                    <field name="reason"/>
+                </group>
+                <footer>
+                    <button name="action_apply" type="object" string="Ajustar" class="btn-primary"/>
+                    <button special="cancel" string="Cancelar"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+</odoo>

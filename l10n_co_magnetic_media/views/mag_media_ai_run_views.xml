@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="mag_media_ai_run_view_list" model="ir.ui.view">
+        <field name="name">mag.media.ai.run.list</field>
+        <field name="model">mag.media.ai.run</field>
+        <field name="arch" type="xml">
+            <list create="0" decoration-danger="state == 'error'">
+                <field name="create_date"/>
+                <field name="kind"/>
+                <field name="reference"/>
+                <field name="llm_model" optional="show"/>
+                <field name="duration" optional="show"/>
+                <field name="input_tokens" sum="Total" optional="show"/>
+                <field name="output_tokens" sum="Total" optional="show"/>
+                <field name="result_count"/>
+                <field name="discarded_count" optional="show"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="mag_media_ai_run_view_form" model="ir.ui.view">
+        <field name="name">mag.media.ai.run.form</field>
+        <field name="model">mag.media.ai.run</field>
+        <field name="arch" type="xml">
+            <form create="0" edit="0">
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="kind"/>
+                            <field name="reference"/>
+                            <field name="llm_model"/>
+                            <field name="state"/>
+                            <field name="create_uid" string="Usuario"/>
+                        </group>
+                        <group>
+                            <field name="duration"/>
+                            <field name="input_tokens"/>
+                            <field name="output_tokens"/>
+                            <field name="cached_tokens"/>
+                            <field name="result_count"/>
+                            <field name="discarded_count"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Respuesta"><field name="response"/></page>
+                        <page string="Descartados" invisible="not note"><field name="note"/></page>
+                        <page string="Error" invisible="not error"><field name="error"/></page>
+                        <page string="Solicitud" groups="base.group_no_one"><field name="prompt"/></page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="mag_media_ai_run_action" model="ir.actions.act_window">
+        <field name="name">Llamadas al asistente</field>
+        <field name="res_model">mag.media.ai.run</field>
+        <field name="view_mode">list,form</field>
+    </record>
+</odoo>

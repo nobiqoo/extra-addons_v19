@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="safra_travel_policy_view_form" model="ir.ui.view">
+        <field name="name">safra.travel.policy.form</field>
+        <field name="model">safra.travel.policy</field>
+        <field name="arch" type="xml">
+            <form string="Política de viajes">
+                <sheet>
+                    <widget name="web_ribbon" title="Archivada" bg_color="text-bg-danger" invisible="active"/>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1><field name="name" placeholder="Ej.: Política de viajes 2027"/></h1>
+                    </div>
+                    <group>
+                        <group string="Vigencia">
+                            <field name="date_from"/>
+                            <field name="date_to"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="active" invisible="1"/>
+                            <field name="currency_id" invisible="1"/>
+                        </group>
+                        <group string="Anticipación y plazos">
+                            <field name="ticket_notice_days"/>
+                            <field name="advance_notice_days"/>
+                            <field name="legalization_mode"/>
+                            <field name="legalization_days" invisible="legalization_mode != 'business_days'"/>
+                            <field name="approval_reminder_days"/>
+                        </group>
+                        <group string="Combustible y gastos sin factura">
+                            <field name="fuel_km_rate"/>
+                            <field name="fuel_trip_cap"/>
+                            <field name="no_invoice_max"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Topes por cargo y ciudad" name="lines">
+                            <field name="line_ids">
+                                <list editable="bottom">
+                                    <field name="concept"/>
+                                    <field name="job_id" options="{'no_create': True}"/>
+                                    <field name="city"/>
+                                    <field name="amount_min" optional="show"/>
+                                    <field name="amount"/>
+                                    <field name="note" optional="show"/>
+                                    <field name="currency_id" column_invisible="1"/>
+                                </list>
+                            </field>
+                            <div class="text-muted">
+                                Deje vacíos cargo o ciudad para que el tope aplique a todos.
+                                El sistema usa el tope más específico: cargo y ciudad, luego cargo, luego ciudad y por último el general.
+                            </div>
+                        </page>
+                        <page string="Datos de facturación" name="billing">
+                            <field name="billing_info"/>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="safra_travel_policy_view_list" model="ir.ui.view">
+        <field name="name">safra.travel.policy.list</field>
+        <field name="model">safra.travel.policy</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="date_from"/>
+                <field name="date_to"/>
+                <field name="legalization_mode"/>
+                <field name="company_id" groups="base.group_multi_company"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="action_safra_travel_policy" model="ir.actions.act_window">
+        <field name="name">Política de viajes</field>
+        <field name="res_model">safra.travel.policy</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Cree la política de viajes vigente</p>
+            <p>Para cambiar la política, cierre la actual con "Vigente hasta" y cree una nueva:
+               los viajes ya legalizados conservan los valores de su época.</p>
+        </field>
+    </record>
+</odoo>

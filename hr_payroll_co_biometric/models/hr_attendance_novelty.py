@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 from odoo import models, fields, api
+from markupsafe import Markup
 from odoo.exceptions import ValidationError, UserError
 
 NOVELTY_TYPE = [
@@ -103,7 +104,7 @@ class HrAttendanceNovelty(models.Model):
     work_date = fields.Date(string='Fecha', required=True, index=True)
 
     novelty_type = fields.Selection(
-        selection=NOVELTY_TYPE,
+        selection='_selection_novelty_type',
         string='Tipo de Novedad',
         required=True,
         tracking=True,
@@ -160,6 +161,14 @@ class HrAttendanceNovelty(models.Model):
     # Para novedades de compensatorio
     compensatory_date = fields.Date(string='Fecha Compensatorio Sugerida')
 
+    @api.model
+    def _selection_novelty_type(self):
+        # Keep historical codes valid, including during module data loading.
+        types = dict(NOVELTY_TYPE)
+        for record in self.env['hr.attendance.novelty.type'].sudo().search([]):
+            types[record.code] = record.name
+        return list(types.items())
+
     @api.model_create_multi
     def create(self, vals_list):
         for vals in vals_list:
@@ -177,7 +186,21 @@ class HrAttendanceNovelty(models.Model):
             raise UserError(
                 'No se puede editar una novedad de horas extras que ya fue aplicada.'
             )
-        return super().write(vals)
+        changes = {}
+        labels = dict(self._selection_novelty_type())
+        if 'novelty_type' in vals:
+            changes = {rec.id: labels.get(rec.novelty_type, rec.novelty_type)
+                       for rec in self if rec.novelty_type != vals['novelty_type']}
+        result = super().write(vals)
+        for rec in self.filtered(lambda item: item.id in changes):
+            body = Markup('Tipo de novedad de %s: %s → %s. Usuario: %s. Fecha y hora (UTC): %s.') % (
+                rec.name, changes[rec.id], labels.get(rec.novelty_type, rec.novelty_type),
+                self.env.user.display_name, fields.Datetime.now())
+            # Persist immediately, also when edited inline on the attendance form.
+            rec.message_post(body=body)
+            if rec.attendance_record_id:
+                rec.attendance_record_id.message_post(body=body)
+        return result
 
     def unlink(self):
         locked = self.filtered(

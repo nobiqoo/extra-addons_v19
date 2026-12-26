@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- Sesión 3 Colombo, punto 2: búsqueda con filtros opcionales y listados
+         agrupados por clase. Se abre desde Informes → Consulta de listados
+         de clases y desde el botón «Generar Class List» de la pantalla de
+         Hoja de calificaciones. -->
+    <record id="class_search_wizard_view_form" model="ir.ui.view">
+        <field name="name">wk.school.colombo.class.search.wizard.form</field>
+        <field name="model">wk.school.colombo.class.search.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Consulta y listados de clases">
+                <group string="Filtros (vacío = Todos)">
+                    <group>
+                        <field name="teacher_id" placeholder="Todos" options="{'no_create': True, 'no_open': True}"/>
+                        <field name="sede_id" placeholder="Todos" options="{'no_create': True, 'no_open': True}"/>
+                        <field name="modality_id" placeholder="Todos" options="{'no_create': True, 'no_open': True}"/>
+                        <field name="population_type"/>
+                    </group>
+                    <group>
+                        <field name="timeslot_id" placeholder="Todos" options="{'no_create': True, 'no_open': True}"/>
+                        <field name="academic_year_id" placeholder="Todos" options="{'no_create': True, 'no_open': True}"/>
+                        <field name="grade_id" placeholder="Todos" options="{'no_create': True, 'no_open': True}"/>
+                        <field name="populate_class_id" placeholder="Todos"
+                               domain="grade_id and [('grade_id', '=', grade_id)] or []"
+                               options="{'no_create': True, 'no_open': True}"/>
+                        <field name="only_active"/>
+                    </group>
+                </group>
+                <div class="alert alert-info" role="status">
+                    <field name="class_count" class="oe_inline fw-bold"/> clase(s) encontradas.
+                    <field name="info" class="oe_inline" invisible="not info"/>
+                </div>
+                <group string="Columnas del PDF">
+                    <group>
+                        <field name="cut" widget="radio"/>
+                        <field name="show_grades"/>
+                    </group>
+                    <group>
+                        <field name="show_invoice"/>
+                        <field name="show_phone"/>
+                        <field name="show_mobile"/>
+                        <field name="show_email"/>
+                    </group>
+                </group>
+                <separator string="Estudiantes por clase" invisible="not result_line_ids"/>
+                <field name="result_line_ids" nolabel="1" readonly="1"
+                       invisible="not result_line_ids">
+                    <list create="0" delete="0" edit="0">
+                        <field name="class_id"/>
+                        <field name="grade_id"/>
+                        <field name="modality_id"/>
+                        <field name="teacher_id"/>
+                        <field name="schedule"/>
+                        <field name="sede_id"/>
+                        <field name="vat"/>
+                        <field name="student_id"/>
+                        <field name="final_grade"/>
+                        <field name="result" widget="badge"
+                               decoration-success="result == 'pass'"
+                               decoration-danger="result == 'fail'"
+                               decoration-warning="result == 'pending'"/>
+                        <field name="observations" optional="show"/>
+                    </list>
+                </field>
+                <footer>
+                    <button name="action_search" type="object"
+                            string="Consultar" class="btn-primary"/>
+                    <button name="action_generate_pdf" type="object"
+                            string="Generar PDF (horizontal)" class="btn-secondary"/>
+                    <button string="Cerrar" special="cancel" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="class_search_wizard_action" model="ir.actions.act_window">
+        <field name="name">Consulta y listados de clases</field>
+        <field name="res_model">wk.school.colombo.class.search.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+</odoo>

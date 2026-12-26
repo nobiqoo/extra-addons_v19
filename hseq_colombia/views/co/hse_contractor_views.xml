@@ -1,0 +1,300 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_partner_form_hse_contractor" model="ir.ui.view">
+        <field name="name">view_partner_form_hse_contractor</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_partner_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//notebook" position="inside">
+                <page string="SST contratista" name="hse_contractor" groups="hseq_colombia.group_safety_user">
+                    <group>
+                        <group>
+                            <field name="hse_is_contractor"/>
+                            <field name="hse_contractor_state" widget="badge" decoration-success="hse_contractor_state == 'enabled'" decoration-danger="hse_contractor_state == 'blocked'" invisible="not hse_is_contractor"/>
+                            <field name="hse_payment_blocked" invisible="not hse_is_contractor"/>
+                            <field name="hse_contractor_risk_class" invisible="not hse_is_contractor"/>
+                            <field name="hse_sst_contact" invisible="not hse_is_contractor"/>
+                        </group>
+                        <group invisible="not hse_is_contractor">
+                            <field name="hse_contractor_evaluation"/>
+                            <field name="hse_sgsst_score"/>
+                            <field name="hse_sgsst_eval_date"/>
+                            <button name="action_hse_contractor_workers" type="object" class="btn-link" icon="fa-users" string="Trabajadores del contratista"/>
+                        </group>
+                    </group>
+                    <field name="hse_contractor_issues" invisible="not hse_contractor_issues" class="text-danger"/>
+                    <field name="hse_contractor_document_ids" invisible="not hse_is_contractor" context="{'default_partner_id': id}">
+                        <list decoration-danger="status == 'expired'" decoration-warning="status in ('expiring', 'pending')">
+                            <field name="type_id"/>
+                            <field name="number"/>
+                            <field name="period"/>
+                            <field name="issue_date"/>
+                            <field name="expiry_date"/>
+                            <field name="verified"/>
+                            <field name="status" widget="badge"/>
+                        </list>
+                    </field>
+                </page>
+            </xpath>
+        </field>
+    </record>
+    <record id="view_hse_contractor_document_form" model="ir.ui.view">
+        <field name="name">view_hse_contractor_document_form</field>
+        <field name="model">hse.contractor.document</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_verify" type="object" string="Verificar" class="btn-primary" invisible="verified"/>
+                    <button name="action_unverify" type="object" string="Quitar verificación" invisible="not verified"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="type_id"/>
+                            <field name="partner_id"/>
+                            <field name="contractor_worker_id" domain="[('partner_id', '=', partner_id)]" invisible="applies_to == 'company'" required="applies_to == 'worker'"/>
+                            <field name="applies_to" invisible="1"/>
+                            <field name="validity_kind" invisible="1"/>
+                            <field name="number"/>
+                            <field name="issuer_id"/>
+                        </group>
+                        <group>
+                            <field name="issue_date"/>
+                            <field name="period" invisible="validity_kind != 'period'" required="validity_kind == 'period'"/>
+                            <field name="expiry_date"/>
+                            <field name="attachment" filename="attachment_name"/>
+                            <field name="attachment_name" invisible="1"/>
+                            <field name="status" widget="badge"/>
+                            <field name="verified_by"/>
+                            <field name="verified_on"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <field name="notes" placeholder="Observaciones"/>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="view_hse_contractor_document_list" model="ir.ui.view">
+        <field name="name">view_hse_contractor_document_list</field>
+        <field name="model">hse.contractor.document</field>
+        <field name="arch" type="xml">
+            <list decoration-danger="status == 'expired'" decoration-warning="status in ('expiring', 'pending')">
+                <field name="partner_id"/>
+                <field name="contractor_worker_id"/>
+                <field name="type_id"/>
+                <field name="period"/>
+                <field name="expiry_date"/>
+                <field name="verified"/>
+                <field name="status" widget="badge"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_hse_contractor_worker_form" model="ir.ui.view">
+        <field name="name">view_hse_contractor_worker_form</field>
+        <field name="model">hse.contractor.worker</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_register_access" type="object" string="Registrar ingreso" class="btn-primary"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <widget name="web_ribbon" title="Bloqueado" bg_color="text-bg-danger" invisible="state != 'blocked'"/>
+                    <widget name="web_ribbon" title="Habilitado" bg_color="text-bg-success" invisible="state != 'enabled'"/>
+                    <div class="oe_title"><h1><field name="name" placeholder="Nombre completo"/></h1></div>
+                    <div class="alert alert-danger" role="alert" invisible="not issues"><field name="issues"/></div>
+                    <group>
+                        <group string="Identificación">
+                            <field name="identification"/>
+                            <field name="partner_id"/>
+                            <field name="job_title"/>
+                            <field name="phone"/>
+                            <field name="emergency_contact"/>
+                            <field name="contract_end"/>
+                            <field name="valid_until"/>
+                        </group>
+                        <group string="Seguridad social">
+                            <field name="arl_id"/>
+                            <field name="risk_class"/>
+                            <field name="arl_start_date"/>
+                            <field name="eps_name"/>
+                            <field name="pension_fund"/>
+                        </group>
+                        <group string="Inducción y EPP">
+                            <field name="induction_date"/>
+                            <field name="induction_by"/>
+                            <field name="ppe_delivered"/>
+                            <field name="ppe_notes"/>
+                        </group>
+                        <group string="Acceso">
+                            <field name="work_center_ids" widget="many2many_tags"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="active" invisible="1"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Documentos" name="docs">
+                            <field name="document_ids" context="{'default_partner_id': partner_id, 'default_contractor_worker_id': id}">
+                                <list decoration-danger="status == 'expired'" decoration-warning="status in ('expiring', 'pending')">
+                                    <field name="type_id"/>
+                                    <field name="number"/>
+                                    <field name="period"/>
+                                    <field name="expiry_date"/>
+                                    <field name="verified"/>
+                                    <field name="status" widget="badge"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Ingresos" name="access">
+                            <field name="access_ids" readonly="1">
+                                <list decoration-danger="result == 'denied'">
+                                    <field name="date_in"/>
+                                    <field name="date_out"/>
+                                    <field name="work_center_id"/>
+                                    <field name="result" widget="badge"/>
+                                    <field name="reasons"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="view_hse_contractor_worker_list" model="ir.ui.view">
+        <field name="name">view_hse_contractor_worker_list</field>
+        <field name="model">hse.contractor.worker</field>
+        <field name="arch" type="xml">
+            <list decoration-danger="state == 'blocked'" decoration-success="state == 'enabled'">
+                <field name="name"/>
+                <field name="identification"/>
+                <field name="partner_id"/>
+                <field name="job_title"/>
+                <field name="risk_class"/>
+                <field name="valid_until"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_hse_contractor_worker_search" model="ir.ui.view">
+        <field name="name">view_hse_contractor_worker_search</field>
+        <field name="model">hse.contractor.worker</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="identification"/>
+                <field name="partner_id"/>
+                <filter name="inactive" string="Inactivos" domain="[('active', '=', False)]"/>
+                <group><filter name="group_partner" string="Contratista" context="{'group_by': 'partner_id'}"/></group>
+            </search>
+        </field>
+    </record>
+    <record id="view_hse_contractor_access_form" model="ir.ui.view">
+        <field name="name">view_hse_contractor_access_form</field>
+        <field name="model">hse.contractor.access</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_exit" type="object" string="Registrar salida" invisible="date_out or result != 'allowed'"/>
+                </header>
+                <sheet>
+                    <div class="alert alert-success" role="alert" invisible="result != 'allowed'">Ingreso autorizado.</div>
+                    <div class="alert alert-danger" role="alert" invisible="result != 'denied'">Ingreso negado: <field name="reasons"/></div>
+                    <group>
+                        <group>
+                            <field name="contractor_worker_id"/>
+                            <field name="partner_id"/>
+                            <field name="work_center_id"/>
+                        </group>
+                        <group>
+                            <field name="date_in"/>
+                            <field name="date_out"/>
+                            <field name="result"/>
+                            <field name="device_result"/>
+                            <field name="registered_by"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <field name="notes" placeholder="Observaciones"/>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="view_hse_contractor_access_list" model="ir.ui.view">
+        <field name="name">view_hse_contractor_access_list</field>
+        <field name="model">hse.contractor.access</field>
+        <field name="arch" type="xml">
+            <list decoration-danger="result == 'denied'" decoration-warning="mismatch">
+                <field name="date_in"/>
+                <field name="date_out"/>
+                <field name="contractor_worker_id"/>
+                <field name="partner_id"/>
+                <field name="work_center_id"/>
+                <field name="result" widget="badge"/>
+                <field name="mismatch" optional="hide"/>
+                <field name="registered_by" optional="show"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_hse_contractor_document_type_list" model="ir.ui.view">
+        <field name="name">view_hse_contractor_document_type_list</field>
+        <field name="model">hse.contractor.document.type</field>
+        <field name="arch" type="xml">
+            <list editable="bottom">
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="applies_to"/>
+                <field name="validity_kind"/>
+                <field name="validity_months"/>
+                <field name="grace_months"/>
+                <field name="permit_work_type"/>
+                <field name="blocks_access"/>
+                <field name="blocks_payment"/>
+                <field name="legal_reference" optional="show"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_permit_to_work_form_hse_contractor" model="ir.ui.view">
+        <field name="name">view_permit_to_work_form_hse_contractor</field>
+        <field name="model">permit.to.work</field>
+        <field name="inherit_id" ref="hseq_colombia.view_permit_to_work_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='worker_ids']" position="attributes">
+                <attribute name="required">0</attribute>
+            </xpath>
+            <xpath expr="//field[@name='worker_ids']" position="after">
+                <field name="hse_contractor_worker_ids" widget="many2many_tags" invisible="not contractor_id"/>
+            </xpath>
+        </field>
+    </record>
+    <record id="action_hse_contractors" model="ir.actions.act_window">
+        <field name="name">Contratistas</field>
+        <field name="res_model">res.partner</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'default_hse_is_contractor': True, 'default_is_company': True}</field>
+        <field name="domain">[('hse_is_contractor', '=', True)]</field>
+    </record>
+    <record id="action_hse_contractor_worker" model="ir.actions.act_window">
+        <field name="name">Trabajadores de contratistas</field>
+        <field name="res_model">hse.contractor.worker</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <record id="action_hse_contractor_document" model="ir.actions.act_window">
+        <field name="name">Documentos de contratistas</field>
+        <field name="res_model">hse.contractor.document</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <record id="action_hse_contractor_access" model="ir.actions.act_window">
+        <field name="name">Control de ingreso</field>
+        <field name="res_model">hse.contractor.access</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <record id="action_hse_contractor_document_type" model="ir.actions.act_window">
+        <field name="name">Documentos exigidos a contratistas</field>
+        <field name="res_model">hse.contractor.document.type</field>
+        <field name="view_mode">list</field>
+    </record>
+</odoo>

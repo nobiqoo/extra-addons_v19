@@ -20,7 +20,7 @@ class WkSchoolColomboBulkClassWizard(models.TransientModel):
     # Ronda de ajustes post-prueba: catálogo configurable
     # (models/class_modality.py) en vez de un Selection fijo.
     modality_id = fields.Many2one(
-        'wk.school.colombo.class.modality', string="Modalidad", required=True)
+        'wk.school.colombo.class.modality', string="Programa", required=True)
     # Ronda de ajustes post-prueba: catálogo configurable (models/sede.py)
     # en vez de company_id -ya no se usa como "Sede" en la interfaz, pero
     # wk.school.class sigue exigiendo una Compañía real (campo estándar de
@@ -77,14 +77,14 @@ class WkSchoolColomboBulkClassWizard(models.TransientModel):
                     self.modality_id not in line.grade_id.modality_ids
                     or self.sede_id not in line.grade_id.sede_ids):
                 errors.append(_(
-                    "%(label)s: el nivel no está configurado para la "
-                    "modalidad y la sede seleccionadas.") % {'label': label})
+                    "%(label)s: el nivel no está configurado para el "
+                    "programa y la sede seleccionados.") % {'label': label})
             if line.subject_id and (
                     self.modality_id not in line.subject_id.modality_ids
                     or self.sede_id not in line.subject_id.sede_ids):
                 errors.append(_(
-                    "%(label)s: el módulo no está configurado para la "
-                    "modalidad y la sede seleccionadas.") % {'label': label})
+                    "%(label)s: el módulo no está configurado para el "
+                    "programa y la sede seleccionados.") % {'label': label})
         return errors
 
     def action_create_classes(self):

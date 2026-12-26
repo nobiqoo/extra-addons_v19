@@ -86,13 +86,30 @@
                 return '<input type="hidden" name="' + name + '" class="fld-input">' +
                     '<button type="button" class="btn-design-gallery"><i class="fa fa-th"></i> Ver catálogo con imágenes</button>' +
                     (f.code === 'custom_design'
-                        ? '<label class="design-own-check"><input type="checkbox" class="chk-design-own"> Diseño propio (subir mi imagen sin buscar en el catálogo)</label>'
+                        ? '<label class="design-own-check"><input type="checkbox" class="chk-design-own"> Diseño propio (subir mi imagen sin buscar en el catálogo)</label>' +
+                          // Reunión 02-dic: imagen del banco 123RF por su código.
+                          '<label class="design-own-check"><input type="checkbox" class="chk-design-123rf"> Imagen de 123RF (digitar el código de la imagen)</label>'
                         : '') +
                     '<div class="design-preview d-none"><img alt="Diseño elegido"/><span class="dp-name"></span>' +
                     '  <a href="#" class="dp-clear" title="Quitar el diseño elegido">Quitar</a></div>' +
                     '<div class="design-gallery d-none"></div>';
             case 'ref_categoria': // P16/5.1: tabla de productos de la categoría
             case 'selection':
+                // 24-nov (hallazgo R-044): el «Valor por defecto» puede ser el
+                // código de la opción o su nombre / etiqueta («Cabezal
+                // Cuadrado»): se elige la primera opción que coincida.
+                var defectoTomado = false;
+                var esValorDefecto = function (it, def) {
+                    if (defectoTomado || def === undefined || def === null || def === '') return false;
+                    var norm = function (t) { return String(t || '').trim().toLowerCase(); };
+                    var hit = it.value === def || norm(it.value) === norm(def) ||
+                        norm(it.label) === norm(def) || (it.eti && norm(it.eti) === norm(def)) ||
+                        // Hallazgo R-044: «sin» (valor de antes) es la opción «Sin …»
+                        // de Referencias (la línea sin producto).
+                        (norm(def) === 'sin' && !!it.sin);
+                    if (hit) defectoTomado = true;
+                    return hit;
+                };
                 var o = '<option value="">-- Seleccione uno --</option>';
                 (f.options || []).forEach(function (it) {
                     // Fase 5.1: dmax = densidad máxima de tela que soporta el
@@ -110,6 +127,11 @@
                         // Sprint 1.5: opción que depende de otro campo y,
                         // en los rieles desde Referencias, vías y Velcrado.
                         (it.dep ? ' data-dep-field="' + esc(it.dep) + '" data-dep-value="' + esc(it.depv || '') + '"' : '') +
+                        // Tarea 13104 (punto 4): segunda condición (se cumplen las dos).
+                        (it.dep2 ? ' data-dep2-field="' + esc(it.dep2) + '" data-dep2-value="' + esc(it.depv2 || '') + '"' : '') +
+                        // Hallazgo R-034: condiciones de la línea de Referencias
+                        // («Se activa con»: varios campos, se cumplen todos).
+                        (it.conds && it.conds.length ? ' data-conds="' + esc(JSON.stringify(it.conds)) + '"' : '') +
                         (it.canales ? ' data-canales="' + esc(it.canales) + '"' : '') +
                         (it.velcrado ? ' data-velcrado="1"' : '') +
                         (it.fml ? ' data-fml="1"' : '') +
@@ -123,7 +145,7 @@
                         // Acta del 30-oct (Tubo, punto 8): sin existencias, en
                         // gris como las telas.
                         (it.available === 0 ? ' data-sin-stock="1" disabled' : '') +
-                        (it.value === f.default && it.available !== 0 ? ' selected' : '') + '>' +
+                        (esValorDefecto(it, f.default) && it.available !== 0 ? ' selected' : '') + '>' +
                         esc(it.label) + (it.available === 0 ? SIN_STOCK : '') + '</option>';
                 });
                 // Revisión 17-sep: opciones con imagen (aperturas, planos,
@@ -145,7 +167,10 @@
                 var hideSel = mode === 'buttons' || mode === 'list_thumbs' || mode === 'tabla';
                 var selHtml = '<select name="' + name + '" class="form-select fld-input' +
                     (hideSel ? ' sel-img-only' : '') + '"' +
-                    ' data-display="' + mode + '"' + req + '>' + o + '</select>';
+                    ' data-display="' + mode + '"' +
+                    // Tarea 13104: listas que se rearman en el portal (Canal
+                    // del Control) vuelven a tomar el valor por defecto.
+                    (f.default ? ' data-default="' + esc(f.default) + '"' : '') + req + '>' + o + '</select>';
                 if (mode === 'buttons') {
                     selHtml += '<div class="opt-thumbs" data-for="' + name + '">' +
                         (f.options || []).filter(function (it) { return it.value; }).map(function (it) {
@@ -173,11 +198,24 @@
                 return selHtml;
             case 'integer':
             case 'float':
+                // 24-nov (hallazgo R-016): en los sistemas sin tela con máximo
+                // de lamas (rieles armados), «Lamas/Telos Tela 1» es una lista
+                // de 1 al máximo calculado; arranca en el máximo y se puede
+                // escoger uno menor.
+                if (f.code === 'lamas_tela_1' && f.lamas_lista) {
+                    // Mientras no hay máximo, de 1 a 60: así una cotización que
+                    // se edita conserva lo elegido hasta que se calcule.
+                    var opsLamas = '<option value="">Se calcula al digitar ancho y elegir apertura</option>';
+                    for (var nl = 1; nl <= 60; nl++) opsLamas += '<option value="' + nl + '">' + nl + '</option>';
+                    return '<select name="' + name + '" class="form-select fld-input" data-lamas-lista="1"' + req + '>' +
+                        opsLamas + '</select>';
+                }
                 var step = f.type === 'integer' ? '1' : '0.001';
                 var dimClass = (f.code === 'width' || f.code === 'height') ? ' inp-dim' : '';
-                // M² de impresión: calculado (ancho × alto), no digitable.
-                var ro = (f.code === 'print_m2' || f.code === 'ancho_telo' ||
-                    (f.code === 'quantity_lamas' && f.max_lamas)) ? ' readonly' : '';
+                // «Solo lectura» del Catálogo de campos (p. ej. M² de
+                // impresión, calculado); el máximo de lamas calculado sigue
+                // siendo de solo lectura por su condición.
+                var ro = (f.readonly || (f.code === 'quantity_lamas' && f.max_lamas)) ? ' readonly' : '';
                 // Pendientes 24-sep (9.1): el máximo de lamas se calcula
                 // con ancho + apertura — mientras falten, el campo lo dice
                 // en vez de quedar vacío sin explicación.
@@ -204,13 +242,13 @@
                 var listAttr = '';
                 if (f.code === 'location') listAttr = ' list="safra-espacios"';
                 if (f.code === 'sequence_name') listAttr = ' list="safra-secuencias"';
-                // Revisión 17-sep: el Ancho del Telo lo fija la combinación
-                // elegida en la tabla, no se digita.
-                var roChar = f.code === 'ancho_telo' ? ' readonly' : '';
+                // «Solo lectura» del Catálogo de campos (p. ej. el Ancho del
+                // Telo, que lo fija la combinación elegida en la tabla).
+                var roChar = f.readonly ? ' readonly' : '';
                 // 29-sep (16.2): los campos de comentarios se escriben en
                 // área de texto, no en una línea.
                 if ((f.code || '').indexOf('comentario') !== -1 || f.code === 'description') {
-                    return '<textarea name="' + name + '" class="form-control fld-input" rows="2"' + req + ph + '></textarea>';
+                    return '<textarea name="' + name + '" class="form-control fld-input" rows="2"' + req + ph + roChar + '></textarea>';
                 }
                 return '<input type="text" name="' + name + '" class="form-control fld-input" value="' + esc(f.default || '') + '"' + req + ph + listAttr + roChar + '>';
         }
@@ -237,7 +275,11 @@
         // cenefa dividida, corte por paños…).
         if (f.fml) help += '<div class="fml-aviso d-none"></div>';
         var note = f.note ? '<div class="safra-note">' + esc(f.note) + '</div>' : '';
-        var cls = 'safra-row safra-field' + (f.required ? ' req' : '') + (f.highlight ? ' highlight' : '');
+        // «Solo lectura» del Catálogo de campos: marca propia del campo, aparte
+        // de los bloqueos por condición (p. ej. Alineado con Mismo cabezal),
+        // que no la quitan.
+        var cls = 'safra-row safra-field' + (f.required ? ' req' : '') + (f.highlight ? ' highlight' : '') +
+            (f.readonly ? ' fld-solo-lectura' : '');
         return '<div class="' + cls + '"' + dataset + '>' +
             '  <div class="safra-label">' + esc(f.label) + '</div>' +
             '  <div class="safra-control">' + renderControl(f, idx) + help + note + '</div>' +
@@ -286,10 +328,13 @@
             var input = card.querySelector('[name="' + code + '_' + idx + '"]');
             if (!row || !input) return;
             var chk = row.querySelector('.chk-design-own');
+            var chk123 = row.querySelector('.chk-design-123rf');
             var btn = row.querySelector('.btn-design-gallery');
             var own = input.value === 'OTROS';
+            var rf = input.value === '123RF';
             if (chk) chk.checked = own;
-            if (btn && chk) btn.classList.toggle('d-none', own);
+            if (chk123) chk123.checked = rf;
+            if (btn && chk) btn.classList.toggle('d-none', own || rf);
             updateDesignPreview(card, idx, code);
         });
     }
@@ -317,13 +362,19 @@
             updateSummary(card);
         };
 
-        if (chk) {
-            chk.addEventListener('change', function () {
-                btn.classList.toggle('d-none', chk.checked);
+        var chk123 = row.querySelector('.chk-design-123rf');
+        // «Diseño propio» e «Imagen de 123RF» se excluyen: con cualquiera de
+        // los dos no se elige del catálogo.
+        [[chk, 'OTROS', chk123], [chk123, '123RF', chk]].forEach(function (par) {
+            var caja = par[0], valor = par[1], otra = par[2];
+            if (!caja) return;
+            caja.addEventListener('change', function () {
+                if (caja.checked && otra) otra.checked = false;
+                btn.classList.toggle('d-none', caja.checked);
                 gallery.classList.add('d-none');
-                setValue(chk.checked ? 'OTROS' : '');
+                setValue(caja.checked ? valor : '');
             });
-        }
+        });
 
         prev.querySelector('.dp-clear').addEventListener('click', function (e) {
             e.preventDefault();
@@ -342,7 +393,24 @@
                         '<img loading="lazy" src="' + esc(o.img) + '" alt="" onerror="this.closest(\'.dg-item\').remove()"/>' +
                         '<span>' + esc(o.label) + '</span></div>';
                 });
-                gallery.innerHTML = html || '<div class="text-muted small">El catálogo no tiene imágenes.</div>';
+                // R-072: buscador por nombre del diseño (código o descripción).
+                gallery.innerHTML = html
+                    ? '<input type="search" class="form-control form-control-sm dg-buscar" ' +
+                      'placeholder="Buscar diseño por nombre" autocomplete="off"/>' + html +
+                      '<div class="dg-vacio text-muted small d-none">Ningún diseño coincide con la búsqueda.</div>'
+                    : '<div class="text-muted small">El catálogo no tiene imágenes.</div>';
+                var buscar = gallery.querySelector('.dg-buscar');
+                if (buscar) buscar.addEventListener('input', function () {
+                    var q = buscar.value.trim().toLowerCase();
+                    var hay = 0;
+                    gallery.querySelectorAll('.dg-item').forEach(function (it) {
+                        var ok = !q || (it.getAttribute('title') || '').toLowerCase().indexOf(q) !== -1 ||
+                            (it.getAttribute('data-value') || '').toLowerCase().indexOf(q) !== -1;
+                        it.classList.toggle('d-none', !ok);
+                        if (ok) hay++;
+                    });
+                    gallery.querySelector('.dg-vacio').classList.toggle('d-none', !!hay);
+                });
                 gallery.addEventListener('click', function (e) {
                     var item = e.target.closest('.dg-item');
                     if (!item) return;
@@ -357,17 +425,66 @@
     // Diseño personalizado (puntos 10-11): archivo + comentario + análisis
     // de dimensiones en vivo. Visible solo con "Diseño Impresión" activo y
     // tela estampable (mismos mecanismos depends/flag del resto de campos).
-    function designUploadBlock(idx) {
+    // La persiana que viene de una guardada manda de
+    // cuál es («diseno_de_N») y muestra el archivo de diseño que ya tiene: se
+    // conserva si no se adjunta otro.
+    function marcarDisenoGuardado(card) {
+        var idx = card.getAttribute('data-idx');
+        if (!card._disenoDe) return;
+        var hid = card.querySelector('input[name="diseno_de_' + idx + '"]');
+        if (!hid) {
+            hid = document.createElement('input');
+            hid.type = 'hidden';
+            hid.name = 'diseno_de_' + idx;
+            card.appendChild(hid);
+        }
+        hid.value = card._disenoDe;
+        var block = card.querySelector('.safra-design-block');
+        if (!block || !card._disenoNombre) return;
+        var nota = block.querySelector('.design-file-actual');
+        if (!nota) {
+            nota = document.createElement('div');
+            nota.className = 'design-file-actual small text-success mt-1';
+            var fi = block.querySelector('.safra-design-file');
+            fi.parentNode.insertBefore(nota, fi.nextSibling);
+        }
+        nota.textContent = 'Archivo guardado: ' + card._disenoNombre + ' (se conserva si no adjunta otro).';
+    }
+
+    function designUploadBlock(idx, flag) {
         // Ajuste de pruebas (10-sep): el archivo solo aplica al «Diseño
         // propio» (OTROS) — los diseños del catálogo ya tienen su imagen.
+        // Safra (14-dic): la marca de tela es la del campo «Diseño
+        // Personalizado»; en un sistema sin tela no llega y no se exige.
+        var fl = flag ? ' data-flag="' + esc(flag) + '"' : '';
         return '<div class="safra-row safra-field safra-design-block" data-field="design_upload"' +
-            ' data-depends-field="custom_design" data-depends-value="OTROS" data-flag="printable">' +
+            ' data-depends-field="custom_design" data-depends-value="OTROS"' + fl + '>' +
             '  <div class="safra-label">Archivo del diseño</div>' +
             '  <div class="safra-control">' +
             '    <input type="file" name="design_file_' + idx + '" class="form-control safra-design-file" accept=".jpg,.jpeg,.png,.pdf">' +
             '    <span class="safra-help">Adjunte la imagen o PDF del diseño a imprimir (formato de aprobación)</span>' +
             '    <div class="safra-design-analysis"></div>' +
-            '    <textarea name="design_comment_' + idx + '" class="form-control mt-2" rows="2" placeholder="Comentario para el área de diseño (opcional)"></textarea>' +
+            '  </div>' +
+            '  <div class="safra-price"></div>' +
+            '</div>' +
+            // Reunión 02-dic: la imagen de 123RF va por su código (el ID que
+            // muestra la página con la marca de agua); el área de diseño la
+            // busca con él desde el ticket.
+            '<div class="safra-row safra-field" data-field="design_code_123rf"' +
+            ' data-depends-field="custom_design" data-depends-value="123RF"' + fl + '>' +
+            '  <div class="safra-label">Código de la imagen en 123RF <span class="text-danger">*</span></div>' +
+            '  <div class="safra-control">' +
+            '    <input type="text" name="design_code_123rf_' + idx + '" class="form-control" maxlength="40"' +
+            '      autocomplete="off" placeholder="Ej.: 123456789">' +
+            '    <span class="safra-help">Digite el código (ID) que aparece en la página de la imagen en 123rf.com</span>' +
+            '  </div>' +
+            '  <div class="safra-price"></div>' +
+            '</div>' +
+            '<div class="safra-row safra-field" data-field="design_comment"' +
+            ' data-depends-field="custom_design" data-depends-value="OTROS,123RF"' + fl + '>' +
+            '  <div class="safra-label">Comentario para diseño</div>' +
+            '  <div class="safra-control">' +
+            '    <textarea name="design_comment_' + idx + '" class="form-control" rows="2" placeholder="Comentario para el área de diseño (opcional)"></textarea>' +
             '  </div>' +
             '  <div class="safra-price"></div>' +
             '</div>';
@@ -860,10 +977,21 @@
             '<div class="safra-row pi-availrow d-none"><div class="safra-label">Disponibilidad</div>' +
             '  <div class="safra-control safra-availability pi-avail">Disponible</div><div></div></div>' +
             '<div class="safra-row pi-pricerow d-none"><div class="safra-label">Precio Base</div>' +
-            '  <div class="safra-control"></div><div class="safra-price pi-base">$ 0</div></div>' +
+            '  <div class="safra-control"><small class="pi-precio-detalle text-muted"></small></div>' +
+            '  <div class="safra-price pi-base">$ 0</div></div>' +
             '<div class="safra-row pi-discrow d-none"><div class="safra-label">Precio con Descuento</div>' +
             '  <div class="safra-control"><span class="discount-badge pi-discbadge">Descuento 0 %</span></div>' +
-            '  <div class="safra-price pi-final">$ 0</div></div>';
+            '  <div class="safra-price pi-telaneto">$ 0</div></div>' +
+            // 19-nov (Safra): Precio Base y Precio con Descuento son los de la
+            // tela; el total de la persiana (tela + accesorios) va aparte.
+            // 19-nov (Safra): lo que cobra sin campo propio (recargo por tubo,
+            // motor ensamblado…), cada uno en su renglón antes del total.
+            '<div class="pi-sincampo"></div>' +
+            '<div class="safra-row pi-totalrow d-none"><div class="safra-label">Total de la persiana</div>' +
+            '  <div class="safra-control"><small class="pi-totalnota text-muted"></small></div>' +
+            '  <div class="safra-price pi-final">$ 0</div></div>' +
+            '<div class="safra-row pi-desgloserow d-none"><div class="safra-label"></div>' +
+            '  <div class="safra-control pi-desglose"></div><div></div></div>';
     }
 
     function renderConfig(config, idx) {
@@ -892,20 +1020,22 @@
                 f.max_lamas = true;
                 f.max_lamas_texto = config.max_lamas_texto || '';
             }
+            if (f.code === 'lamas_tela_1' && config.max_lamas && config.sin_tela) f.lamas_lista = true;
             if (f.section_code !== prevSection) {
                 // Reunión 28-sep (fila 70): el Mecanismo es un cálculo que se
                 // muestra en la Ficha técnica, después de Motor y Cabezal
                 // (de los que depende). Sin campos propios de Ficha técnica
                 // en el sistema, la sección se abre igual para mostrarlo.
                 if (!mechPlaced && f.section_seq > SECCION_FICHA_SEQ) {
-                    html += '<h3 class="safra-section-title">FICHA TÉCNICA</h3>' + fichaHtml;
+                    html += '<h3 class="safra-section-title safra-section-ficha">FICHA TÉCNICA</h3>' + fichaHtml;
                     mechPlaced = true;
                 }
                 if (prevSection === 'tela' && !lockNotePlaced) {
                     html += '<div class="flow-lock-note d-none"><i class="fa fa-lock"></i> ' + FLOW_LOCK_TELA + '</div>';
                     lockNotePlaced = true;
                 }
-                if (f.section) html += '<h3 class="safra-section-title">' + esc(f.section) + '</h3>';
+                if (f.section) html += '<h3 class="safra-section-title' +
+                    (f.section_code === 'ficha' ? ' safra-section-ficha' : '') + '">' + esc(f.section) + '</h3>';
                 if (f.section_code === 'ficha' && !mechPlaced) {
                     html += fichaHtml;
                     mechPlaced = true;
@@ -915,7 +1045,7 @@
             var htmlF = renderField(f, idx);
             // Puntos 10-11: bloque de subida (archivo con formato de
             // aprobación + comentario) justo debajo del selector de diseño.
-            if (f.code === 'custom_design') htmlF += designUploadBlock(idx);
+            if (f.code === 'custom_design') htmlF += designUploadBlock(idx, f.flag);
             // P19: tabla de combinaciones bajo Cantidad de Lamas.
             // Reunión 24-sep (comentario I23): el orden es Cantidad de
             // Lamas -> Tamaño del Traslape -> Ver combinaciones posibles —
@@ -923,7 +1053,7 @@
             if (f.code === 'tamano_traslape' && hasLamasTable) htmlF += lamasTableBlock(idx);
             html += htmlF;
         });
-        if (!mechPlaced) html += '<h3 class="safra-section-title">FICHA TÉCNICA</h3>' + fichaHtml;
+        if (!mechPlaced) html += '<h3 class="safra-section-title safra-section-ficha">FICHA TÉCNICA</h3>' + fichaHtml;
         html += priceInfoBlock();
         // Comentarios (Safra Express pasó a nivel de pedido, revisión sprint 1).
         // Sprint 1.5 (fila 121): si el sistema tiene el campo del catálogo,
@@ -984,6 +1114,10 @@
             // de fabricación vuelve advertencias las restricciones).
             else if (PEDIDO_CAMPOS.indexOf(key) !== -1) data[key] = value;
         });
+        // El cliente que eligió el asesor: las reglas de exhibición suman
+        // el descuento que ya tiene la tela para ese cliente.
+        var cliente = document.getElementById('safra-cliente-id');
+        if (cliente && cliente.value) data.cliente_id = cliente.value;
         return data;
     }
 
@@ -1002,12 +1136,18 @@
     // regla deja de cumplirse.
     var SEV_ALERT = { error: 'danger', warning: 'warning', info: 'info' };
 
-    function alertasPorSeveridad(issues, texto) {
+    // conEnlace (reunión 02-dic): el mensaje con campo lleva a ese campo.
+    function alertasPorSeveridad(issues, texto, conEnlace) {
         return ['error', 'warning', 'info'].map(function (sev) {
             var items = issues.filter(function (i) { return (SEV_ALERT[i.severity] ? i.severity : 'warning') === sev; });
             if (!items.length) return '';
             return '<div class="alert alert-' + SEV_ALERT[sev] + '"><ul class="mb-0">' +
-                items.map(function (i) { return '<li>' + esc(texto ? texto(i) : i.message) + '</li>'; }).join('') +
+                items.map(function (i) {
+                    var t = texto ? texto(i) : i.message;
+                    // 'pedido': el enlace busca la persiana por su número;
+                    // en la persiana misma ('persiana') no hace falta.
+                    return '<li>' + (conEnlace && i.campo ? enlaceCampo(t, i.campo, conEnlace === 'pedido' ? i.line : 0, i.message) : esc(t)) + '</li>';
+                }).join('') +
                 '</ul></div>';
         }).join('');
     }
@@ -1032,8 +1172,96 @@
         }, 250);
     }
 
+    // Reunión 02-dic: el mensaje de error lleva al campo que hay que
+    // corregir (abre la persiana si está recogida, baja hasta el campo, lo
+    // marca en rojo hasta que se cambie y le pone el cursor). Devuelve false
+    // si el campo no está a la vista (entonces solo baja a la persiana).
+    function irACampo(card, code, mensaje) {
+        if (!card) return false;
+        card.classList.remove('collapsed');
+        var wrap = code && card.querySelector('.safra-field[data-field="' + code + '"]');
+        if (!wrap || wrap.classList.contains('d-none') || wrap.classList.contains('tela-hidden')) {
+            card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            return false;
+        }
+        marcarCampoError(wrap, mensaje);
+        wrap.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        var ctl = wrap.querySelector('input:not([type="hidden"]), select, textarea');
+        if (ctl) {
+            try { ctl.focus({ preventScroll: true }); } catch (e) { /* navegador viejo */ }
+        }
+        return true;
+    }
+
+    // Con mensaje, lo deja debajo del campo para leerlo sin volver abajo.
+    function marcarCampoError(wrap, mensaje) {
+        wrap.classList.add('safra-campo-error');
+        var msg = wrap.querySelector('.safra-campo-msg');
+        if (mensaje) {
+            if (!msg) {
+                msg = document.createElement('div');
+                msg.className = 'safra-campo-msg';
+                (wrap.querySelector('.safra-control') || wrap).appendChild(msg);
+            }
+            msg.textContent = mensaje;
+        }
+        // 03-dic: el error de una validación se puede corregir en otro campo
+        // de la persiana (p. ej. V_DISENO_SELECCION, al marcar «Imagen de
+        // 123RF»): con mensaje, la marca se quita al cambiar cualquier campo
+        // de la persiana; un obligatorio vacío, al llenar ese campo.
+        var donde = (mensaje && wrap.closest('.safra-line')) || wrap;
+        if (wrap._quitaError) {
+            if (wrap._quitaDonde === donde) return;
+            wrap._quitaDonde.removeEventListener('change', wrap._quitaError);
+            wrap._quitaDonde.removeEventListener('input', wrap._quitaError);
+        }
+        wrap._quitaDonde = donde;
+        wrap._quitaError = function () {
+            wrap.classList.remove('safra-campo-error');
+            var m = wrap.querySelector('.safra-campo-msg');
+            if (m) m.remove();
+            wrap._quitaDonde.removeEventListener('change', wrap._quitaError);
+            wrap._quitaDonde.removeEventListener('input', wrap._quitaError);
+            wrap._quitaError = null;
+            wrap._quitaDonde = null;
+        };
+        donde.addEventListener('change', wrap._quitaError);
+        donde.addEventListener('input', wrap._quitaError);
+    }
+
+    // Antes de revisar otra vez la persiana o el pedido se quitan las marcas
+    // anteriores: solo quedan las de los errores que sigan.
+    function limpiarMarcasCampo(raiz) {
+        raiz.querySelectorAll('.safra-campo-error').forEach(function (w) {
+            if (w._quitaError) { w._quitaError(); return; }
+            w.classList.remove('safra-campo-error');
+            var m = w.querySelector('.safra-campo-msg');
+            if (m) m.remove();
+        });
+    }
+
+    // Enlace de un mensaje al campo (o a la persiana, sin campo).
+    function enlaceCampo(texto, code, line, mensaje) {
+        return '<a href="#" class="safra-ir-campo" data-campo="' + esc(code || '') + '"' +
+            (line ? ' data-line="' + esc(line) + '"' : '') +
+            (mensaje ? ' data-msg="' + esc(mensaje) + '"' : '') + '>' + esc(texto) + '</a>';
+    }
+
+    document.addEventListener('click', function (e) {
+        var a = e.target.closest && e.target.closest('.safra-ir-campo');
+        if (!a) return;
+        e.preventDefault();
+        var line = parseInt(a.getAttribute('data-line') || '0', 10);
+        var card = line ? document.querySelectorAll('#safra-quoter-form .safra-line')[line - 1]
+                        : a.closest('.safra-line');
+        var ov = document.getElementById('safra-issues-overlay');
+        if (ov && ov.contains(a)) ov.classList.remove('open');
+        irACampo(card, a.getAttribute('data-campo'), a.getAttribute('data-msg') || '');
+    });
+
     function saveLine(card) {
         var box = card.querySelector('.line-errors');
+        limpiarMarcasCampo(card);
         // Requeridos básicos primero (mismo criterio del navegador)
         var missing = [];
         card.querySelectorAll('[required]').forEach(function (el) {
@@ -1041,25 +1269,33 @@
             var hidden = wrap && (wrap.classList.contains('d-none') || wrap.classList.contains('tela-hidden'));
             if (!hidden && !el.value) {
                 var label = wrap && wrap.querySelector('.safra-label');
-                missing.push(label ? label.textContent.trim() : el.name);
+                missing.push({ texto: label ? label.textContent.trim() : el.name,
+                               code: wrap && wrap.getAttribute('data-field') });
+                if (wrap) marcarCampoError(wrap);
             }
         });
         if (missing.length) {
-            box.innerHTML = '<div class="alert alert-danger">Complete los campos: ' + esc(missing.join(', ')) + '</div>';
-            box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            box.innerHTML = '<div class="alert alert-danger">Complete los campos: ' +
+                missing.map(function (m) { return m.code ? enlaceCampo(m.texto, m.code) : esc(m.texto); }).join(', ') +
+                '</div>';
+            if (!irACampo(card, missing[0].code)) box.scrollIntoView({ behavior: 'smooth', block: 'center' });
             return;
         }
         validateCard(card, function (issues) {
             var errors = issues.filter(function (i) { return i.severity === 'error'; });
-            box.innerHTML = alertasPorSeveridad(issues);
+            box.innerHTML = alertasPorSeveridad(issues, null, 'persiana');
             if (errors.length) {
-                box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                var conCampo = errors.filter(function (i) { return i.campo; })[0];
+                if (!conCampo || !irACampo(card, conCampo.campo, conCampo.message)) box.scrollIntoView({ behavior: 'smooth', block: 'center' });
                 return;
             }
             card.classList.add('line-saved');
             card.classList.add('collapsed');
             updateSummary(card);
             showNextPrompt(card);
+            // «Guardar línea» también guarda el
+            // avance del pedido (antes solo cerraba la persiana en pantalla).
+            guardarAvance(document.getElementById('safra-quoter-form'));
         });
     }
 
@@ -1123,6 +1359,21 @@
         el.textContent = parts.filter(Boolean).join(' · ');
     }
 
+    // Hallazgo R-082: cantidad de persianas de la línea (mínimo 1).
+    function cantidadLinea(card) {
+        var el = card.querySelector('[name="quantity_' + card.getAttribute('data-idx') + '"]');
+        var n = el ? parseInt(el.value, 10) : 1;
+        return n > 0 ? n : 1;
+    }
+    // Los valores de cada campo, por la cantidad de la línea.
+    function porCantidad(valores, cant) {
+        var res = {};
+        Object.keys(valores || {}).forEach(function (k) {
+            res[k] = valores[k] ? Math.round(valores[k]) * cant : valores[k];
+        });
+        return res;
+    }
+
     function updateLineNumbers() {
         document.querySelectorAll('#lines-container .safra-line').forEach(function (c, n) {
             var el = c.querySelector('.line-number');
@@ -1150,6 +1401,15 @@
         set('#total-grand', subtotal + iva);
         var pf = document.getElementById('total-grand');
         if (pf) pf.dataset.price = subtotal + iva;
+        // Safra (17-dic, despacho 1.2): lo que suma Safra Express (ya va en el subtotal).
+        var factor = expressFactor();
+        var expRow = document.getElementById('total-express-row');
+        if (expRow) {
+            expRow.classList.toggle('d-none', factor === 1);
+            set('#total-express', factor === 1 ? 0 : Math.round(subtotal - subtotal / factor));
+        }
+        // El bloque de despacho recalcula el flete con el subtotal.
+        document.dispatchEvent(new CustomEvent('safra:total', { detail: { subtotal: subtotal } }));
     }
 
     function fieldValue(card, code) {
@@ -1177,6 +1437,26 @@
             return v === actual;
         });
         return negado ? !hit : hit;
+    }
+
+    // Dependencias de una opción: la de «Solo con el campo» y, si tiene, la
+    // segunda (tarea 13104, punto 4: p. ej. Bastón con la apertura 1 o 2 y
+    // sin motor). Se cumplen las dos.
+    function opcionDependeOk(card, op) {
+        var ok = [['data-dep-field', 'data-dep-value'], ['data-dep2-field', 'data-dep2-value']].every(function (par) {
+            var campo = op.getAttribute(par[0]);
+            return !campo || dependsMatch(fieldValue(card, campo), op.getAttribute(par[1]),
+                                          fieldRef(card, campo), fieldEti(card, campo));
+        });
+        // Hallazgo R-034: las condiciones de la línea de Referencias.
+        var conds = op.getAttribute('data-conds');
+        if (ok && conds) {
+            try { conds = JSON.parse(conds); } catch (e) { conds = []; }
+            ok = conds.every(function (c) {
+                return dependsMatch(fieldValue(card, c[0]), c[1], fieldRef(card, c[0]), fieldEti(card, c[0]));
+            });
+        }
+        return ok;
     }
 
     // Código de la referencia de la opción elegida en un campo (o '').
@@ -1216,9 +1496,11 @@
     // Telas elegidas en todo el pedido, en orden de las persianas. Con
     // `conColor` cada una va como «Referencia Color» (Tela de Cenefa, fila
     // 90 del Sprint 1.4); sin él, solo la referencia (Tela Cabezal Forrado).
-    function telasDelPedido(conColor) {
+    // Hallazgo R-083: con `card`, solo las telas de esa persiana.
+    function telasDelPedido(conColor, card) {
         var labels = [];
-        document.querySelectorAll('#lines-container .safra-line .sel-fabric').forEach(function (f) {
+        (card || document.getElementById('lines-container') || document)
+            .querySelectorAll(card ? '.sel-fabric' : '.safra-line .sel-fabric').forEach(function (f) {
             if (!f.value) return;
             var label = f.options[f.selectedIndex] && f.options[f.selectedIndex].text;
             if (!label) return;
@@ -1241,7 +1523,9 @@
         // Forrado solo la referencia; Tela de Cenefa referencia y color
         // (Catálogo de campos, «Opciones: telas elegidas»).
         card.querySelectorAll('.sel-telas-pedido').forEach(function (sel) {
-            var labels = telasDelPedido(sel.getAttribute('data-telas-de') !== 'referencia');
+            var de = sel.getAttribute('data-telas-de') || 'color';
+            var labels = telasDelPedido(de.indexOf('referencia') !== 0,
+                                        de === 'referencia' || de === 'color_linea' ? card : null);
             fillSelect(sel, labels, labels.length ? '-- Seleccione la tela --' : '-- Elija primero la tela de la persiana --');
             // Sprint 1.3 (fila 62) y 1.4 (fila 90): al habilitarse, la tela
             // del forrado arranca con la primera del pedido (se puede
@@ -1607,10 +1891,14 @@
         if (!card.querySelector('option[data-fml], .safra-field[data-fml]')) return;
         clearTimeout(card._fmlTimer);
         card._fmlTimer = setTimeout(function () {
+            // 12-nov: si una respuesta llega después de la de una petición más
+            // nueva (servidor lento), se descarta: no debe pisar la vigente.
+            var seq = card._fmlSeq = (card._fmlSeq || 0) + 1;
             rpc('/cotizador/ajax/opciones_formula', {
                 system_id: (card.querySelector('.sel-system') || {}).value || null,
                 campos: camposLinea(card),
             }).then(function (res) {
+                if (seq !== card._fmlSeq) return;
                 card._optFormula = (res && res.opciones) || {};
                 card._optAuto = (res && res.auto) || {};
                 card._optAvisos = (res && res.avisos) || {};
@@ -1839,17 +2127,6 @@
         }
     });
 
-    // Pendientes 24-sep (11.6): con referencia texturizable el campo Color
-    // se oculta (el color base va por debajo); se elige el diseño textura.
-    function syncTexturable(card) {
-        var f = fabricsById[fieldValue(card, 'fabric_id')] || {};
-        var wrapC = card.querySelector('.safra-field[data-field="color_id"]');
-        if (wrapC) {
-            wrapC.dataset.forceHide = f.texturable ? '1' : '0';
-            wrapC.dataset.keepValue = f.texturable ? '1' : '0';
-        }
-    }
-
     // Bloque 3 (acuerdos 17-sep y 28-sep): con «Mismo cabezal» activo el
     // Tipo de Plano y el Segmento son de la secuencia y se diligencian en
     // el configurador — la card los oculta pero conserva sus valores (el
@@ -1866,6 +2143,33 @@
                 wrap.dataset.keepValue = sh.checked ? '1' : '0';
             }
         });
+    }
+
+    // Opciones del Segmento en el catálogo que no son números (p. ej.
+    // Izquierda y Derecha «Solo con» el plano CASA): la lista 1..N se rehace
+    // con cada plano y no debe perderlas. Se guardan las que trajo el
+    // servidor (con su dependencia) y se vuelven a poner.
+    function segmentoExtras(ns) {
+        if (!ns._segExtras) {
+            ns._segExtras = Array.prototype.filter.call(ns.options, function (o) {
+                return o.value && !/^\d+$/.test(o.value);
+            }).map(function (o) { return o.cloneNode(true); });
+        }
+        return ns._segExtras;
+    }
+
+    // Las mismas opciones, ya filtradas por su dependencia con el plano
+    // dado (para el configurador de secuencias, que no usa la card).
+    function segmentoExtrasPara(card, plano) {
+        var idx = card && card.getAttribute('data-idx');
+        var ns = idx && card.querySelector('[name="num_segmento_' + idx + '"]');
+        if (!ns || ns.tagName !== 'SELECT') return [];
+        return segmentoExtras(ns).filter(function (o) {
+            var dep = o.getAttribute('data-dep-field');
+            if (!dep) return true;
+            var actual = dep === 'tipo_plano' ? plano : fieldValue(card, dep);
+            return dependsMatch(actual, o.getAttribute('data-dep-value'), '', '');
+        }).map(function (o) { return { value: o.value, label: o.text }; });
     }
 
     // Reunión 28-sep (fila 112): en una persiana individual el Segmento
@@ -1888,6 +2192,7 @@
             var ons = otra.querySelector('[name="num_segmento_' + oi + '"]');
             if (otp && ons && ons.value && (otp.value || '').toUpperCase() === plano) tomados[ons.value] = true;
         });
+        var extras = segmentoExtras(ns);
         var cur = ns.value;
         var vacio = (ns.options[0] && !ns.options[0].value) ? ns.options[0].text : '-- Seleccione uno --';
         var html = '<option value="">' + esc(vacio) + '</option>';
@@ -1895,7 +2200,18 @@
             if (tomados[i] && String(i) !== cur) continue;
             html += '<option value="' + i + '"' + (String(i) === cur ? ' selected' : '') + '>' + i + '</option>';
         }
+        // Las que no aplican con este plano las oculta evalConditionals
+        // por su dependencia (data-dep-field), como en cualquier lista.
+        extras.forEach(function (o) {
+            if (tomados[o.value] && o.value !== cur) return;
+            var c = o.cloneNode(true);
+            c.hidden = false;
+            c.disabled = false;
+            c.toggleAttribute('selected', o.value === cur);
+            html += c.outerHTML;
+        });
         ns.innerHTML = html;
+        if (cur && ns.value !== cur) ns.value = '';
     }
     function syncSegmentosPedido() {
         document.querySelectorAll('#lines-container .safra-line').forEach(syncSegmentoLinea);
@@ -1915,11 +2231,22 @@
         syncFlowLock(card);
         syncCorteAtravesado(card);
         syncObservacion(card);
-        syncTexturable(card);
         syncPlanoFields(card);
         syncSegmentoLinea(card);
         syncExtraCadena(card);
         var fabFlags = (fabricsById[fieldValue(card, 'fabric_id')]) || {};
+        // Safra (15-dic): un color «No estampable» apaga la marca Estampable
+        // de su referencia (oculta y limpia «Diseño de impresión»).
+        var selColorFlag = card.querySelector('[name="color_id_' + card.getAttribute('data-idx') + '"]');
+        var opColor = selColorFlag && selColorFlag.selectedIndex >= 0 ? selColorFlag.options[selColorFlag.selectedIndex] : null;
+        if (fabFlags.printable && opColor && selColorFlag.value && opColor.getAttribute('data-no-estampable') === '1') {
+            fabFlags = Object.assign({}, fabFlags, { printable: false });
+        }
+        // Safra (21-dic): igual, un color «No texturizable» apaga la marca
+        // Texturizable (oculta y limpia «Diseño de Textura»).
+        if (fabFlags.texturable && opColor && selColorFlag.value && opColor.getAttribute('data-no-texturizable') === '1') {
+            fabFlags = Object.assign({}, fabFlags, { texturable: false });
+        }
         var cleared = false;
         card.querySelectorAll('.safra-field').forEach(function (wrap) {
             var show = true;
@@ -1933,8 +2260,8 @@
             // Revisión 17-sep: al ocultarse un campo, su valor se limpia
             // para que no viajen datos huérfanos de una configuración previa
             // (p. ej. cambiar de tela estampable a una que no lo es).
-            // Pendientes 24-sep (11.6): keepValue preserva el valor de los
-            // campos ocultos por lógica propia (el color base texturizable).
+            // keepValue preserva el valor de los campos ocultos por lógica
+            // propia (el plano de una secuencia).
             if (!show && wrap.dataset.vis === '1' && wrap.dataset.keepValue !== '1') {
                 wrap.querySelectorAll('input, select, textarea').forEach(function (el) {
                     if (el.type === 'checkbox') {
@@ -1990,17 +2317,15 @@
         // en Plano U). Si la elegida deja de aplicar, se borra.
         // Fila 118: las opciones con fórmula se ofrecen según la respuesta
         // del servidor (card._optFormula); mientras no llega, se muestran.
-        var optCleared = false;
+        var optCleared = false, perdidas = [];
         var porFormula = card._optFormula || {};
         // Reunión 15-oct: opciones solo con ciertas telas (fila 50, p. ej.
         // perfiles) o solo con ciertos tubos (fila 68, p. ej. el cabezal
         // cuadrado con R8 y R16); el tubo es el que calculó la ficha técnica.
         var telasLinea = [fieldValue(card, 'fabric_id'), fieldValue(card, 'fabric_id_2')].filter(Boolean);
         var tuboLinea = ((card._tubo && card._tubo.efectivo) || '').trim().toLowerCase();
-        card.querySelectorAll('option[data-dep-field], option[data-fml], option[data-telas], option[data-sin-telas], option[data-tubos]').forEach(function (op) {
-            var depField = op.getAttribute('data-dep-field');
-            var ok = !depField || dependsMatch(fieldValue(card, depField), op.getAttribute('data-dep-value'),
-                                               fieldRef(card, depField), fieldEti(card, depField));
+        card.querySelectorAll('option[data-dep-field], option[data-dep2-field], option[data-conds], option[data-fml], option[data-telas], option[data-sin-telas], option[data-tubos]').forEach(function (op) {
+            var ok = opcionDependeOk(card, op);
             var code = (op.parentNode.name || '').replace(/_\d+$/, '');
             var okFml = true;
             if (ok && op.getAttribute('data-fml') === '1' && porFormula[code]) {
@@ -2030,21 +2355,37 @@
             if (strip) strip.querySelectorAll('.opt-thumb').forEach(function (th) {
                 if (th.getAttribute('data-value') === op.value) th.classList.toggle('d-none', !ok);
             });
-            if (!ok && op.selected && sel.value) { sel.value = ''; optCleared = true; }
+            if (!ok && op.selected && sel.value) {
+                perdidas.push([sel, nombreOpcion(op)]);
+                sel.value = ''; optCleared = true;
+            }
+        });
+        // Hallazgo R-034: si otra opción con el mismo nombre sí aplica (p. ej.
+        // la felpa «Si» que va con el Perfil elegido), queda elegida esa.
+        perdidas.forEach(function (p) {
+            var gemela = Array.prototype.find.call(p[0].options, function (o) {
+                return o.value && !o.hidden && !o.disabled && !o.hasAttribute('data-sin-stock') &&
+                    nombreOpcion(o) === p[1];
+            });
+            if (gemela) p[0].value = gemela.value;
         });
         if (optCleared && !card._safraReeval) {
             card._safraReeval = true;
             try { evalConditionals(card); } finally { card._safraReeval = false; }
+            valorCambioSolo(card);
             return;
         }
         if (aplicarAutoYAvisos(card) && !card._safraReeval) {
             card._safraReeval = true;
             try { evalConditionals(card); } finally { card._safraReeval = false; }
+            valorCambioSolo(card);
             return;
         }
         // Un título de sección se oculta si todos sus campos quedaron ocultos
-        // (ej: DISEÑO DE IMPRESIÓN con una tela no estampable).
-        card.querySelectorAll('.safra-section-title').forEach(function (title) {
+        // (ej: DISEÑO DE IMPRESIÓN con una tela no estampable). 24-nov
+        // (hallazgo R-002): FICHA TÉCNICA siempre se ve, aunque el sistema no
+        // tenga campos en ella: lleva el Producto y la ficha.
+        card.querySelectorAll('.safra-section-title:not(.safra-section-ficha)').forEach(function (title) {
             var el = title.nextElementSibling, any = false;
             while (el && !el.classList.contains('safra-section-title')) {
                 if (el.classList.contains('safra-field') &&
@@ -2063,6 +2404,9 @@
     // gris con «(sin stock)», como las telas, y no se pueden elegir aunque
     // otra regla del formulario las vuelva a habilitar.
     var SIN_STOCK = ' (sin stock)';
+    function nombreOpcion(op) {
+        return op.textContent.replace(SIN_STOCK, '').trim().toLowerCase();
+    }
     function syncSinStock(card) {
         card.querySelectorAll('option[data-sin-stock]').forEach(function (op) {
             op.disabled = true;
@@ -2118,6 +2462,30 @@
         (ultimo.querySelector('.safra-control') || ultimo).appendChild(box);
     }
 
+    // 12-nov: cuando un campo cambia sin que el cliente lo toque (la opción
+    // que se elige sola o la que deja de aplicar), el precio y las fórmulas
+    // de las demás opciones se recalculan como si lo hubiera elegido él (el
+    // bajo falso que se elegía solo no entraba al precio).
+    // El desplegable propio (lista con foto, tabla de dobladillos) y las
+    // miniaturas muestran el valor del select oculto, que cambió sin evento:
+    // se reflejan para que no sigan diciendo «Seleccione uno».
+    function sincronizarImagenes(card) {
+        card.querySelectorAll('.sel-imgdrop').forEach(function (drop) { sidSync(drop); });
+        card.querySelectorAll('.opt-thumbs[data-for]').forEach(function (strip) {
+            var sel = card.querySelector('[name="' + strip.getAttribute('data-for') + '"]');
+            if (!sel) return;
+            strip.querySelectorAll('.opt-thumb').forEach(function (t) {
+                t.classList.toggle('sel', !!sel.value && t.getAttribute('data-value') === sel.value);
+            });
+        });
+    }
+
+    function valorCambioSolo(card) {
+        sincronizarImagenes(card);
+        fetchPriceSoon(card);
+        syncOpcionesFormula(card);
+    }
+
     // Ajustes 20 y 22-oct: la opción que «se elige sola» por su fórmula
     // (riel o cenefa dividida si el ancho supera el máximo, cenefa añadida
     // si supera el rollo) queda elegida y las demás bloqueadas; los avisos
@@ -2154,7 +2522,7 @@
             }
         });
         card.querySelectorAll('select').forEach(function (sel) {
-            if (sel.value || !sel.querySelector('option[data-dep-field]')) return;
+            if (sel.value || !sel.querySelector('option[data-dep-field], option[data-dep2-field], option[data-conds]')) return;
             var wrap = sel.closest('.safra-field');
             if (!wrap || wrap.classList.contains('d-none')) return;
             var libres = Array.prototype.filter.call(sel.options, function (o) {
@@ -2163,7 +2531,8 @@
             // Revisión 30-oct: solo si la que queda depende de otro campo; una
             // opción sin dependencia (Plano U del Riel curvo) no se elige sola
             // porque las demás estén ocultas.
-            if (libres.length === 1 && libres[0].hasAttribute('data-dep-field')) {
+            if (libres.length === 1 && (libres[0].hasAttribute('data-dep-field') || libres[0].hasAttribute('data-dep2-field') ||
+                                        libres[0].hasAttribute('data-conds'))) {
                 sel.value = libres[0].value; cambio = true;
             }
         });
@@ -2188,31 +2557,25 @@
             (colors || []).forEach(function (c) {
                 var off = c.available === false;
                 html += '<option value="' + esc(c.id) + '" data-code="' + esc(c.code || '') + '"' +
+                    (c.ids && c.ids.length > 1 ? ' data-ids="' + esc(c.ids.join(',')) + '"' : '') +
                     (c.obs ? ' data-obs="' + esc(c.obs) + '"' : '') +
+                    (c.no_estampable ? ' data-no-estampable="1"' : '') +
+                    (c.no_texturizable ? ' data-no-texturizable="1"' : '') +
                     (off ? ' disabled' : '') + '>' + esc(c.name) + (off ? ' (sin stock)' : '') + '</option>';
             });
             selColor.innerHTML = html; selColor.disabled = false;
-            // Pendientes 24-sep (11.6): en una referencia texturizable
-            // (Blackout Texturizado) el cliente NO elige color — se toma
-            // automáticamente el color base (primera línea disponible, el
-            // artículo blanco que respalda el stock) y el campo se oculta;
-            // lo que elige es el diseño de textura.
-            var fData = fabricsById[String(fid)] || {};
-            if (fData.texturable && target === 'color_id' && !selColor.value) {
-                var first = Array.prototype.find
-                    ? Array.prototype.find.call(selColor.options, function (o) { return o.value && !o.disabled; })
-                    : null;
-                if (!first) {
-                    for (var i = 0; i < selColor.options.length; i++) {
-                        if (selColor.options[i].value && !selColor.options[i].disabled) { first = selColor.options[i]; break; }
-                    }
-                }
-                if (first) {
-                    selColor.value = first.value;
-                    selColor.dispatchEvent(new Event('change', { bubbles: true }));
-                }
-            }
         }).catch(function () { selColor.innerHTML = '<option value="">Error</option>'; });
+    }
+
+    // 24-nov (hallazgos R-003/R-005/R-011/R-012/R-020): el sistema no tiene
+    // el campo Referencia (rieles armados, motores ensamblados): la persiana
+    // no lleva tela.
+    function sinTela(card) {
+        var cfg = card._safraConfig || {};
+        if (cfg.sin_tela !== undefined) return !!cfg.sin_tela;
+        var idx = card.getAttribute('data-idx');
+        return !!(card.querySelector('.sel-system') || {}).value &&
+            !card.querySelector('[name="fabric_id_' + idx + '"]');
     }
 
     // Producto: nombre calculado (sistema + referencias + colores) y los
@@ -2222,11 +2585,11 @@
         var f = card.querySelector('[name="fabric_id_' + idx + '"]');
         var c = card.querySelector('[name="color_id_' + idx + '"]');
         var pi = card.querySelector('.pi-producto');
-        if (!f || !c || !pi) return;
+        if (!pi || (!sinTela(card) && (!f || !c))) return;
         var sysSel = card.querySelector('.sel-system');
         var sysTxt = sysSel ? (sysSel.options[sysSel.selectedIndex] || {}).text : '';
-        var refTxt = (f.options[f.selectedIndex] || {}).text || '';
-        var colTxt = (c.options[c.selectedIndex] || {}).text || '';
+        var refTxt = f ? ((f.options[f.selectedIndex] || {}).text || '') : '';
+        var colTxt = c ? ((c.options[c.selectedIndex] || {}).text || '') : '';
         // Revisión 17-sep: el producto refleja la combinación completa de
         // telas («… Blackout Melisa Blanco + Ébano Beige»).
         var combos = '';
@@ -2239,7 +2602,9 @@
                 combos += ' + ' + (refN + ' ' + colN).trim();
             }
         }
-        pi.textContent = ('Persiana ' + (sysTxt || '') + ' ' + refTxt + ' ' + colTxt + combos).replace(/\s+/g, ' ').trim();
+        // Sin tela (riel armado, motor ensamblado) el producto es el sistema.
+        pi.textContent = sinTela(card) ? (sysTxt || '').trim()
+            : ('Persiana ' + (sysTxt || '') + ' ' + refTxt + ' ' + colTxt + combos).replace(/\s+/g, ' ').trim();
         var ficha = fichaLimits(card);
         var q = function (sel) { return card.querySelector(sel); };
         if (q('.pi-wmin')) {
@@ -2264,6 +2629,79 @@
         return ficha;
     }
 
+    // Sprint 2 de precios: varios cambios seguidos piden el precio una vez.
+    // 13-nov (Safra): como el portal actual de Safra, cada campo que cobra
+    // muestra a la derecha lo que suma a la persiana (sin Safra Express, que
+    // va sobre el total); se actualiza con cada cambio.
+    function pintarPrecioCampos(card, porCampo, camposPrecio, listas, pcts, notas) {
+        // 19-nov (Safra): el valor de cada campo con su descuento; en la
+        // Referencia, encima, la tela a precio de lista tachada.
+        listas = listas || {};
+        pcts = pcts || {};
+        notas = notas || {};
+        card.querySelectorAll('.safra-price[data-price-for]').forEach(function (el) {
+            var code = el.getAttribute('data-price-for');
+            var cobra = Object.prototype.hasOwnProperty.call(porCampo, code);
+            var txt = cobra ? money(porCampo[code])
+                : (camposPrecio.indexOf(code) !== -1 ? money(0) : '');
+            el.innerHTML = (cobra && listas[code]
+                ? '<span class="price-strike pi-campo-lista">' + esc(money(listas[code])) + '</span>' : '') + esc(txt) +
+                // El % de descuento, si la variable lo muestra.
+                (cobra && pcts[code] ? '<span class="pi-campo-pct">−' + esc(String(pcts[code]).replace('.', ',')) + ' %</span>' : '') +
+                // Hallazgo R-085: por qué baja (p. ej. el motor de la
+                // segunda persiana alineada).
+                (cobra && notas[code] ? '<span class="pi-campo-nota">' + esc(notas[code]) + '</span>' : '');
+        });
+    }
+
+    // 20-nov (Safra): al editar una cotización guardada, los precios que
+    // no estaban o cambiaron desde que se guardó van en azul, con lo que
+    // costaban entonces.
+    function textoAntes(valor) {
+        return valor ? 'Cuando se guardó la cotización: ' + money(Math.round(valor))
+            : 'No se cobraba cuando se guardó la cotización';
+    }
+
+    function marcarCambios(card, antes) {
+        card.querySelectorAll('.safra-price[data-price-for]').forEach(function (el) {
+            var code = el.getAttribute('data-price-for');
+            var cambio = Object.prototype.hasOwnProperty.call(antes, code) && !!el.textContent;
+            el.classList.toggle('pi-cambio', cambio);
+            el.title = cambio ? textoAntes(antes[code]) : '';
+        });
+    }
+
+    function lineasPrevias(card) {
+        var res = [];
+        var cards = document.querySelectorAll('#lines-container .safra-line');
+        for (var i = 0; i < cards.length && cards[i] !== card; i++) res.push(cardData(cards[i]));
+        return res;
+    }
+
+    // 23-nov: la persiana quedó incompleta (cambió la referencia y su color
+    // está vacío, se borró una medida…): fuera el precio anterior.
+    function limpiarPrecio(card) {
+        card._precioSeq = (card._precioSeq || 0) + 1;
+        card.querySelectorAll('.pi-pricerow, .pi-discrow, .pi-totalrow, .pi-desgloserow').forEach(function (e) {
+            e.classList.add('d-none');
+        });
+        card.querySelectorAll('.safra-price[data-price-for]').forEach(function (el) {
+            el.innerHTML = '';
+            el.classList.remove('pi-cambio');
+            el.title = '';
+        });
+        var box = card.querySelector('.pi-sincampo');
+        if (box) box.innerHTML = '';
+        var pf = card.querySelector('.pi-final');
+        if (pf) { pf.textContent = money(0); pf.dataset.price = 0; pf.classList.remove('pi-cambio'); pf.title = ''; }
+        updateTotal();
+    }
+
+    function fetchPriceSoon(card) {
+        clearTimeout(card._precioTimer);
+        card._precioTimer = setTimeout(function () { fetchPrice(card); }, 300);
+    }
+
     function fetchPrice(card) {
         var idx = card.getAttribute('data-idx');
         var f = card.querySelector('[name="fabric_id_' + idx + '"]');
@@ -2273,9 +2711,19 @@
         // Sprint 1.3 (fila 63): el nombre del producto y la ficha se muestran
         // con la tela elegida, aunque el sistema no pida ancho y alto
         // (Cuadro Lienzo usa «Dimensiones»).
-        if (!f || !c || !f.value || !c.value) return;
+        // 23-nov: sin tela, color o medidas no hay precio que mostrar; se
+        // quita el anterior (p. ej. el de la combinación de otras telas).
+        // 24-nov (hallazgos R-003/R-005/R-012/R-020): en los sistemas sin tela
+        // el precio, la ficha y el tubo se calculan sin ella.
+        var sinT = sinTela(card);
+        if (!sinT && (!f || !c || !f.value || !c.value)) { limpiarPrecio(card); return; }
         updateProductName(card);
-        if (!w || !h || !w.value || !h.value) return;
+        // 24-nov (hallazgo R-020): los sistemas sin campo Alto (motor tubular
+        // ensamblado) se calculan solo con el ancho.
+        // Hallazgos R-064/R-068: los sistemas sin campo Ancho (Abrazadera,
+        // Cuadro Lienzo) cobran sus opciones sin medidas.
+        if (w && (!w.value || (h && !h.value))) { limpiarPrecio(card); return; }
+        var seq = card._precioSeq = (card._precioSeq || 0) + 1;
         var sysSel = card.querySelector('.sel-system');
         var cfg = card._safraConfig || {};
         // Estructura por ancho: sistema + accionamiento + tipo de cabezal.
@@ -2292,9 +2740,16 @@
         var motorSel = card.querySelector('[name="motor_' + idx + '"]');
         var unifSel = card.querySelector('select[name="unificacion_mando_' + idx + '"]');
         var unifSent = unifSel ? unifSel.value : '';
+        // Sprint 2.1: con varias telas se cobra la más cara.
+        var telasExtra = [];
+        for (var nt = 2; nt <= 5; nt++) {
+            var fT = card.querySelector('[name="fabric_id_' + nt + '_' + idx + '"]');
+            var cT = card.querySelector('[name="color_id_' + nt + '_' + idx + '"]');
+            if (fT && fT.value) telasExtra.push([fT.value, cT ? cT.value : '']);
+        }
         rpc('/cotizador/ajax/precio', {
-            fabric_id: f.value, color_id: c.value,
-            width: parseFloat(w.value), height: parseFloat(h.value),
+            fabric_id: f ? f.value : null, color_id: c ? c.value : null, telas: telasExtra,
+            width: w ? parseFloat(w.value) : 0, height: h ? parseFloat(h.value) : 0,
             system_id: sysSel ? sysSel.value : null,
             has_motor: !!(motorCb && motorCb.checked),
             cabezal: cabTxt,
@@ -2303,8 +2758,22 @@
             unificacion: unifSent,
             // Revisión 27-oct (error 2): la mueve el motor de su tramo.
             motor_secuencia: !!card._motorSecuencia,
+            // Sprint 2 de precios: la persiana completa (variables y
+            // descuentos), con los mismos nombres de «Guardar línea».
+            linea: cardData(card),
+            // Reunión 13-nov: descuentos del cliente que eligió el asesor.
+            cliente_id: (document.getElementById('safra-cliente-id') || {}).value || null,
+            // Tarea 13416 (punto 6): las persianas anteriores, para el
+            // descuento del motor en persianas alineadas.
+            previas: lineasPrevias(card),
+            // 20-nov (Safra): editando, la persiana que viene de la
+            // cotización guardada marca en azul los precios que cambiaron.
+            quote_id: (document.querySelector('input[name="quote_id"]') || {}).value || null,
+            linea_guardada: card._guardada || null,
         })
             .then(function (res) {
+                // Una respuesta de antes de cambiar la persiana no se pinta.
+                if (seq !== card._precioSeq) return;
                 res = res || {};
                 var base = res.base != null ? res.base : (res.price || 0);
                 var disc = res.discount_pct || 0;
@@ -2312,8 +2781,14 @@
                 // Sprint 1.6 (fila 127): Safra Express sube el precio de
                 // cada persiana (parámetro safra.express_pct, 15 %).
                 final = Math.round(final * expressFactor());
+                // Hallazgo R-082 (Safra): la persiana muestra el valor de
+                // toda la cantidad (como el resumen); el desglose sigue siendo
+                // el de una unidad.
+                var cant = cantidadLinea(card);
+                var unidad = final;
+                final = unidad * cant;
                 var q = function (sel) { return card.querySelector(sel); };
-                card.querySelectorAll('.pi-ficharow, .pi-availrow, .pi-pricerow, .pi-discrow').forEach(function (e) { e.classList.remove('d-none'); });
+                card.querySelectorAll('.pi-ficharow, .pi-availrow, .pi-pricerow, .pi-discrow, .pi-totalrow').forEach(function (e) { e.classList.remove('d-none'); });
                 // Imagen del producto almacenada en Odoo (círculo); si no hay, placeholder.
                 var imgEl = q('.pi-img');
                 if (imgEl) {
@@ -2363,7 +2838,10 @@
                     warns.push('__NOTE__Por el alto, el tubo pasa de ' + res.tubo.subio_de +
                                ' a ' + res.tubo.base + '.');
                 }
-                pintarCuadro(card, res.cuadro || [], res.tubo && res.tubo.efectivo, hasMotorCard(card));
+                // Tarea 10524: la persiana sin motor que mueve el motor de su
+                // secuencia se lee en la fila Motor (la configuración del motor).
+                pintarCuadro(card, res.cuadro || [], res.tubo && res.tubo.efectivo,
+                    hasMotorCard(card) || !!card._motorSecuencia, !hasMotorCard(card) && !!card._motorSecuencia);
                 if (warns.length) {
                     q('.pi-warnings').innerHTML = warns.map(function (t) {
                         var isNote = t.indexOf('__NOTE__') === 0;
@@ -2391,13 +2869,86 @@
                     mechEl.textContent = res.mechanism || 'Sin estructura para estas medidas';
                     mechEl.classList.toggle('pi-mech-pend', !res.mechanism);
                 }
-                q('.pi-base').innerHTML = disc ? '<span class="price-strike">' + money(base) + '</span>' : money(base);
+                // 19-nov (Safra): el encabezado es el de la tela (el primer
+                // renglón de «cómo se calculó»); sin ese dato, el de antes.
+                var telaLista = res.tela_lista || base;
+                var telaPct = res.tela_lista ? (res.tela_pct || 0) : disc;
+                var telaNeto = res.tela_lista ? (res.tela_neto || 0) : (res.price != null ? res.price : base);
+                telaLista = telaLista * cant;
+                telaNeto = telaNeto * cant;
+                q('.pi-base').innerHTML = telaPct ? '<span class="price-strike">' + money(telaLista) + '</span>' : money(telaLista);
+                // Sprint 2.1: cómo salió el precio base, o el aviso de que
+                // la tela no tiene precio en la lista vigente.
+                var detEl = q('.pi-precio-detalle');
+                if (detEl) {
+                    detEl.textContent = (res.precio_detalle || '') +
+                        (cant > 1 && res.precio_detalle && !res.sin_precio ? ' · × ' + cant + ' und' : '');
+                    detEl.classList.toggle('safra-warn', !!res.sin_precio);
+                }
+                // Sprint 2 de precios: cómo se calculó, concepto por concepto.
+                pintarDesglose(card, res.desglose || [], res.descuento_origen || '', res.avisos_precio || [], cant);
+                pintarSinCampo(card, res.sin_campo || [], res.sin_campo_antes || {}, cant);
+                pintarPrecioCampos(card, porCantidad(res.por_campo, cant), res.campos_precio || [],
+                                   porCantidad(res.por_campo_lista, cant), res.por_campo_pct || {},
+                                   res.por_campo_nota || {});
+                marcarCambios(card, porCantidad(res.por_campo_antes, cant));
                 var expPct = Math.round((expressFactor() - 1) * 100);
-                q('.pi-discbadge').textContent = 'Descuento ' + disc + ' %' +
-                    (expPct ? ' · Safra Express +' + expPct + ' %' : '');
+                q('.pi-discbadge').textContent = 'Descuento ' + telaPct + ' %';
+                q('.pi-telaneto').textContent = money(telaNeto);
+                q('.pi-totalnota').textContent = 'Tela y accesorios' + (expPct ? ' · Safra Express +' + expPct + ' %' : '') +
+                    (cant > 1 ? ' · ' + cant + ' und × ' + money(unidad) : '');
                 var pf = q('.pi-final'); pf.textContent = money(final); pf.dataset.price = final;
+                var antes = res.precio_antes != null ? res.precio_antes * cant : null;
+                pf.classList.toggle('pi-cambio', antes != null);
+                pf.title = antes != null ? 'Cuando se guardó la cotización: ' + money(Math.round(antes * expressFactor())) : '';
+                if (antes != null) {
+                    q('.pi-totalnota').textContent += ' · En azul, lo que cambió desde que se guardó (antes ' +
+                        money(Math.round(antes * expressFactor())) + ')';
+                }
+                // El encabezado de la persiana, con el precio que se acaba de pintar.
+                updateSummary(card);
                 updateTotal();
             });
+    }
+
+    function pintarDesglose(card, conceptos, origen, avisos, cant) {
+        var row = card.querySelector('.pi-desgloserow');
+        var box = card.querySelector('.pi-desglose');
+        if (!row || !box) return;
+        row.classList.toggle('d-none', !conceptos.length && !avisos.length);
+        var html = '';
+        if (conceptos.length) {
+            html += '<details class="pi-desglose-det"><summary>Ver cómo se calculó el precio' +
+                (origen ? ' (descuento ' + esc(origen) + ')' : '') +
+                (cant > 1 ? ' · valores de 1 und (× ' + cant + ' en el total)' : '') + '</summary>' +
+                '<table class="pi-cuadro-tabla"><thead><tr><th>Concepto</th><th>Cálculo</th><th>Valor</th></tr></thead><tbody>';
+            conceptos.forEach(function (c) {
+                html += '<tr><td>' + esc(c.concepto) + '</td><td>' + esc(c.calculo) + '</td><td class="text-end">' +
+                    money(Math.round(c.valor)) + '</td></tr>';
+            });
+            html += '</tbody></table></details>';
+        }
+        avisos.forEach(function (a) { html += '<div class="safra-warn small">' + esc(a) + '</div>'; });
+        box.innerHTML = html;
+    }
+
+    // 19-nov (Safra): además del desglose, cada cálculo va junto a su campo
+    // (pintarPrecioCampos) y lo que no tiene campo, en su propio renglón.
+
+    function pintarSinCampo(card, items, antes, cant) {
+        var box = card.querySelector('.pi-sincampo');
+        if (!box) return;
+        cant = cant || 1;
+        antes = porCantidad(antes, cant);
+        box.innerHTML = items.map(function (c) {
+            var cambio = Object.prototype.hasOwnProperty.call(antes, c.concepto);
+            return '<div class="safra-row pi-sincampo-row"><div class="safra-label">' + esc(c.concepto) + '</div>' +
+                '<div class="safra-control"></div>' +
+                '<div class="safra-price' + (cambio ? ' pi-cambio' : '') + '"' +
+                (cambio ? ' title="' + esc(textoAntes(antes[c.concepto])) + '"' : '') + '>' + esc(money(Math.round(c.valor) * cant)) +
+                (c.calculo ? '<small class="pi-campo-calc">' + esc(c.calculo + (cant > 1 ? ' · × ' + cant + ' und' : '')) +
+                 '</small>' : '') + '</div></div>';
+        }).join('');
     }
 
     // Revisión cálculo de tubo (27-oct, error 6): cuadro del «?» junto al
@@ -2407,7 +2958,7 @@
         return !!(cb && cb.checked);
     }
 
-    function pintarCuadro(card, filas, actual, conMotor) {
+    function pintarCuadro(card, filas, actual, conMotor, motorDeSecuencia) {
         var btn = card.querySelector('.pi-cuadro-btn');
         var row = card.querySelector('.pi-cuadrorow');
         var box = card.querySelector('.pi-cuadro');
@@ -2424,7 +2975,12 @@
                 n(f.peso_total, ' g') + '</td><td>' + n(f.carga_maxima, ' g') + '</td><td>' +
                 (f.cumple ? 'Sí' : 'No') + '</td></tr>';
         });
-        box.innerHTML = html + '</tbody></table>';
+        html += '</tbody></table>';
+        if (motorDeSecuencia) {
+            html += '<p class="pi-cuadro-nota">Esta persiana no lleva motor: la mueve el motor de su secuencia, ' +
+                'así que sus límites son los de la fila Motor.</p>';
+        }
+        box.innerHTML = html;
         if (!btn._listo) {
             btn._listo = true;
             btn.addEventListener('click', function () { row.classList.toggle('d-none'); });
@@ -2536,6 +3092,7 @@
                 });
             }
             var current = ctrl.value;
+            var antes = current;
             // Pendientes 24-sep (16.2): siempre se ofrece «Sin control»
             // para tomar un canal libre del control de otra persiana.
             var sinControl = '<option value="0">Sin control (canal de otra persiana)</option>';
@@ -2565,8 +3122,22 @@
                 }
             }
             if (!current && card._pendingControl) current = card._pendingControl;
+            // Sin control elegido (o con el que puso el
+            // motor anterior), el control por defecto del motor.
+            if (mm && mm.control_defecto && !card._pendingControl && (!current || current === card._ctrlDefecto)) {
+                current = mm.control_defecto;
+                card._ctrlDefecto = mm.control_defecto;
+            }
             ctrl.value = Array.prototype.some.call(ctrl.options, function (o) { return o.value === current; }) ? current : '';
             if (ctrl.value && ctrl.value === card._pendingControl) card._pendingControl = null;
+            // El control por defecto carga sus canales y su precio como si lo eligiera el cliente.
+            if (ctrl.value && ctrl.value === card._ctrlDefecto && ctrl.value !== antes) {
+                ctrl.dispatchEvent(new Event('change', { bubbles: true }));
+            } else if (ctrl.value !== antes) {
+                // Al abrir una cotización, el control guardado llega cuando
+                // ya se pidió el precio (sin control): se vuelve a pedir.
+                fetchPriceSoon(card);
+            }
         }
         // Interruptor solo cuando el motor lo trae; pregunta de cargador
         // solo para motores de batería (maestro primero, kit de respaldo).
@@ -2593,22 +3164,23 @@
             toggleKit('requires_charger', !!motorVal && (!kit || !!kit.aplica_cargador));
         }
         // Reunión 13-oct (filas 56-57): Control y Canal van con el motor y
-        // solo se ocultan si el Módulo de Control RF responde «Sin
-        // interruptor» (cuando el motor hace esa pregunta).
+        // se ocultan si el Módulo de Control RF responde «Sin interruptor»
+        // (cuando el motor hace esa pregunta). Hallazgo R-078: mientras el
+        // interruptor no se elija, tampoco se ofrece el control.
         var conMotor = !!motorVal && motorVal !== '0' && motorVal !== 'sin';
         var verControl = conMotor && !rfSinInterruptor(card, idx);
         ['control', 'control_channel'].forEach(function (code) { toggleKit(code, verControl); });
         syncAllChannels();
     }
 
-    // ¿El Módulo de Control RF está a la vista y respondido «Sin
-    // interruptor»? (valor 'sin' del catálogo o línea de referencia sin
-    // producto).
+    // ¿El Módulo de Control RF está a la vista y sin interruptor: sin
+    // elegir (hallazgo R-078) o respondido «Sin interruptor» (valor 'sin'
+    // del catálogo o línea de referencia sin producto)?
     function rfSinInterruptor(card, idx) {
         var wrap = card.querySelector('.safra-field[data-field="interruptor_rf"]');
         if (!wrap || wrap.classList.contains('kit-hidden') || wrap.classList.contains('d-none')) return false;
         var op = selectedOption(card, 'interruptor_rf');
-        return !!(op && op.value && (op.value === 'sin' || op.getAttribute('data-sin') === '1'));
+        return !(op && op.value) || op.value === 'sin' || op.getAttribute('data-sin') === '1';
     }
 
     // Pendientes 24-sep (16.2): control/canal son estado compartido del
@@ -2689,6 +3261,15 @@
             chan.disabled = true;
             return;
         }
+        // Tarea 13104: mientras el usuario no elija, el canal es el «Valor
+        // por defecto» del Catálogo de campos (Canal 1), si el control lo
+        // tiene y no lo tomó otra persiana.
+        if (!chan._oyeCambio) {
+            chan._oyeCambio = true;
+            chan.addEventListener('change', function () { chan._canalElegido = true; });
+        }
+        var defecto = chan.getAttribute('data-default');
+        if (!current && defecto && !chan._canalElegido) current = defecto;
         var html = '<option value="">-- Seleccione el canal --</option>';
         for (var i = 1; i <= canales; i++) {
             html += (takenSin[i] && String(i) !== current)
@@ -2722,6 +3303,18 @@
     // queda inhabilitada (la define la secuencia).
     // Reunión 09-oct (fila 13): con Mismo cabezal todo va alineado (misma
     // tela, mismos cálculos de tubo) — Alineado queda marcado y bloqueado.
+    // Lado del mando que define la secuencia: el del soporte «Mando» de la
+    // persiana. Como el servidor (R-057), solo en los campos con las
+    // opciones izquierda y derecha; vacío si el mando va en otra persiana.
+    function mandoDeSecuencia(card, mp) {
+        var lado = fieldValue(card, 'soporte_izq') === 'MANDO' ? 'izquierda'
+            : (fieldValue(card, 'soporte_der') === 'MANDO' ? 'derecha' : '');
+        var hay = function (v) {
+            return Array.prototype.some.call(mp.options, function (o) { return o.value === v; });
+        };
+        return lado && hay('izquierda') && hay('derecha') ? lado : '';
+    }
+
     function syncSameHeader(card, idx) {
         var sh = card.querySelector('[name="same_header_' + idx + '"]');
         if (!sh) return;
@@ -2748,14 +3341,25 @@
             // vuelva a habilitar al quedar lista la tela (pasaba al abrir una
             // cotización guardada: la primera persiana quedaba editable).
             mp.dataset.lockSameHeader = on ? '1' : '';
+            // 03-dic (COT-SAF-00271): con Mismo cabezal se ve el lado que le
+            // dio la secuencia (el mismo que guarda el servidor, R-057) y, si
+            // no tiene, por qué está vacío.
+            var vacia = mp.querySelector('option[value=""]');
+            if (vacia && !vacia.dataset.textoOriginal) vacia.dataset.textoOriginal = vacia.textContent;
             if (on) {
                 mp.disabled = true;
-                mp.value = '';
+                var conSoportes = !!(fieldValue(card, 'soporte_izq') || fieldValue(card, 'soporte_der'));
+                mp.value = mandoDeSecuencia(card, mp);
+                if (vacia) {
+                    vacia.textContent = conSoportes ? 'Sin mando en esta persiana (lo lleva otra de la secuencia)'
+                                                    : 'Lo define Configurar Secuencia';
+                }
             } else if (mp.closest('.flow-locked')) {
                 mp.dataset.flowDisabled = '1';
             } else {
                 mp.disabled = false;
             }
+            if (!on && vacia) vacia.textContent = vacia.dataset.textoOriginal;
         }
         // Pendientes 24-sep (4.2): con Mismo cabezal el nombre de la
         // secuencia es obligatorio.
@@ -2803,7 +3407,21 @@
                 evalConditionals(card);
                 updateSummary(card);
             }
+            if (res && res.max != null) llenarLamasLista(card, idx, res.max);
         });
+    }
+
+    // 24-nov (hallazgo R-016): la lista de «Lamas/Telos Tela 1» va de 1 al
+    // máximo; si lo elegido pasa el máximo nuevo, queda en el máximo.
+    function llenarLamasLista(card, idx, max) {
+        var sel = card.querySelector('select[name="lamas_tela_1_' + idx + '"][data-lamas-lista]');
+        if (!sel) return;
+        var actual = parseInt(sel.value, 10);
+        var html = '';
+        for (var n = 1; n <= max; n++) html += '<option value="' + n + '">' + n + '</option>';
+        sel.innerHTML = html || '<option value="">Sin lamas para este ancho</option>';
+        sel.value = String(actual && actual <= max ? actual : max);
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
     }
 
     function bindBody(card) {
@@ -2833,11 +3451,19 @@
         btnLamas && btnLamas.addEventListener('click', function () {
             refreshLamasTable(card, idx);
         });
+        // «Solo lectura» del Catálogo de campos: las listas tampoco se
+        // cambian con el teclado (con el mouse lo impide el CSS).
+        card.addEventListener('keydown', function (e) {
+            if (e.key !== 'Tab' && e.target.tagName === 'SELECT' && e.target.closest('.fld-solo-lectura')) {
+                e.preventDefault();
+            }
+        });
         // Toggles
         card.querySelectorAll('.safra-toggle').forEach(function (tg) {
             var flip = function () {
-                // Fila 13 (09-oct): un interruptor bloqueado no se mueve.
-                if (tg.classList.contains('locked')) return;
+                // Fila 13 (09-oct): un interruptor bloqueado no se mueve;
+                // tampoco el de un campo «Solo lectura».
+                if (tg.classList.contains('locked') || tg.closest('.fld-solo-lectura')) return;
                 var on = !tg.classList.contains('on');
                 tg.classList.toggle('on', on);
                 var cb = tg.querySelector('input[type=checkbox]');
@@ -2850,8 +3476,16 @@
                 card.classList.remove('line-saved');
                 checkCampoRules(card, tg);
                 evalConditionals(card);
+                // 22-dic: las fórmulas de las opciones dependen también de las
+                // casillas (p. ej. «Se elige sola si» motorizado en el mando):
+                // al quitar el motor, Izquierdo seguía bloqueado.
+                syncOpcionesFormula(card);
+                updatePrintM2(card, idx);
                 // Exhibición cambia los límites de la ficha técnica.
                 if (cb && cb.name && cb.name.indexOf('exhibition_') === 0) fetchPrice(card);
+                // Sprint 2 de precios: una casilla puede tener precio
+                // (estampado, cabezal forrado, felpa…).
+                else if (cb && cb.name && cb.name.indexOf('has_motor_') !== 0) fetchPriceSoon(card);
                 // "Con Motor" cambia la tabla de estructura de la ficha
                 // técnica y el máximo de lamas (fórmula manual vs motor).
                 if (cb && cb.name && cb.name.indexOf('has_motor_') === 0) {
@@ -2862,6 +3496,14 @@
                 }
                 // Mismo cabezal: alinea por defecto e inhabilita el mando.
                 if (cb && cb.name && cb.name.indexOf('same_header_') === 0) {
+                    // Safra (14-dic): al salir de la secuencia la persiana
+                    // pierde sus soportes (el servidor también los borra).
+                    if (!cb.checked) {
+                        ['soporte_izq', 'soporte_der'].forEach(function (c) {
+                            var h = card.querySelector('[name="' + c + '_' + idx + '"]');
+                            if (h) h.value = '';
+                        });
+                    }
                     syncSameHeader(card, idx);
                     syncUnificacionSecuencias();
                 }
@@ -2899,6 +3541,9 @@
                 checkCampoRules(card, e.target);
                 evalConditionals(card);
                 syncOpcionesFormula(card);
+                // «Valor impresión» (m²) también se
+                // llena cuando se activa el diseño después de las medidas.
+                updatePrintM2(card, idx);
                 // Sprint 1.4 (fila 90): la Tela de Cenefa de las demás
                 // persianas lista referencia + color de todo el pedido.
                 if (e.target.classList.contains('sel-color')) {
@@ -2913,7 +3558,11 @@
                 if (e.target.classList.contains('inp-dim') ||
                     e.target.name === 'apertura_' + idx ||
                     e.target.name === 'has_motor_' + idx ||
-                    e.target.name === 'motor_' + idx) {
+                    e.target.name === 'motor_' + idx ||
+                    // 24-nov (hallazgo R-015): «¿Se usará para?» elige la regla
+                    // del sistema (Verticales, Hanas o Vintage).
+                    (e.target.tagName === 'SELECT' && !e.target.closest('.safra-field[data-field^="lamas_tela"]') &&
+                     (card._safraConfig || {}).max_lamas)) {
                     updateMaxLamas(card);
                 }
                 // P19: la tabla se recalcula al cambiar ancho, traslape o
@@ -2947,6 +3596,10 @@
                     e.target.name.indexOf('unificacion_mando_') === 0 ||
                     e.target.name.indexOf('perfil') === 0 ||
                     e.target.name === 'motor_' + idx)) fetchPrice(card);
+                // Sprint 2 de precios: cualquier opción puede tener precio
+                // (cenefa, escuadras, bolsillo, descuento de exhibición…).
+                else if (e.target.name && e.target.name.slice(-('_' + idx).length) === '_' + idx &&
+                         e.target.type !== 'file' && !e.target.classList.contains('inp-dim')) fetchPriceSoon(card);
                 // Pendientes 24-sep (11.5): en los 2 en 1 la Referencia 2 y
                 // su color también refrescan el nombre del producto.
                 if (e.target.name && /^(fabric_id|color_id)_[2-5]_/.test(e.target.name)) fetchPrice(card);
@@ -2974,6 +3627,7 @@
                 }
                 if (e.target.classList.contains('fld-input')) evalConditionals(card);
                 if (e.target.name && e.target.name.indexOf('sequence_name_') === 0) refreshSequenceList();
+                if (e.target.name && e.target.name.indexOf('location_') === 0) refreshLocationList();
             });
         });
     }
@@ -3020,6 +3674,10 @@
         });
         var btnRemove = card.querySelector('.btn-remove-line');
         btnRemove && btnRemove.addEventListener('click', function () {
+            // R-071: pide confirmación, igual que el resumen de la cotización.
+            var pos = Array.prototype.indexOf.call(
+                document.querySelectorAll('#lines-container .safra-line'), card) + 1;
+            if (!window.confirm('¿Eliminar la línea ' + pos + '?')) return;
             var form = card.closest('form');
             card.remove(); updateLineNumbers(); updateTotal();
             // Los segmentos libres, los canales tomados y los errores del
@@ -3079,21 +3737,33 @@
         var values = {};
         srcCard.querySelectorAll('[name]').forEach(function (el) {
             var m = el.name.match(suffix);
-            if (m) values[m[1]] = (el.type === 'checkbox') ? el.checked : el.value;
+            // 25-nov: del archivo (diseño propio) se copia el archivo, no su
+            // texto: el navegador no deja escribir el valor de un campo de archivo.
+            if (m) values[m[1]] = (el.type === 'checkbox') ? el.checked : (el.type === 'file' ? el.files : el.value);
         });
         var card = addLine();
         if (!card || !values.system_id) return;
+        // Sin archivo nuevo, la copia conserva el
+        // diseño guardado de la original.
+        card._disenoDe = srcCard._disenoDe || null;
+        card._disenoNombre = srcCard._disenoNombre || '';
         // Reunión 13-oct: el canal es único por persiana — la copia lo
         // deja por elegir. El control se aplica cuando el motor cargue sus
         // controles (sus opciones llegan después).
         delete values.control_channel;
+        // Reunión 02-dic: la copia no se lleva los soportes de la secuencia
+        // de la original (salía «soportes dependientes…» en una persiana
+        // sola); si entra a una secuencia se configuran otra vez, como en el
+        // «Duplicar» del resumen.
+        delete values.soporte_izq;
+        delete values.soporte_der;
         card._pendingControl = values.control || null;
         var idx = card.getAttribute('data-idx');
         var sel = card.querySelector('.sel-system');
         if (sel) sel.value = values.system_id;
         rpc('/cotizador/ajax/config', { system_id: values.system_id }).then(function (config) {
             renderBody(card, config || { fields: [] });
-            applyValues(card, idx, values);
+            applyValues(card, idx, values).then(function () { marcarDisenoGuardado(card); });
         });
     }
 
@@ -3111,7 +3781,12 @@
                 card.querySelector('.line-body').appendChild(el);
             }
             if (!el) return;
-            if (el.type === 'checkbox') {
+            if (el.type === 'file') {
+                var archivos = values[code];
+                if (window.FileList && archivos instanceof FileList && archivos.length) {
+                    try { el.files = archivos; } catch (e) { /* navegador sin soporte: queda por adjuntar */ }
+                }
+            } else if (el.type === 'checkbox') {
                 el.checked = !!values[code];
                 var tg = el.closest('.safra-toggle');
                 if (tg) {
@@ -3124,18 +3799,45 @@
                 var target = el.getAttribute('data-color-target');
                 colorJobs.push(loadColorsFor(card, el).then(function () {
                     var c = card.querySelector('[name="' + target + '_' + idx + '"]');
-                    if (c && values[target] != null) c.value = values[target];
+                    if (c && values[target] != null) {
+                        c.value = values[target];
+                        // Hallazgo R-024: el color guardado puede ser otro rollo
+                        // del mismo color: se elige el que muestra la lista.
+                        if (!c.value) {
+                            var mismo = Array.prototype.filter.call(c.options, function (o) {
+                                return (o.getAttribute('data-ids') || '').split(',').indexOf(String(values[target])) !== -1;
+                            })[0];
+                            if (mismo) c.value = mismo.value;
+                        }
+                    }
                 }));
             } else if (!el.classList.contains('sel-color')) {
+                // R-053 / R-067: el Segmento ofrece 1..N según el plano, y al
+                // armar la persiana todavía no hay plano elegido (solo trae
+                // «Seleccione uno»). Sin su opción el valor guardado se perdía:
+                // se agrega y la lista se arma después con el plano ya puesto.
+                if (code === 'num_segmento' && el.tagName === 'SELECT' && values[code] &&
+                    !Array.prototype.some.call(el.options, function (o) { return o.value === String(values[code]); })) {
+                    var opSeg = document.createElement('option');
+                    opSeg.value = values[code];
+                    opSeg.textContent = values[code];
+                    el.appendChild(opSeg);
+                }
                 el.value = values[code];
             }
         });
         return Promise.all(colorJobs).then(function () {
             evalConditionals(card);
+            // Al editar o duplicar,
+            // las opciones que se eligen por imagen (Tipo de Plano…) se veían
+            // sin marcar aunque el valor estaba: se pintan con lo elegido.
+            sincronizarImagenes(card);
+            updatePrintM2(card, idx);
             // Reabre los pares de tela que traían valor en el duplicado.
             setupDynamicTelas(card);
             // Refleja el diseño elegido (check propio / vista previa).
             syncDesignPicker(card, idx);
+            updateDesignAnalysis(card, idx);
             syncSameHeader(card, idx);
             updateMaxLamas(card);
             fetchPrice(card);
@@ -3156,9 +3858,6 @@
         if (!document.getElementById('safra-espacios')) {
             var dl = document.createElement('datalist');
             dl.id = 'safra-espacios';
-            var html = '';
-            for (var i = 1; i <= 10; i++) html += '<option value="Espacio ' + i + '"></option>';
-            dl.innerHTML = html;
             document.body.appendChild(dl);
         }
         if (!document.getElementById('safra-secuencias')) {
@@ -3167,6 +3866,32 @@
             document.body.appendChild(dl2);
         }
         refreshSequenceList();
+        refreshLocationList();
+        // Al entrar a Localización o Nombre secuencia la lista se arma con lo
+        // digitado hasta ese momento en las demás persianas (las que vienen
+        // de una cotización guardada se cargan después de crear la lista).
+        document.addEventListener('focusin', function (e) {
+            var n = (e.target && e.target.name) || '';
+            if (n.indexOf('location_') === 0) refreshLocationList();
+            else if (n.indexOf('sequence_name_') === 0) refreshSequenceList();
+        });
+    }
+
+    // R-052: Localización sugiere «Espacio 1…10» y también los nombres que ya
+    // se escribieron en otras persianas de la misma cotización.
+    function refreshLocationList() {
+        var dl = document.getElementById('safra-espacios');
+        if (!dl) return;
+        var seen = {}, html = '';
+        document.querySelectorAll('[name^="location_"]').forEach(function (el) {
+            var v = (el.value || '').trim();
+            if (v && !seen[v]) { seen[v] = 1; html += '<option value="' + esc(v) + '"></option>'; }
+        });
+        for (var i = 1; i <= 10; i++) {
+            var s = 'Espacio ' + i;
+            if (!seen[s]) html += '<option value="' + s + '"></option>';
+        }
+        dl.innerHTML = html;
     }
 
     function refreshSequenceList() {
@@ -3186,13 +3911,33 @@
 
     // Barrido de la matriz (fila 124): lo que va en la columna «Nombre» del
     // resumen y no se repite en «Características» (como el servidor).
-    var RESUMEN_EN_NOMBRE = { system_id: 1, width: 1, height: 1, quantity: 1, fabric_id: 1, color_id: 1 };
+    var RESUMEN_EN_NOMBRE = { system_id: 1, width: 1, height: 1, quantity: 1, fabric_id: 1, color_id: 1, sequence_name: 1 };
     [2, 3, 4, 5].forEach(function (n) { RESUMEN_EN_NOMBRE['fabric_id_' + n] = 1; RESUMEN_EN_NOMBRE['color_id_' + n] = 1; });
 
     // Características de la persiana para el resumen: los campos visibles
     // con valor, primero los que tienen «Orden en el resumen» (como el
     // portal actual de Safra) y después en el orden del formulario.
-    function caracteristicasResumen(card) {
+    // R-091: lo que va con cada tela en el Nombre del resumen (como el servidor).
+    var RESUMEN_TELAS = { quantity_lamas: 1, coordinado: 1 };
+    [1, 2, 3, 4, 5].forEach(function (n) {
+        RESUMEN_TELAS['lamas_tela_' + n] = 1;
+        if (n > 1) RESUMEN_TELAS['coordinado_tela_' + n] = 1;
+    });
+
+    // Lado del mando de la persiana con motor, como en el resumen de «Mis
+    // cotizaciones»: 'izquierdo', 'derecho' o '' si no se sabe.
+    function ladoMandoMotor(card, idx, row) {
+        var sh = card.querySelector('[name="same_header_' + idx + '"]');
+        if (sh && sh.checked) {
+            return fieldValue(card, 'soporte_izq') === 'MOTOR' ? 'izquierdo'
+                : (fieldValue(card, 'soporte_der') === 'MOTOR' ? 'derecho' : '');
+        }
+        if (row.classList.contains('d-none')) return '';
+        var mp = card.querySelector('[name="mando_position_' + idx + '"]');
+        return { izquierda: 'izquierdo', derecha: 'derecho' }[mp ? mp.value : ''] || '';
+    }
+
+    function caracteristicasResumen(card, sinTelas) {
         var idx = card.getAttribute('data-idx');
         var orden = {};
         ((card._safraConfig || {}).fields || []).forEach(function (f, pos) {
@@ -3201,7 +3946,19 @@
         var filas = [];
         card.querySelectorAll('.safra-field[data-field]').forEach(function (row) {
             var code = row.getAttribute('data-field');
-            if (!orden[code] || RESUMEN_EN_NOMBRE[code] ||
+            // Tarea 10524: con motor, de qué lado va su mando («Motor con
+            // mando izquierdo»): en una secuencia, el soporte con la pieza
+            // Motor; sin secuencia, la Posición del mando elegida.
+            if (orden[code] && code === 'mando_position' && hasMotorCard(card)) {
+                var ladoMotor = ladoMandoMotor(card, idx, row);
+                if (ladoMotor) {
+                    var lblM = row.querySelector('.safra-label');
+                    filas.push({ k: orden[code], label: lblM ? lblM.textContent.trim() : code,
+                                 txt: 'Motor con mando ' + ladoMotor });
+                    return;
+                }
+            }
+            if (!orden[code] || RESUMEN_EN_NOMBRE[code] || (sinTelas && RESUMEN_TELAS[code]) ||
                 row.classList.contains('d-none') || row.classList.contains('tela-hidden')) return;
             var el = card.querySelector('[name="' + code + '_' + idx + '"]');
             if (!el) return;
@@ -3217,6 +3974,12 @@
                 txt = el.value || '';
             }
             txt = txt.trim();
+            // R-057: con «Mismo cabezal» el mando lo define la secuencia (el
+            // campo queda vacío): se muestra el lado del soporte «Mando».
+            if (!txt && code === 'mando_position') {
+                var sIzq = fieldValue(card, 'soporte_izq'), sDer = fieldValue(card, 'soporte_der');
+                txt = sIzq === 'MANDO' ? 'Izquierda' : (sDer === 'MANDO' ? 'Derecha' : '');
+            }
             var lbl = row.querySelector('.safra-label');
             if (txt) filas.push({ k: orden[code], label: lbl ? lbl.textContent.trim() : code, txt: txt });
         });
@@ -3230,6 +3993,53 @@
     // Resumen de pedido (F135): todas las persianas con imagen, descripción,
     // medidas y precio antes de guardar. Barrido de la matriz (fila 124):
     // columnas y orden como el portal actual de Safra.
+    // R-060: «Tela — N lamas/telos · Perfil …» de cada tela de la persiana, en
+    // los sistemas con lamas por tela (Panel Japonés…). R-091: también con
+    // telas combinadas (2 en 1…), y va en la columna Nombre del resumen.
+    function telasDetalleHtml(card, idx) {
+        var conLamas = !!card.querySelector('[name="lamas_tela_1_' + idx + '"]');
+        var combinadas = [2, 3, 4, 5].some(function (n) {
+            var f = card.querySelector('[name="fabric_id_' + n + '_' + idx + '"]');
+            return f && f.value;
+        });
+        if (!conLamas && !combinadas) return '';
+        var val = function (code) {
+            var el = card.querySelector('[name="' + code + '_' + idx + '"]');
+            if (!el) return '';
+            return el.tagName === 'SELECT' ? (el.value ? ((el.options[el.selectedIndex] || {}).text || '') : '') : (el.value || '');
+        };
+        var perfil = val('perfil');
+        var html = '', hay = false;
+        for (var n = 1; n <= 5; n++) {
+            var suf = n === 1 ? '' : '_' + n;
+            var fab = card.querySelector('[name="fabric_id' + suf + '_' + idx + '"]');
+            if (!fab || !fab.value) continue;
+            var lamas = val('lamas_tela_' + n);
+            if (lamas || combinadas) hay = true;
+            var tela = ((fab.options[fab.selectedIndex] || {}).text || '') + ' ' + val('color_id' + suf);
+            var coord = val(n === 1 ? 'coordinado' : 'coordinado_tela_' + n);
+            var extra = (perfil + ' ' + coord).trim();
+            var partes = [];
+            if (lamas) partes.push(esc(lamas) + ' lamas/telos');
+            else if (conLamas) partes.push('— lamas/telos');
+            if (extra) partes.push(esc(extra));
+            html += '<div class="safra-resumen-tela"><strong>' + esc(tela.trim()) + '</strong>' +
+                (partes.length ? ': ' + partes.join(' · ') : '') + '</div>';
+        }
+        if (!hay) return '';
+        // El total de lamas/telos va arriba, con su etiqueta del formulario.
+        var tot = card.querySelector('[name="quantity_lamas_' + idx + '"]');
+        var totRow = card.querySelector('.safra-field[data-field="quantity_lamas"]');
+        var totHtml = '';
+        if (tot && tot.value && totRow && !totRow.classList.contains('d-none')) {
+            var lbl = totRow.querySelector('.safra-label');
+            var totTxt = tot.tagName === 'SELECT' ? ((tot.options[tot.selectedIndex] || {}).text || tot.value) : tot.value;
+            totHtml = '<div><strong>' + esc(lbl ? lbl.textContent.replace('*', '').trim() : 'Cantidad de lamas') +
+                ':</strong> ' + esc(totTxt) + '</div>';
+        }
+        return '<div class="safra-resumen-telas">' + totHtml + html + '</div>';
+    }
+
     function openSummary() {
         var overlay = document.getElementById('safra-summary-overlay');
         if (!overlay) {
@@ -3241,6 +4051,7 @@
             });
         }
         var rows = '';
+        var hayDeSecuencia = false;
         document.querySelectorAll('#lines-container .safra-line').forEach(function (card, n) {
             var idx = card.getAttribute('data-idx');
             var get = function (code) {
@@ -3253,9 +4064,19 @@
             var price = pf ? parseFloat(pf.dataset.price || 0) : 0;
             var mech = card.querySelector('.pi-mech');
             var mechTxt = mech && !mech.classList.contains('pi-mech-pend') ? mech.textContent.trim() : '';
-            var carac = caracteristicasResumen(card).map(function (c) {
+            var telasHtml = telasDetalleHtml(card, idx);
+            var corteRes = (card._corte || {}).resumen;
+            var carac = caracteristicasResumen(card, !!telasHtml).map(function (c) {
                 return '<li><strong>' + esc(c.label) + '</strong>: ' + esc(c.txt) + '</li>';
             }).join('');
+            // R-074: el nombre de la secuencia, primero y resaltado.
+            var shEl = card.querySelector('[name="same_header_' + idx + '"]');
+            var seqNombre = shEl && shEl.checked ? (get('sequence_name') || '').trim() : '';
+            if (seqNombre) {
+                hayDeSecuencia = true;
+                carac = '<li class="safra-resumen-secuencia"><strong>Nombre secuencia</strong>: ' +
+                    '<span class="safra-seq-chip">' + esc(seqNombre) + '</span></li>' + carac;
+            }
             var medidas = (get('width') || get('height'))
                 ? '<div><strong>Dimensiones:</strong> <span class="safra-chip">' + esc(get('width') || '—') + ' mts</span> x ' +
                   '<span class="safra-chip">' + esc(get('height') || '—') + ' mts</span></div>'
@@ -3266,7 +4087,11 @@
                     (img && img.src && !img.classList.contains('is-placeholder') ? '<img class="s-img" src="' + esc(img.src) + '" alt=""/>' : '') +
                     '<div class="fw-bold">' + esc((prod && prod.textContent.trim()) || 'Persiana sin configurar') + '</div>' +
                     medidas +
-                    '<div><strong>Cantidad:</strong> <span class="safra-chip">' + esc(get('quantity') || '1') + ' und</span></div></td>' +
+                    '<div><strong>Cantidad:</strong> <span class="safra-chip">' + esc(get('quantity') || '1') + ' und</span></div>' +
+                    // Tarea 10524 (R-061): el corte de la tela, como en «Mis cotizaciones».
+                    (corteRes ? '<div class="safra-resumen-corte">' + esc(corteRes[0]) + '<strong>' +
+                        esc(corteRes[1]) + '</strong></div>' : '') +
+                    telasHtml + '</td>' +
                 '<td>' + (carac ? '<ul class="safra-resumen-campos">' + carac + '</ul>' : '') +
                     (mechTxt ? '<ul class="safra-resumen-campos safra-resumen-mecanismo"><li><strong>Mecanismo:</strong> ' +
                         esc(mechTxt) + '</li></ul>' : '') + '</td>' +
@@ -3280,12 +4105,19 @@
             '<tbody>' + rows + '</tbody></table></div>' +
             '<div class="s-total">Total (IVA incluido): <strong>' + (total ? total.textContent : '$ 0') + '</strong></div>' +
             '<div class="s-actions">' +
+            (hayDeSecuencia ? '<button type="button" class="btn-safra-light" id="btn-summary-seq">' +
+                '<i class="fa fa-link"></i> Configurar Secuencia</button>' : '') +
             '<button type="button" class="btn-safra-light" id="btn-summary-close">Seguir editando</button>' +
             '<button type="button" class="btn-safra" id="btn-summary-save">Guardar pedido</button>' +
             '</div></div>';
         overlay.classList.add('open');
         overlay.querySelector('#btn-summary-close').addEventListener('click', function () {
             overlay.classList.remove('open');
+        });
+        var btnSeq = overlay.querySelector('#btn-summary-seq');
+        if (btnSeq) btnSeq.addEventListener('click', function () {
+            overlay.classList.remove('open');
+            if (window.safraAbrirSecuencia) window.safraAbrirSecuencia();
         });
         overlay.querySelector('#btn-summary-save').addEventListener('click', function () {
             overlay.classList.remove('open');
@@ -3314,8 +4146,10 @@
             var fi = card.querySelector('[name="design_file_' + i + '"]');
             // El archivo solo es obligatorio para «Diseño propio» (OTROS).
             if (sel && sel.value === 'OTROS' && block && !block.classList.contains('d-none') &&
-                fi && !(fi.files && fi.files.length)) {
-                localIssues.push({ line: pos + 1, severity: 'error', message: 'Diseño propio: adjunte el archivo del diseño a imprimir (JPG, PNG o PDF).' });
+                fi && !(fi.files && fi.files.length) && !(card._disenoDe && card._disenoNombre)) {
+                // 03-dic (COT-SAF-00271): el enlace lleva al campo del archivo.
+                localIssues.push({ line: pos + 1, severity: 'error', campo: 'design_upload',
+                                   message: 'Diseño propio: adjunte el archivo del diseño a imprimir (JPG, PNG o PDF).' });
             }
         });
         return rpc('/cotizador/ajax/validar', data).then(function (issues) {
@@ -3326,6 +4160,13 @@
     // Sprint 1.6: los mensajes de todo el pedido llegan con line = 0.
     function quien(issue) {
         return issue.line ? 'Persiana ' + issue.line : 'Pedido';
+    }
+
+    // Reunión 02-dic: «Persiana N» lleva a esa persiana y, si el mensaje
+    // tiene campo, a ese campo.
+    function quienEnlace(issue) {
+        return issue.line ? enlaceCampo(quien(issue), issue.campo || '', issue.line, issue.campo ? issue.message : '')
+                          : quien(issue);
     }
 
     // Pinta todos los errores (rojo) y advertencias (amarillo) del pedido.
@@ -3341,7 +4182,7 @@
         var html = '';
         if (errors.length) {
             html += '<div class="alert alert-danger"><strong>Corrija los siguientes errores:</strong><ul class="mb-0">' +
-                errors.map(function (i) { return '<li>' + quien(i) + ': ' + esc(i.message) + '</li>'; }).join('') +
+                errors.map(function (i) { return '<li>' + quienEnlace(i) + ': ' + esc(i.message) + '</li>'; }).join('') +
                 '</ul></div>';
         }
         if (others.length) {
@@ -3366,7 +4207,7 @@
         if (go) go.addEventListener('click', function () {
             // Fila 74: con persianas sin restricciones hay que aceptar en la ventana.
             if (lineasSinRestricciones(form).length || conVerificacion(form)) openIssuesModal(form, form._safraIssues || []);
-            else form.submit();
+            else enviarFormulario(form);
         });
         var det = banner.querySelector('#btn-val-detalle');
         if (det) det.addEventListener('click', function () { openIssuesModal(form, form._safraIssues || []); });
@@ -3413,7 +4254,7 @@
         var warns = others.filter(function (i) { return i.severity !== 'info'; });
         var lista = function (items) {
             return '<ul>' + items.map(function (i) {
-                return '<li><strong>' + quien(i) + ':</strong> ' + esc(i.message) + '</li>';
+                return '<li><strong>' + quienEnlace(i) + ':</strong> ' + esc(i.message) + '</li>';
             }).join('') + '</ul>';
         };
         var sinR = lineasSinRestricciones(form);
@@ -3469,8 +4310,99 @@
             }
             hid.value = acepta ? '1' : '';
             overlay.classList.remove('open');
-            form.submit();
+            enviarFormulario(form);
         });
+    }
+
+    // Guardar el avance
+    // como borrador SIN salir del formulario (el «Guardar borrador» de abajo
+    // lleva a la cotización). Lo usan el botón flotante «Guardar avance» y
+    // «Guardar línea». La cotización queda guardada: si se recarga la página
+    // o se cae la conexión, se retoma desde Mis cotizaciones › Editar.
+    function avisoAvance(texto, malo) {
+        var el = document.getElementById('safra-avance-aviso');
+        if (!el) {
+            el = document.createElement('div');
+            el.id = 'safra-avance-aviso';
+            el.setAttribute('role', 'status');
+            document.body.appendChild(el);
+        }
+        el.textContent = texto;
+        el.className = malo ? 'malo' : 'bien';
+        clearTimeout(el._t);
+        el._t = setTimeout(function () { el.className = ''; }, malo ? 8000 : 4000);
+    }
+
+    function guardarAvance(form) {
+        if (!form) return Promise.resolve();
+        // R-055 / R-059: un guardado pedido mientras otro está en camino no se
+        // descarta ni corre en paralelo (podía pisarlo y dejar la persiana
+        // nueva sin guardar o las líneas en otro orden): se hace al terminar
+        // el anterior, con lo que haya en pantalla en ese momento.
+        if (form._guardandoAvance) {
+            form._avancePendiente = true;
+            return form._avancePromesa || Promise.resolve();
+        }
+        form._guardandoAvance = true;
+        var boton = document.getElementById('btn-guardar-avance');
+        if (boton) boton.disabled = true;
+        sincronizarGuardadas(form);
+        var datos = new FormData(form);
+        datos.set('guardar_borrador', '1');
+        datos.set('quedarse', '1');
+        form._avancePromesa = fetch(form.getAttribute('action'), { method: 'POST', body: datos, credentials: 'same-origin' })
+            .then(function (r) { return r.json(); })
+            .then(function (res) {
+                if (!res || !res.ok) {
+                    avisoAvance((res && res.mensaje) || 'No se pudo guardar el avance.', true);
+                    return;
+                }
+                var hid = form.querySelector('input[name="quote_id"]');
+                if (!hid) {
+                    hid = document.createElement('input');
+                    hid.type = 'hidden';
+                    hid.name = 'quote_id';
+                    form.appendChild(hid);
+                }
+                hid.value = res.quote_id;
+                // Las persianas quedan guardadas: su línea y su diseño propio.
+                Object.keys(res.persianas || {}).forEach(function (idx) {
+                    var card = form.querySelector('.safra-line[data-idx="' + idx + '"]');
+                    if (!card) return;
+                    var p = res.persianas[idx];
+                    card._guardada = p.linea;
+                    card._disenoDe = p.linea;
+                    card._disenoNombre = p.diseno || '';
+                    var fi = card.querySelector('[name="design_file_' + idx + '"]');
+                    if (fi && p.diseno) fi.value = '';
+                    marcarDisenoGuardado(card);
+                });
+                avisoAvance('Avance guardado en ' + res.nombre + '. Si sale de la página, lo retoma en Mis cotizaciones › Editar.', false);
+            })
+            .catch(function () {
+                avisoAvance('No se pudo guardar el avance: revise la conexión e intente de nuevo.', true);
+            })
+            .then(function () {
+                form._guardandoAvance = false;
+                if (boton) boton.disabled = false;
+                if (form._avancePendiente) {
+                    form._avancePendiente = false;
+                    return guardarAvance(form);
+                }
+            });
+        return form._avancePromesa;
+    }
+
+    function botonGuardarAvance(form) {
+        if (!form || document.getElementById('btn-guardar-avance')) return;
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.id = 'btn-guardar-avance';
+        b.className = 'btn-safra';
+        b.title = 'Guarda lo que lleva como borrador, sin salir del formulario';
+        b.innerHTML = '<i class="fa fa-floppy-o"></i> Guardar avance';
+        b.addEventListener('click', function () { guardarAvance(form); });
+        document.body.appendChild(b);
     }
 
     // Revisión 27-oct (pruebas de Safra): guardar el pedido sin finalizar,
@@ -3482,6 +4414,9 @@
             var idx = card.getAttribute('data-idx');
             var f = card.querySelector('[name="fabric_id_' + idx + '"]');
             var c = card.querySelector('[name="color_id_' + idx + '"]');
+            // 24-nov (hallazgos R-003/R-005): los sistemas sin tela (rieles
+            // armados, motores ensamblados) se guardan sin referencia.
+            if (sinTela(card)) return;
             if (!(f && f.value && c && c.value)) faltan.push(pos + 1);
         });
         if (faltan.length && !window.confirm('Las persianas ' + faltan.join(', ') +
@@ -3496,11 +4431,36 @@
             form.appendChild(hid);
         }
         hid.value = '1';
+        enviarFormulario(form);
+    }
+
+    // Safra (14-dic): de qué persiana guardada viene cada tarjeta
+    // («linea_guardada_N»), para que el historial de la cotización diga qué
+    // cambió en cada una (y no las compare por su posición).
+    function sincronizarGuardadas(form) {
+        form.querySelectorAll('input.safra-linea-guardada').forEach(function (el) { el.remove(); });
+        form.querySelectorAll('.safra-line[data-idx]').forEach(function (card) {
+            if (!card._guardada) return;
+            var hid = document.createElement('input');
+            hid.type = 'hidden';
+            hid.className = 'safra-linea-guardada';
+            hid.name = 'linea_guardada_' + card.getAttribute('data-idx');
+            hid.value = card._guardada;
+            form.appendChild(hid);
+        });
+    }
+
+    function enviarFormulario(form) {
+        sincronizarGuardadas(form);
         form.submit();
     }
 
     function validateAndSubmit(form) {
-        collectIssues(form).then(function (issues) {
+        limpiarMarcasCampo(form);
+        // Si se está guardando el avance, se espera: finalizar antes de que
+        // termine creaba otra cotización o pisaba las líneas (R-055 / R-059).
+        var espera = form._avancePromesa || Promise.resolve();
+        espera.then(function () { return collectIssues(form); }).then(function (issues) {
             var r = renderIssues(form, issues);
             if (r.total || lineasSinRestricciones(form).length || conVerificacion(form)) {
                 // Desde este intento el aviso se mantiene al día solo.
@@ -3509,10 +4469,10 @@
                 return;
             }
             form._safraLiveVal = false;
-            form.submit();
+            enviarFormulario(form);
         }).catch(function () {
             // Si la prevalidación falla, el respaldo del servidor decide.
-            form.submit();
+            enviarFormulario(form);
         });
     }
 
@@ -3547,6 +4507,8 @@
         if (btnSummary) btnSummary.addEventListener('click', openSummary);
         var btnBorrador = document.getElementById('btn-borrador');
         if (btnBorrador) btnBorrador.addEventListener('click', function () { guardarBorrador(form); });
+        // Guardar el avance sin salir.
+        botonGuardarAvance(form);
         form.addEventListener('submit', function (e) {
             e.preventDefault();
             validateAndSubmit(form);
@@ -3564,10 +4526,20 @@
         // Revisión 17-sep: la rueda del mouse sobre un campo numérico
         // cambiaba medidas sin querer — al detectar la rueda se quita el
         // foco y el scroll sigue normal.
-        form.addEventListener('wheel', function (e) {
+        // 24-nov (hallazgo R-001, reincidencia): en algunos navegadores el
+        // número alcanzaba a cambiar antes de perder el foco. Ahora la rueda
+        // sobre un campo numérico nunca cambia su valor: se cancela, el campo
+        // pierde el foco y la página se desplaza igual.
+        document.addEventListener('wheel', function (e) {
             var t = e.target;
-            if (t && t.tagName === 'INPUT' && t.type === 'number') t.blur();
-        }, { passive: true });
+            if (!t || t.tagName !== 'INPUT' || t.type !== 'number') return;
+            if (document.activeElement === t) {
+                e.preventDefault();
+                var factor = e.deltaMode === 1 ? 16 : (e.deltaMode === 2 ? window.innerHeight : 1);
+                window.scrollBy(e.deltaX * factor, e.deltaY * factor);
+            }
+            t.blur();
+        }, { passive: false, capture: true });
         bindPedido(form);
         var edit = parseJSON('safra-edit-data', null);
         if (edit && edit.lineas && edit.lineas.length) loadEdit(form, edit);
@@ -3576,6 +4548,23 @@
 
     // Sprint 1.6 (filas 126-128): lo que se marca para todo el pedido.
     function bindPedido(form) {
+        // Reunión 13-nov: al elegir o cambiar el cliente, los precios se
+        // recalculan con sus descuentos.
+        // Tarea 13416 (punto 6): Alineado, la localización o el motor de una
+        // persiana cambian el precio del motor de las que van después.
+        form.addEventListener('change', function (e) {
+            var n = (e.target && e.target.name) || '';
+            if (!/^(aligned|same_header|location|has_motor|motor)_\d+$/.test(n)) return;
+            var card = e.target.closest('.safra-line');
+            var despues = false;
+            document.querySelectorAll('#lines-container .safra-line').forEach(function (c) {
+                if (despues) fetchPriceSoon(c);
+                if (c === card) despues = true;
+            });
+        });
+        document.addEventListener('safra:cliente', function () {
+            document.querySelectorAll('#lines-container .safra-line').forEach(function (c) { fetchPrice(c); });
+        });
         var express = form.querySelector('[name="safra_express"]');
         if (express) express.addEventListener('change', function () {
             document.querySelectorAll('#lines-container .safra-line').forEach(function (c) { fetchPrice(c); });
@@ -3679,6 +4668,8 @@
         if (obs) obs.value = edit.verificacion_observaciones || '';
         var orden = form.querySelector('[name="orden_compra"]');
         if (orden) orden.value = edit.orden_compra || '';
+        var clienteFinal = form.querySelector('[name="cliente_final"]');
+        if (clienteFinal) clienteFinal.value = edit.cliente_final || '';
         // Datos de despacho (filas 184-188).
         // Odoo carga el paquete con «defer»: este archivo puede arrancar antes
         // que safra_despacho.js; entonces el dato queda pendiente y ese
@@ -3688,8 +4679,19 @@
             if (window.safraDespachoCargar) window.safraDespachoCargar(edit.despacho);
             else window.safraDespachoPendiente = edit.despacho;
         }
-        form.querySelectorAll('[name="embalaje"]').forEach(function (chk) {
-            chk.checked = (edit.embalaje_ids || []).indexOf(parseInt(chk.value, 10)) !== -1;
+        // Safra (17-dic, despacho 1.4 y 1.5): una sola opción de embalaje y el
+        // destino de fabricación (maquila).
+        var embalaje = form.querySelector('[name="embalaje"]');
+        if (embalaje) {
+            embalaje.value = String((edit.embalaje_ids || [])[0] || '');
+            if (embalaje.value !== String((edit.embalaje_ids || [])[0] || '')) embalaje.value = '';
+        }
+        ['destino_fabricacion_id', 'maquila_tela', 'maquila_perfileria', 'maquila_accesorios'].forEach(function (code) {
+            var el = form.querySelector('[name="' + code + '"]');
+            if (el && edit[code] !== undefined) {
+                el.value = edit[code] ? String(edit[code]) : '';
+                el.dispatchEvent(new Event('change', { bubbles: true }));
+            }
         });
         // Fila 124: «Duplicar» del resumen agrega la copia al final.
         var lineas = edit.lineas.slice();
@@ -3706,6 +4708,14 @@
             var card = addLine();
             if (!card) return Promise.resolve();
             card._noDisp = noDisp[pos] || [];
+            // 20-nov (Safra): la persiana guardada de la que viene (la copia
+            // de «Duplicar» es nueva).
+            card._guardada = (edit.guardadas || [])[pos] || null;
+            // El diseño propio que ya tiene la persiana
+            // (o la original, en la copia de «Duplicar») se conserva.
+            var origen = pos < (edit.guardadas || []).length ? pos : edit.duplicar - 1;
+            card._disenoDe = (edit.guardadas || [])[origen] || null;
+            card._disenoNombre = (edit.disenos || [])[origen] || '';
             if (!values.system_id) {
                 avisarNoDisponibles(card, card._noDisp.map(function (it) { return it.motivo; }));
                 return Promise.resolve();
@@ -3719,7 +4729,7 @@
             if (sel) sel.value = values.system_id;
             return rpc('/cotizador/ajax/config', { system_id: values.system_id }).then(function (config) {
                 renderBody(card, config || { fields: [] });
-                return applyValues(card, idx, values);
+                return applyValues(card, idx, values).then(function () { marcarDisenoGuardado(card); });
             });
         });
         Promise.all(jobs).then(function () {
@@ -3732,6 +4742,10 @@
                     c._pendingChannel = null;
                 });
                 syncAllChannels();
+                // R-056: con el servidor lento algunas opciones se vuelven a
+                // armar después de cargar los valores; las que se eligen por
+                // imagen (Perfil…) se repintan con lo guardado al terminar.
+                document.querySelectorAll('#lines-container .safra-line').forEach(sincronizarImagenes);
                 // Reunión 09-nov (fila 2): lo que ya no está disponible queda
                 // elegido en gris, con el aviso junto a su campo.
                 document.querySelectorAll('#lines-container .safra-line').forEach(marcarNoDisponibles);
@@ -3742,6 +4756,8 @@
                 cards.forEach(function (c, n) { c.classList.toggle('collapsed', n !== abrir); });
                 if (abrir) cards[abrir].scrollIntoView({ behavior: 'smooth', block: 'start' });
                 updateTotal();
+                // R-074: «Configurar Secuencia» del resumen abre el configurador.
+                if (edit.secuencia && window.safraAbrirSecuencia) window.safraAbrirSecuencia();
             }, 1500);
         });
     }
@@ -3752,9 +4768,13 @@
     // Revisión 03-nov (prueba T.6): el configurador de secuencia avisa al
     // aplicar los soportes para recalcular la Unificación Mando del tramo.
     window.safraSyncUnificacion = syncUnificacionSecuencias;
+    window.safraFetchPriceSoon = fetchPriceSoon;
+    // 03-dic: y para mostrar en Posición del mando el lado que quedó.
+    window.safraSyncSameHeader = function (card) { syncSameHeader(card, card.getAttribute('data-idx')); };
     // Bloque 3: el modal de secuencia amplía la imagen del plano con el
     // mismo lightbox del cotizador.
     window.safraOpenLightbox = openLightbox;
+    window.safraSegmentoExtras = segmentoExtrasPara;
 
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
     else init();

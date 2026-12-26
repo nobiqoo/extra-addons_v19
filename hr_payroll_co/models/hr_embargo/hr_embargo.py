@@ -25,6 +25,13 @@ SS_TREATMENT = [
     ('custom', 'Custom (configurable deductions)'),
 ]
 
+# Payslip categories that can make up the garnishable base (earnings): only
+# novelty/leave/overtime categories of these can be excluded from it.
+EXCLUDABLE_CATEGORIES = [
+    'earnings', 'o_salarial_earnings', 'comp_earnings', 'o_rights', 'o_earnings',
+    'non_taxed_earnings',
+]
+
 
 class HrEmbargo(models.Model):
     _name = 'hr.embargo'
@@ -34,7 +41,7 @@ class HrEmbargo(models.Model):
 
     # Re-declared with English labels (the shared abstract mixin keeps its
     # original Spanish labels because it is also used by hr.loan/hr.novelty).
-    name = fields.Char(string='Name', readonly=True)
+    name = fields.Char(string='Secuencia del embargo', readonly=True)
     state = fields.Selection(string='Status', selection=STATE, default='draft', tracking=True)
     contract_id = fields.Many2one(
         comodel_name='hr.contract', string='Contract', domain="[('state', '=', 'open')]",
@@ -79,7 +86,8 @@ class HrEmbargo(models.Model):
              'or after social security according to its configuration, without respecting '
              'the combined legal ceiling (a fifth of the amount exceeding the minimum wage, '
              'or 50% of the earnings for alimony), and does not consume that ceiling for the '
-             'other garnishments of the employee.')
+             'other garnishments of the employee. Unchecked, a percentage garnishment (other '
+             'than alimony) applies its percentage to the amount exceeding the minimum wage.')
     paid_amount = fields.Float(
         string='Accumulated Paid Amount', compute='_compute_balance', store=True)
     pending_balance = fields.Float(
@@ -104,6 +112,27 @@ class HrEmbargo(models.Model):
         string='Excluded Concepts',
         help='Concepts always excluded from the garnishable base, e.g. transportation '
              'allowance, non-salary bonuses, per diem, extralegal allowances.')
+    excluded_novelty_type_ids = fields.Many2many(
+        comodel_name='hr.novelty.type',
+        relation='hr_embargo_excluded_novelty_type_rel',
+        string='Excluded Novelty Categories',
+        domain=[('category', 'in', EXCLUDABLE_CATEGORIES)],
+        help='Novelty categories whose payslip lines are always excluded from the '
+             'garnishable base.')
+    excluded_leave_type_ids = fields.Many2many(
+        comodel_name='hr.leave.type',
+        relation='hr_embargo_excluded_leave_type_rel',
+        string='Excluded Leave Categories',
+        domain=[('category', 'in', EXCLUDABLE_CATEGORIES)],
+        help='Leave categories whose payslip lines (including the company complement of '
+             'a sick leave) are always excluded from the garnishable base.')
+    excluded_overtime_type_ids = fields.Many2many(
+        comodel_name='hr.overtime.type',
+        relation='hr_embargo_excluded_overtime_type_rel',
+        string='Excluded Overtime Categories',
+        domain=[('category', 'in', EXCLUDABLE_CATEGORIES)],
+        help='Overtime categories whose payslip lines are always excluded from the '
+             'garnishable base.')
     applies_payroll = fields.Boolean(string='Applies to Monthly/Biweekly Payroll', default=True)
     applies_prima = fields.Boolean(
         string='Applies to Service Bonus (Prima)',

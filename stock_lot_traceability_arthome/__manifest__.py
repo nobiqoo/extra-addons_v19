@@ -12,6 +12,10 @@
         Registra automaticamente en el lote/serie el numero de la importacion
         (Compra > Importaciones) por la que fue recibido y lo muestra, sin permitir
         su edicion, en lotes, existencias y movimientos de inventario.
+
+        Muestra el ultimo lote/serie creado de cada producto y el movimiento que
+        lo creo (con su importacion), como boton en el producto y como columnas
+        filtrables, agrupables y exportables en lotes, existencias y movimientos.
     ''',
     'author': 'OdOne S.A.S.',
     'website': 'https://www.odone.com.co/',
@@ -24,6 +28,8 @@
         'purchase_import',
     ],
     'data': [
+        'data/ir_exports_data.xml',
+        'views/product_views.xml',
         'views/stock_lot_views.xml',
         'views/stock_move_line_views.xml',
         'views/stock_quant_views.xml',

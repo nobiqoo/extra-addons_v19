@@ -15,12 +15,23 @@
                 <button name="%(student_postpone_wizard_action)d" type="action"
                         string="Aplazar" class="btn-secondary"
                         groups="wk_school_management.wk_school_management_officer_group"
-                        invisible="academic_status == 'postponed'"/>
+                        invisible="academic_status in ('postponed', 'withdrawn')"/>
+                <!-- Ajustes nov-2026: "Reactivar" es la reversa de "Aplazar"
+                     (pasa a Liberado y avisa a Contabilidad); "Retirar" es
+                     terminal. -->
+                <button name="%(student_reactivate_wizard_action)d" type="action"
+                        string="Reactivar" class="btn-secondary"
+                        groups="wk_school_management.wk_school_management_officer_group"
+                        invisible="academic_status != 'postponed'"/>
+                <button name="%(student_withdraw_wizard_action)d" type="action"
+                        string="Retirar" class="btn-secondary"
+                        groups="wk_school_management.wk_school_management_officer_group"
+                        invisible="academic_status == 'withdrawn'"/>
                 <field name="academic_status" widget="badge"
                        decoration-info="academic_status == 'new'"
                        decoration-success="academic_status == 'activated'"
                        decoration-warning="academic_status == 'released'"
-                       decoration-danger="academic_status == 'postponed'"/>
+                       decoration-danger="academic_status in ('postponed', 'withdrawn')"/>
             </xpath>
 
             <!-- Botones "Activate Transport" y "Update Route" -->
@@ -260,7 +271,7 @@
                        decoration-info="academic_status == 'new'"
                        decoration-success="academic_status == 'activated'"
                        decoration-warning="academic_status == 'released'"
-                       decoration-danger="academic_status == 'postponed'"/>
+                       decoration-danger="academic_status in ('postponed', 'withdrawn')"/>
             </xpath>
             <xpath expr="//list/field[@name='company_id'][@column_invisible]" position="replace"/>
             <xpath expr="//list/field[@name='company_id']" position="attributes">
@@ -290,6 +301,7 @@
                 <filter name="academic_status_activated" string="Activado" domain="[('academic_status','=','activated')]"/>
                 <filter name="academic_status_released" string="Liberado" domain="[('academic_status','=','released')]"/>
                 <filter name="academic_status_postponed" string="Aplazado" domain="[('academic_status','=','postponed')]"/>
+                <filter name="academic_status_withdrawn" string="Retirado" domain="[('academic_status','=','withdrawn')]"/>
             </xpath>
             <xpath expr="//filter[@name='group_by_current_grade_id']" position="after">
                 <filter name="group_by_academic_status" string="Estado académico" domain="[]" context="{'group_by':'academic_status'}"/>

@@ -21,6 +21,10 @@ class AccountBudgetPost(models.Model):
     account_ids = fields.Many2many('account.account', 'account_budget_rel', 'budget_id', 'account_id', 'Accounts')
     company_id = fields.Many2one('res.company', 'Company', required=True,
         default=lambda self: self.env.company)
+    is_income = fields.Boolean(
+        string='Es ingreso',
+        help='Marque si esta situación presupuestaria es de tipo ingreso (por ejemplo, Ventas). '
+             'El tablero de control de facturación toma de ella el importe Proyectado.')
 
     def _check_account_ids(self, vals):
         # Raise an error to prevent the account.budget.post to have not specified account_ids.
@@ -317,6 +321,13 @@ class CrossoveredBudgetLines(models.Model):
 
             return query_str, sql.params
 
+        # Una línea nueva (onchange) aún no tiene fechas: su importe es 0.
+        dated = self.filtered(lambda line: line.date_from and line.date_to)
+        (self - dated).practical_amount = 0
+        self = dated
+        if not self:
+            return
+
         groups = defaultdict(lambda: defaultdict(set))  # {model: {(date_from, date_to): account_ids}}
         for line in self:
             model, accounts = get_accounts(line)
@@ -537,6 +548,13 @@ class CrossoveredBudgetLines(models.Model):
             query_str = sql.code + f" GROUP BY {analytic_field}, {general_account}"
 
             return query_str, sql.params
+
+        # Una línea nueva (onchange) aún no tiene fechas: su importe es 0.
+        dated = self.filtered(lambda line: line.date_from and line.date_to)
+        (self - dated).commited_amount = 0
+        self = dated
+        if not self:
+            return
 
         groups = defaultdict(lambda: defaultdict(set))  # {model: {(date_from, date_to): account_ids}}
         for line in self:

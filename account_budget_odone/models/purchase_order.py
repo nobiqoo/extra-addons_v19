@@ -94,3 +94,17 @@ class PurchaseOrder(models.Model):
                 order.message_subscribe([order.partner_id.id])
 
         return True
+
+    def _check_user_approver_budget(self):
+        for order in self:
+            if self.env.user.id not in order.user_approvals_by_budget.ids:
+                raise UserError(_("No está configurado como aprobador de presupuesto "
+                                  "del grupo aprobador {}.").format(order.approval_config_id.name))
+
+    def action_approve_budget(self):
+        self._check_user_approver_budget()
+        return super().action_approve_budget()
+
+    def action_refuse_budget(self):
+        self._check_user_approver_budget()
+        return super().action_refuse_budget()

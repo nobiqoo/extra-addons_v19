@@ -27,16 +27,44 @@ _logger = logging.getLogger(__name__)
 _NOMBRE_VARIABLE = re.compile(r'^[a-z_][a-z0-9_]*$')
 
 
-def variables_formulario(campos, base):
+def tipos_campos(env):
+    """{código: tipo} de los campos del cotizador (variables_formulario)."""
+    return {f.code: f.field_type for f in env['safra.field'].sudo().with_context(
+        active_test=False).search([]) if f.code}
+
+
+def _valor_tipado(tipo, val):
+    """23-nov: el valor de un campo como en las fórmulas de precio y de
+    Validaciones: casillas True/False, números como número y lo demás (las
+    listas, con el código de la opción) como texto."""
+    if tipo == 'boolean':
+        return val not in (None, False, '', 0, '0', 'False', 'false')
+    if tipo in ('integer', 'float'):
+        try:
+            return float(str(val).replace(',', '.') or 0)
+        except (TypeError, ValueError):
+            return 0.0
+    return '' if val in (None, False) else str(val)
+
+
+def variables_formulario(campos, base, tipos=None):
     """Reunión 28-sep (fila 16): las fórmulas pueden usar cualquier campo
     del cotizador por su código técnico (p. ej. «width», «tamano_traslape»
     o un campo creado después). Recibe {código: valor} de la línea y
-    devuelve las variables utilizables: números como float, el resto como
-    texto. Nunca reemplaza una variable propia de la fórmula (`base`)."""
+    devuelve las variables utilizables. Con `tipos` ({código: tipo}, de
+    tipos_campos), cada campo llega según su tipo, igual que en precios y
+    Validaciones (23-nov: una lista con códigos numéricos, como la apertura,
+    llega como texto: apertura == '3'); sin tipo, los números como float y
+    el resto como texto. Nunca reemplaza una variable propia de la fórmula
+    (`base`)."""
     out = {}
+    tipos = tipos or {}
     for code, val in (campos or {}).items():
         code = str(code)
         if not _NOMBRE_VARIABLE.match(code) or code in base:
+            continue
+        if code in tipos:
+            out[code] = _valor_tipado(tipos[code], val)
             continue
         if isinstance(val, bool):
             out[code] = 1.0 if val else 0.0
@@ -113,14 +141,25 @@ def evaluar_formula(codigo, ctx):
 
 
 def _redondeo_excel(valor):
-    """ROUND(x; 0) de Excel: el ,5 sube (Python redondea al par: 12,5 → 12)."""
-    return int(Decimal(repr(valor)).quantize(Decimal('1'), rounding=ROUND_HALF_UP))
+    """ROUND(x; 0) de Excel: el ,5 sube (Python redondea al par: 12,5 → 12).
+    Antes se quitan los residuos de la división (R-079: 1,25 en Vertical da
+    15,4999… en vez de 15,5 y bajaba a 15 lamas en lugar de 16)."""
+    return int(Decimal(repr(round(valor, 9))).quantize(Decimal('1'), rounding=ROUND_HALF_UP))
 
 
 def _par_hacia_arriba(valor):
     """EVEN(x) de Excel para positivos: el siguiente entero par hacia arriba
     (21,96 → 22; 14,34 → 16)."""
     n = math.ceil(round(valor, 9))
+    return n + 1 if n % 2 else n
+
+
+def _par_como_sql(valor):
+    """Par como el SQL de Safra (R-079): el cálculo queda con 3 decimales,
+    se redondea (el ,5 sube) y, si da impar, se suma 1 (14,34 → 14; 15,5 → 16;
+    12,85 → 14)."""
+    tres = Decimal(repr(round(valor, 9))).quantize(Decimal('0.001'), rounding=ROUND_HALF_UP)
+    n = int(tres.quantize(Decimal('1'), rounding=ROUND_HALF_UP))
     return n + 1 if n % 2 else n
 
 
@@ -146,9 +185,10 @@ def probar_formula(env, codigo, contextos, ignorar=None, con_campos=True):
         if not _ASIGNA_RESULT.search(codigo):
             return 'Una fórmula de varias líneas debe asignar «result» (p. ej. result = telos + 1).'
     campos = _campos_en_cero(env) if con_campos else {}
+    tipos = tipos_campos(env) if con_campos else {}
     for ctx in contextos:
         base = dict(ctx)
-        base.update(variables_formulario(campos, base))
+        base.update(variables_formulario(campos, base, tipos))
         try:
             valor, _vars = evaluar_formula(codigo, base)
         except Exception as e:
@@ -340,24 +380,33 @@ class SafraPanelTrack(models.AbstractModel):
         cada telo quede entre el mínimo y el máximo y que la persiana no
         pase del ancho máximo; el riel no se restringe. Devuelve None si
         cumple, o el detalle para el mensaje."""
-        p = self._params(system)
-        max_telos = 2 * max(p['rieles'])
         if not ancho or not telos:
             return None
+        medidas = self.medidas_libre(ancho, traslape, telos, campos=campos, system=system)
+        if medidas['cumple']:
+            return None
+        return {'telo_cm': round(medidas['telo_cm'], 2),
+                'min_cm': round(medidas['min_cm'], 2), 'max_cm': round(medidas['max_cm'], 2),
+                'ancho_max': medidas['ancho_max'], 'max_telos': medidas['max_telos']}
+
+    @api.model
+    def medidas_libre(self, ancho, traslape, telos, campos=None, system=None):
+        """Hallazgo R-088: ancho de cada telo y sus límites (cm), telos y
+        ancho máximos de la persiana, y si cumple (revisar_libre)."""
+        p = self._params(system)
+        max_telos = 2 * max(p['rieles'])
         regla = self.env['safra.panel.combo.rule']._regla(system)
         try:
             ancho_telo = (regla._ancho_telo(ancho, traslape, telos, campos) if regla
-                          else (ancho + (telos - 1) * traslape) / telos)
+                          else (ancho + (telos - 1) * traslape) / telos) if ancho and telos else None
         except Exception:
             ancho_telo = None
         cumple = (ancho_telo is not None and 2 <= telos <= max_telos
                   and ancho <= p['persiana_max']
                   and p['telo_min'] <= ancho_telo <= p['telo_max'])
-        if cumple:
-            return None
-        return {'telo_cm': round((ancho_telo or 0) * 100, 2),
-                'min_cm': round(p['telo_min'] * 100, 2), 'max_cm': round(p['telo_max'] * 100, 2),
-                'ancho_max': p['persiana_max'], 'max_telos': max_telos}
+        return {'telo_cm': (ancho_telo or 0) * 100, 'min_cm': p['telo_min'] * 100,
+                'max_cm': p['telo_max'] * 100, 'ancho_max': p['persiana_max'],
+                'max_telos': max_telos, 'cumple': bool(cumple)}
 
     @api.model
     def suggest_configs(self, ancho, traslape, campos=None, system=None):
@@ -415,6 +464,12 @@ _APERTURA_TEXTO = re.compile(
 def _sin_tildes(texto):
     texto = unicodedata.normalize('NFKD', str(texto or '')).encode('ascii', 'ignore').decode()
     return re.sub(r'\s+', ' ', texto.lower()).strip()
+
+
+def _nombre_comparable(texto):
+    """Nombre sin tildes, mayúsculas, signos ni letras repetidas seguidas
+    («Hannas» = «HANAS»)."""
+    return re.sub(r'(.)\1+', r'\1', re.sub(r'[^a-z0-9]', '', _sin_tildes(texto)))
 
 
 def _columnas_resultado(titulos):
@@ -502,7 +557,7 @@ class SafraPanelComboRule(models.Model):
     def _ancho_telo(self, ancho, traslape, telos, campos=None):
         self.ensure_one()
         ctx = {'ancho': ancho, 'traslape': traslape, 'telos': telos, 'result': None}
-        ctx.update(variables_formulario(campos, ctx))
+        ctx.update(variables_formulario(campos, ctx, tipos_campos(self.env)))
         valor, _vars = evaluar_formula(self.formula_ancho_telo, ctx)
         return float(valor)
 
@@ -766,9 +821,7 @@ class SafraLamasRule(models.Model):
              'No se marca si la Fórmula (código) ya termina en / 2: dividiría dos veces.')
     round_even = fields.Boolean(
         string='Redondear a par (Extremos)',
-        help='Solo en apertura Extremos, el resultado sube al siguiente número par.\n'
-             'En Excel: REDONDEA.PAR (EVEN en Excel en inglés), como las celdas N19 (Vintage) '
-             'y N30 (Vintage Sencilla) de CALCULO PANTOGRAFOS. Ejemplos: 18,38 → 20; 9,62 → 10; 22 → 22.\n'
+        help='Solo en apertura Extremos, el resultado queda en número par, según «Cómo llega a par».\n'
              'Las demás aperturas usan el redondeo normal.\n'
              'Sin ninguna de las dos casillas de par, todas las aperturas redondean normal: '
              'en Excel REDONDEAR(x; 0) (ROUND en inglés), de ,5 para arriba sube: 37,375 → 37; 37,5 → 38.')
@@ -776,12 +829,21 @@ class SafraLamasRule(models.Model):
     # pantógrafos siempre son par hacia arriba, sin importar la apertura.
     round_even_all = fields.Boolean(
         string='Redondear a par (todas las aperturas)',
-        help='El resultado sube al siguiente número par en todas las aperturas.\n'
-             'En Excel: REDONDEA.PAR (EVEN en Excel en inglés) en la celda del resultado de cada '
-             'apertura. Ejemplos: 18,38 → 20; 9,23 → 10.\n'
-             'Hoy ninguna celda de CALCULO PANTOGRAFOS lo hace (solo lo menciona la nota de C28 '
-             'de Vintage Sencilla).\n'
+        help='El resultado queda en número par en todas las aperturas, según «Cómo llega a par».\n'
              'Si está marcada, no hace falta marcar «Redondear a par (Extremos)».')
+    # Hallazgo R-079 (02-dic): Safra calcula Vertical con un SQL que redondea
+    # y, si da impar, suma 1; el archivo CALCULO PANTOGRAFOS (Vintage y Vintage
+    # Sencilla) usa REDONDEA.PAR. Cada regla elige el suyo.
+    par_metodo = fields.Selection([
+        ('sql', 'Redondear y, si es impar, sumar 1'),
+        ('excel', 'Siguiente par hacia arriba'),
+    ], string='Cómo llega a par', required=True, default='sql',
+        help='Solo aplica con «Redondear a par (Extremos)» o «Redondear a par (todas las aperturas)».\n'
+             '• Redondear y, si es impar, sumar 1: como el cálculo SQL de Safra. '
+             'Ejemplos: 14,34 → 14; 15,5 → 16; 12,85 → 14.\n'
+             '• Siguiente par hacia arriba: en Excel REDONDEA.PAR (EVEN en inglés), como las celdas '
+             'N19 (Vintage) y N30 (Vintage Sencilla) de CALCULO PANTOGRAFOS. '
+             'Ejemplos: 14,34 → 16; 18,38 → 20; 22 → 22.')
     active = fields.Boolean(default=True)
     # Apunte 23-sep (estilo reglas salariales de nómina): fórmula libre en
     # Python. Si se escribe, REEMPLAZA el cálculo estándar; el redondeo (a
@@ -840,9 +902,13 @@ class SafraLamasRule(models.Model):
                 raise ValidationError('La fórmula del máximo de lamas tiene un error:\n%s' % error)
 
     @api.model
-    def _regla_max(self, system, apertura, motorized=False):
+    def _regla_max(self, system, apertura, motorized=False, campos=None):
         """Regla de lamas que aplica: la más específica (apertura y
-        accionamiento concretos antes que «Todas»/«Ambos»)."""
+        accionamiento concretos antes que «Todas»/«Ambos»). 24-nov (hallazgo
+        R-015): si el sistema está en varias reglas junto con otros (Riel
+        Armado Verticales/Hanas/Vintage con VERTICAL, VINTAGE y HANAS) y un
+        campo de la persiana elige uno de esos sistemas por su código
+        («¿Se usará para?»: 40, 41, 42), manda la regla de ese sistema."""
         if not system or not apertura:
             return self.browse()
         drive = 'motor' if motorized else 'manual'
@@ -853,7 +919,36 @@ class SafraLamasRule(models.Model):
         ])
         if not rules:
             return rules
+        if len(rules) > 1 and campos:
+            otros = (rules.mapped('system_ids') - system)
+            elegidos = {str(v).strip() for v in campos.values() if isinstance(v, str) and v.strip()}
+            sub = otros.filtered(lambda s: s.code in elegidos)
+            if not sub:
+                # Hallazgo R-015 (03-dic): las opciones de «¿Se usará para?»
+                # quedaron con otros valores (2, 3, 4): también vale el
+                # nombre de la opción igual al del sistema («Vintage»,
+                # «Hannas» por HANAS, sin tildes ni letras repetidas).
+                nombres = self._nombres_opciones_elegidas(system, campos)
+                sub = otros.filtered(lambda s: _nombre_comparable(s.name) in nombres)
+            if sub:
+                rules = rules.filtered(lambda r: sub & r.system_ids) or rules
         return max(rules, key=lambda r: (r.apertura != 'any') + (r.drive_type != 'any'))
+
+    def _nombres_opciones_elegidas(self, system, campos):
+        """Nombres (comparables) de las opciones elegidas en los campos de
+        lista de la persiana: las del sistema y las del catálogo."""
+        elegidos = {code: str(v).strip() for code, v in (campos or {}).items()
+                    if isinstance(v, str) and v.strip()}
+        if not elegidos:
+            return set()
+        nombres = set()
+        mapeos = self.env['safra.system.field'].sudo().search([
+            ('system_id', '=', system.id), ('field_id.code', 'in', list(elegidos))])
+        for mapeo in mapeos:
+            valor = elegidos.get(mapeo.field_id.code)
+            opciones = mapeo.option_ids or mapeo.field_id.option_ids
+            nombres |= {_nombre_comparable(o.name) for o in opciones if (o.value or '').strip() == valor}
+        return nombres
 
     @api.model
     def compute_max(self, system, width, apertura, motorized=False, campos=None):
@@ -861,13 +956,13 @@ class SafraLamasRule(models.Model):
         sistema no tiene fórmula configurada."""
         if not system or not width or not apertura:
             return None
-        rule = self._regla_max(system, apertura, motorized)
+        rule = self._regla_max(system, apertura, motorized, campos=campos)
         if not rule:
             return None
         if rule.formula_code:
             try:
                 ctx = rule._ctx_base(width, apertura, motorized)
-                ctx.update(variables_formulario(campos, ctx))
+                ctx.update(variables_formulario(campos, ctx, tipos_campos(self.env)))
                 total, _vars = evaluar_formula(rule.formula_code, ctx)
                 if total is None:
                     return None
@@ -881,7 +976,7 @@ class SafraLamasRule(models.Model):
         if rule.dividir_2:
             total = total / 2.0
         if rule.round_even_all or (rule.round_even and apertura == 'extremos'):
-            n = _par_hacia_arriba(total)
+            n = _par_hacia_arriba(total) if rule.par_metodo == 'excel' else _par_como_sql(total)
         else:
             n = _redondeo_excel(total)
         return max(n, 0)
@@ -890,13 +985,13 @@ class SafraLamasRule(models.Model):
     # la misma con o sin motor. Vintage divide entre 0,106 (antes 1,106).
     FORMULAS_PANTOGRAFOS = {
         'website_quotes_safra.lru_vertical': {
-            'divisor': 0.08, 'round_even': True, 'round_even_all': False,
+            'par_metodo': 'sql', 'divisor': 0.08, 'round_even': True, 'round_even_all': False,
             'formula_code': "(ancho - {'extremos': 0.132, 'centro': 0, 'izquierda': 0.09, "
                             "'derecha': 0.09}[apertura]) / divisor + {'extremos': 2, "
                             "'centro': 0, 'izquierda': 1, 'derecha': 1}[apertura]",
         },
         'website_quotes_safra.lru_vintage': {
-            'divisor': 0.106, 'round_even': True, 'round_even_all': False,
+            'par_metodo': 'excel', 'divisor': 0.106, 'round_even': True, 'round_even_all': False,
             'formula_code': "(ancho - {'extremos': 0.172, 'centro': 0.164, 'izquierda': 0.150, "
                             "'derecha': 0.150}[apertura]) / divisor + {'extremos': 0, "
                             "'centro': 0, 'izquierda': 0, 'derecha': 0}[apertura]",
@@ -904,12 +999,22 @@ class SafraLamasRule(models.Model):
         # Mejoras Sprint 1.1 (21-oct, fila 18): como el Excel de Safra, el par
         # solo en extremos (2,00 m: 9 lamas a un lado y al centro, 10 extremos).
         'website_quotes_safra.lru_vintage_std': {
-            'divisor': 0.106, 'round_even': True, 'round_even_all': False,
+            'par_metodo': 'excel', 'divisor': 0.106, 'round_even': True, 'round_even_all': False,
             'formula_code': "((ancho - {'extremos': 0.172, 'centro': 0.164, 'izquierda': 0.150, "
                             "'derecha': 0.150}[apertura]) / divisor + {'extremos': 2, "
                             "'centro': 1, 'izquierda': 1, 'derecha': 1}[apertura]) / 2",
         },
     }
+
+    @api.model
+    def _par_desde_archivo(self, _ids=None):
+        """Una sola vez (R-079): Vintage y Vintage Sencilla siguen con el par
+        del archivo de pantógrafos; las demás reglas (Vertical, Hanas,
+        Vertical Premium…) quedan con el redondeo del SQL de Safra."""
+        for xmlid in ('website_quotes_safra.lru_vintage', 'website_quotes_safra.lru_vintage_std'):
+            rule = self.env.ref(xmlid, raise_if_not_found=False)
+            if rule:
+                rule.sudo().par_metodo = 'excel'
 
     @api.model
     def _aplicar_casos_pantografos(self, _ids=None):

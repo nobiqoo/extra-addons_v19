@@ -7,4 +7,24 @@
         <field name="domain_force">[('company_id', 'in', company_ids)]</field>
     </record>
 
+    <record id="res_groups_privilege_shipping_charges" model="res.groups.privilege">
+        <field name="name">Shipping Charges</field>
+        <field name="sequence">50</field>
+        <field name="category_id" ref="base.module_category_sales"/>
+    </record>
+
+    <record id="group_shipping_charge_manager" model="res.groups">
+        <field name="name">Manage Shipping Charges</field>
+        <field name="privilege_id" ref="res_groups_privilege_shipping_charges"/>
+        <field name="implied_ids" eval="[(4, ref('sales_team.group_sale_salesman'))]"/>
+        <field name="user_ids" eval="[(4, ref('base.user_root')), (4, ref('base.user_admin'))]"/>
+        <field name="comment">Configures the shipping conditions and can change or remove the automatic shipping and operational charges of sales orders.</field>
+    </record>
+
+    <record id="sale_shipping_charge_config_comp_rule" model="ir.rule">
+        <field name="name">Shipping Conditions multi-company</field>
+        <field name="model_id" ref="model_sale_shipping_charge_config"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+
 </odoo>

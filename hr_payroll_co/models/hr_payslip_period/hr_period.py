@@ -19,7 +19,7 @@ class HrPeriod(models.Model):
     _description = 'Periodo de nómina'
     _order = 'name'
 
-    name = fields.Char(string='Nombre', readonly=True)
+    name = fields.Char(string='Nombre del período', readonly=True)
     active = fields.Boolean(string='Activo')
     start = fields.Date(string='Inicio', readonly=True)
     end = fields.Date(string='Fin', readonly=True)

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <template id="report_receiver_signature">
+        <div class="mt-4" name="receiver_signature">
+            <p>
+                <strong>Recibe:</strong>
+                <br/>
+                <strong>Nombre:</strong>
+                <br/>
+                <strong>Cédula:</strong>
+                <br/>
+                <strong>Fecha:&#160;&#160;&#160;&#160;&#160;/&#160;&#160;&#160;&#160;&#160;/</strong>
+            </p>
+        </div>
+    </template>
+
+    <!-- Operaciones de recolección -->
+    <template id="report_picking_bamicol" inherit_id="stock.report_picking">
+        <xpath expr="//div[hasclass('o_stock_report_header_row')]" position="before">
+            <br/>
+        </xpath>
+        <xpath expr="//p[@t-field='o.note']" position="before">
+            <br/>
+        </xpath>
+        <xpath expr="//div[hasclass('page')]" position="inside">
+            <t t-call="stock_bamicol.report_receiver_signature"/>
+        </xpath>
+    </template>
+
+    <!-- Recibo de entrega -->
+    <template id="report_delivery_document_bamicol" inherit_id="stock.report_delivery_document">
+        <xpath expr="//div[hasclass('page')]" position="inside">
+            <t t-call="stock_bamicol.report_receiver_signature"/>
+        </xpath>
+    </template>
+
+</odoo>

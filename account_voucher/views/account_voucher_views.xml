@@ -151,7 +151,9 @@
                                 <field name="voucher_type" readonly="state != 'draft'" />
                                 <field name="partner_type" invisible="True" />
                                 <field name="company_id" invisible="1" />
-                                <field name="partner_id" string="Customer" context="{'default_is_company': True}" readonly="state != 'draft'" />
+                                <label for="partner_id" string="Customer" invisible="partner_type == 'supplier'" />
+                                <label for="partner_id" string="Supplier" invisible="partner_type != 'supplier'" />
+                                <field name="partner_id" nolabel="1" context="{'default_is_company': True}" readonly="state != 'draft'" />
                                 <field name="company_id" groups="base.group_multi_company" readonly="state != 'draft'" />
                                 <field name="user_id" invisible="True" />
                                 <field name="confirm_action_post" invisible = "True"/>
@@ -230,6 +232,7 @@
                                         <field name="account_id" required="True" force_save="1"/>
                                         <field name="comment" required="True" />
                                         <field name="partner_id" optional="hide"/>
+                                        <field name="city_id" optional="hide"/>
                                         <field name="analytic_distribution" widget="analytic_distribution" groups="analytic.group_analytic_accounting"/>
                                         <field name="amount" sum="Total Allocation" />
                                         <field name="currency_id" options="{'no_create': True, 'no_open': True}" required="True" groups="base.group_multi_currency" optional="hide"/>

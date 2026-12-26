@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <t t-name="agente_financiero.GfTabIndicators">
+        <div class="o_gf_tab o_gf_tab_indicators">
+            <p class="text-muted small mb-3">
+                <i class="fa fa-hand-pointer-o me-1" aria-hidden="true"/>
+                Haz clic en un indicador para ver su evolución de 24 meses, el detalle contable o preguntarle al Agente Financiero.
+            </p>
+            <div t-if="!groups.length" class="text-muted text-center py-5">No hay indicadores configurados.</div>
+            <t t-foreach="groups" t-as="group" t-key="group.code">
+                <section class="o_gf_kpi_group mb-4">
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                        <h2 class="o_gf_section_title mb-0" t-esc="group.name"/>
+                        <t t-foreach="group.counts" t-as="c" t-key="c.zone">
+                            <span class="badge rounded-pill o_gf_zone_badge" t-attf-class="o_gf_zone_bg_{{c.zone}}"
+                                  t-att-title="zoneLabel(c.zone)">
+                                <i t-attf-class="fa {{zoneIcon(c.zone)}} me-1" aria-hidden="true"/>
+                                <t t-esc="c.count"/> <t t-esc="zoneLabel(c.zone)"/>
+                            </span>
+                        </t>
+                    </div>
+                    <div class="o_gf_grid">
+                        <t t-foreach="group.kpis" t-as="kpi" t-key="kpi.id">
+                            <GfKpiCard kpi="kpi" expert="props.expert" glossary="glossary" onOpen="props.api.openKpi"/>
+                        </t>
+                    </div>
+                </section>
+            </t>
+        </div>
+    </t>
+
+</templates>

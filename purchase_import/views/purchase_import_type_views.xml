@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_purchase_import_type_list" model="ir.ui.view">
+        <field name="name">purchase.import.type.list</field>
+        <field name="model">purchase.import.type</field>
+        <field name="arch" type="xml">
+            <list string="Tipos de importación">
+                <field name="sequence" widget="handle" />
+                <field name="name" />
+                <field name="arrival_mode" optional="show" />
+                <field name="transit_control" />
+                <field name="transit_policy" />
+                <field name="transit_account_id" />
+                <field name="transit_cost_account_id" optional="show" />
+                <field name="transit_journal_id" />
+                <field name="company_id" groups="base.group_multi_company" />
+            </list>
+        </field>
+    </record>
+
+    <record id="view_purchase_import_type_form" model="ir.ui.view">
+        <field name="name">purchase.import.type.form</field>
+        <field name="model">purchase.import.type</field>
+        <field name="arch" type="xml">
+            <form string="Tipo de importación">
+                <header>
+                    <button name="action_change_policy" type="object" string="Cambiar política"
+                        invisible="not id or not transit_control"
+                        groups="account.group_account_manager" />
+                </header>
+                <sheet>
+                    <widget name="web_ribbon" title="Archivado" bg_color="text-bg-danger"
+                        invisible="active" />
+                    <div class="oe_title">
+                        <h1><field name="name" placeholder="ej. Importación marítima" /></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="active" invisible="1" />
+                            <field name="company_id" groups="base.group_multi_company" />
+                            <field name="company_currency_id" invisible="1" />
+                            <field name="arrival_mode" />
+                            <field name="vat_deductible" />
+                            <field name="transit_control" />
+                        </group>
+                        <group invisible="not transit_control">
+                            <field name="transit_policy" readonly="id" />
+                            <field name="transit_amount_pending" />
+                        </group>
+                    </group>
+                    <group string="Contabilidad del tránsito" invisible="not transit_control">
+                        <group>
+                            <field name="transit_account_id" required="transit_control" />
+                            <field name="transit_cost_account_id" />
+                            <field name="transit_tariff_account_id" />
+                        </group>
+                        <group>
+                            <field name="transit_journal_id" required="transit_control" />
+                        </group>
+                    </group>
+                </sheet>
+                <chatter />
+            </form>
+        </field>
+    </record>
+
+    <record id="action_purchase_import_type" model="ir.actions.act_window">
+        <field name="name">Tipos de importación</field>
+        <field name="res_model">purchase.import.type</field>
+        <field name="view_mode">list,form</field>
+    </record>
+</odoo>

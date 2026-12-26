@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <t t-name="agente_financiero.GfTabResults">
+        <div class="o_gf_tab o_gf_tab_results">
+            <div t-if="waterfall" class="o_gf_card card mb-3">
+                <div class="card-body">
+                    <h2 class="o_gf_section_title">
+                        ¿Qué movió la utilidad neta de <t t-esc="waterfall.from_label"/> a <t t-esc="waterfall.to_label"/>?
+                    </h2>
+                    <p class="small text-muted mb-2">
+                        Barras verdes suman utilidad, rojas la restan; las azules son la utilidad de cada mes.
+                        Haz clic en una barra para ver los asientos.
+                    </p>
+                    <GfChart option="waterfallOption" height="360" symbol="symbol" onClick="onWaterfallClick"/>
+                </div>
+            </div>
+
+            <div t-if="plTable" class="o_gf_card card">
+                <div class="card-body">
+                    <h2 class="o_gf_section_title">Estado de resultados comparativo</h2>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover o_gf_pl_table mb-0">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Concepto</th>
+                                    <t t-foreach="plTable.columns" t-as="column" t-key="column_index">
+                                        <th scope="col" class="text-end text-nowrap" t-esc="column"/>
+                                    </t>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <t t-foreach="plTable.rows" t-as="row" t-key="row.key or row_index">
+                                    <tr t-att-class="rowClass(row)">
+                                        <th scope="row" class="text-nowrap">
+                                            <t t-esc="row.name"/>
+                                            <button t-if="canDrill(row)" type="button"
+                                                    class="btn btn-link btn-sm p-0 ms-1 o_gf_drill_btn"
+                                                    title="Ver detalle contable" aria-label="Ver detalle contable"
+                                                    t-on-click="() => this.drillRow(row)">
+                                                <i class="fa fa-search-plus" aria-hidden="true"/>
+                                            </button>
+                                        </th>
+                                        <t t-foreach="row.fmt" t-as="cell" t-key="cell_index">
+                                            <td class="text-end text-nowrap" t-esc="cell"/>
+                                        </t>
+                                    </tr>
+                                </t>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div t-if="!waterfall and !plTable" class="text-muted text-center py-5">
+                No hay información de resultados para este período.
+            </div>
+        </div>
+    </t>
+
+</templates>

@@ -1,0 +1,275 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Consultas al asistente -->
+    <record id="hr_pila_ai_query_form" model="ir.ui.view">
+        <field name="name">hr.pila.ai.query.form</field>
+        <field name="model">hr.pila.ai.query</field>
+        <field name="arch" type="xml">
+            <form string="Consulta al asistente">
+                <header>
+                    <button name="action_ask" type="object" string="Preguntar" class="btn-primary" invisible="state == 'answered'"/>
+                    <button name="action_followup" type="object" string="Repreguntar" class="btn-primary" invisible="state != 'answered'"/>
+                    <button name="action_feedback_useful" type="object" string="Útil" icon="fa-thumbs-up"
+                            invisible="state != 'answered' or feedback"/>
+                    <button name="action_feedback_not_useful" type="object" string="No útil: enseñar al asistente" icon="fa-thumbs-down"
+                            invisible="state != 'answered' or feedback"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_open_lesson" type="object" class="oe_stat_button" icon="fa-graduation-cap"
+                                invisible="not lesson_id" string="Aprendizaje"/>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="contribution_id" options="{'no_create': True}"/>
+                            <field name="contract_id" options="{'no_create': True}"/>
+                        </group>
+                        <group>
+                            <field name="finding_id" options="{'no_create': True}" invisible="not finding_id"/>
+                            <field name="parent_id" invisible="not parent_id"/>
+                            <field name="company_id" invisible="1"/>
+                        </group>
+                    </group>
+                    <div class="alert alert-info" role="alert" invisible="state == 'answered'">
+                        Pregunte sobre los errores de la planilla, un empleado, un hallazgo o la norma. Ejemplos:
+                        "¿Por qué el IBC de este empleado no coincide con la nómina?", "¿Qué hago con los errores T06?",
+                        "¿Qué tarifa de pensión aplica en una licencia no remunerada?". Se envían a su proveedor de IA
+                        los datos de la planilla necesarios (anonimizados según Ajustes).
+                    </div>
+                    <field name="question" placeholder="Escriba su pregunta..." readonly="state == 'answered'"/>
+                    <div invisible="state != 'answered'">
+                        <h4 class="mt-3">Respuesta</h4>
+                        <div class="alert alert-warning" role="alert" invisible="norm_validated">
+                            La respuesta cita normas que no están vigentes en la base normativa: valídela antes de aplicarla.
+                        </div>
+                        <field name="answer_html" nolabel="1"/>
+                        <div invisible="not actions_html">
+                            <h5>Acciones sugeridas</h5>
+                            <field name="actions_html" nolabel="1"/>
+                        </div>
+                        <group>
+                            <group>
+                                <field name="norm_ids" widget="many2many_tags"/>
+                                <field name="confidence" widget="percentage"/>
+                                <field name="norm_validated" invisible="1"/>
+                            </group>
+                            <group>
+                                <field name="provider"/>
+                                <field name="ai_model"/>
+                                <field name="user_id"/>
+                            </group>
+                        </group>
+                        <group string="Calificación" invisible="not feedback and state != 'answered'">
+                            <field name="feedback" invisible="not feedback"/>
+                            <field name="feedback_note"
+                                   placeholder="Si la respuesta no fue correcta, escriba el criterio correcto: el asistente lo usará en adelante."/>
+                            <field name="lesson_id" invisible="not lesson_id"/>
+                        </group>
+                    </div>
+                    <group string="Solicitud enviada" groups="base.group_no_one" invisible="state != 'answered'">
+                        <field name="request_payload" nolabel="1" colspan="2" groups="hr_payroll_co.manager_payslip"/>
+                    </group>
+                    <field name="child_ids" invisible="not child_ids" readonly="1">
+                        <list>
+                            <field name="name" string="Repreguntas"/>
+                            <field name="state"/>
+                        </list>
+                    </field>
+                </sheet>
+                <footer>
+                    <button string="Cerrar" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="hr_pila_ai_query_list" model="ir.ui.view">
+        <field name="name">hr.pila.ai.query.list</field>
+        <field name="model">hr.pila.ai.query</field>
+        <field name="arch" type="xml">
+            <list create="1">
+                <field name="create_date" string="Fecha"/>
+                <field name="name"/>
+                <field name="contribution_id"/>
+                <field name="employee_id" optional="show"/>
+                <field name="finding_id" optional="hide"/>
+                <field name="user_id" optional="show"/>
+                <field name="state" widget="badge" decoration-success="state == 'answered'" decoration-danger="state == 'error'"/>
+                <field name="feedback" widget="badge" decoration-success="feedback == 'useful'" decoration-danger="feedback == 'not_useful'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="hr_pila_ai_query_search" model="ir.ui.view">
+        <field name="name">hr.pila.ai.query.search</field>
+        <field name="model">hr.pila.ai.query</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="question"/>
+                <field name="answer"/>
+                <field name="contribution_id"/>
+                <field name="employee_id"/>
+                <filter name="mine" string="Mis consultas" domain="[('user_id', '=', uid)]"/>
+                <filter name="not_useful" string="No útiles" domain="[('feedback', '=', 'not_useful')]"/>
+                <group>
+                    <filter name="g_form" string="Planilla" context="{'group_by': 'contribution_id'}"/>
+                    <filter name="g_user" string="Usuario" context="{'group_by': 'user_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="hr_pila_ai_query_action" model="ir.actions.act_window">
+        <field name="name">Consultas al asistente</field>
+        <field name="res_model">hr.pila.ai.query</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'pila_query_target': 'current'}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Pregúntele al asistente sobre la PILA</p>
+            <p>Desde una planilla use "Consultar al asistente", o desde un hallazgo "Preguntar a la IA". También puede
+               crear aquí una consulta general sobre la norma.</p>
+        </field>
+    </record>
+
+    <!-- Aprendizajes -->
+    <record id="hr_pila_review_lesson_list" model="ir.ui.view">
+        <field name="name">hr.pila.review.lesson.list</field>
+        <field name="model">hr.pila.review.lesson</field>
+        <field name="arch" type="xml">
+            <list decoration-muted="state == 'rejected'" decoration-info="state == 'proposed'">
+                <field name="last_date" string="Última vez"/>
+                <field name="kind" widget="badge"/>
+                <field name="rule_code"/>
+                <field name="employee_id"/>
+                <field name="scope" optional="show"/>
+                <field name="note"/>
+                <field name="times"/>
+                <field name="auto_dismiss" optional="hide"/>
+                <field name="user_id" optional="hide"/>
+                <field name="state" widget="badge" decoration-success="state == 'approved'" decoration-warning="state == 'proposed'"/>
+                <button name="action_approve" type="object" string="Aprobar" icon="fa-check" invisible="state == 'approved'"
+                        groups="hr_payroll_co.manager_payslip"/>
+                <button name="action_reject" type="object" string="Rechazar" icon="fa-times" invisible="state == 'rejected'"
+                        groups="hr_payroll_co.manager_payslip"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="hr_pila_review_lesson_form" model="ir.ui.view">
+        <field name="name">hr.pila.review.lesson.form</field>
+        <field name="model">hr.pila.review.lesson</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_approve" type="object" string="Aprobar" class="btn-primary" invisible="state == 'approved'"
+                            groups="hr_payroll_co.manager_payslip"/>
+                    <button name="action_reject" type="object" string="Rechazar" invisible="state == 'rejected'"
+                            groups="hr_payroll_co.manager_payslip"/>
+                    <button name="action_reset" type="object" string="Volver a por aprobar" invisible="state == 'proposed'"
+                            groups="hr_payroll_co.manager_payslip"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h2><field name="name"/></h2></div>
+                    <group>
+                        <group>
+                            <field name="kind"/>
+                            <field name="scope"/>
+                            <field name="rule_id"/>
+                            <field name="rule_code"/>
+                            <field name="field_name"/>
+                        </group>
+                        <group>
+                            <field name="contract_id" invisible="scope != 'contract'"/>
+                            <field name="employee_id" invisible="scope != 'contract'"/>
+                            <field name="auto_dismiss" invisible="kind != 'exception'"/>
+                            <field name="date_to"/>
+                            <field name="times"/>
+                            <field name="last_date"/>
+                        </group>
+                    </group>
+                    <div class="alert alert-info" role="alert">
+                        El criterio es el texto que recibe el asistente de IA en cada revisión y consulta. Escríbalo claro:
+                        qué se decidió y por qué. Solo se usan los aprendizajes aprobados y vigentes.
+                    </div>
+                    <group string="Criterio"><field name="note" nolabel="1" colspan="2"/></group>
+                    <notebook>
+                        <page string="Origen" name="origin">
+                            <group>
+                                <group>
+                                    <field name="contribution_id"/>
+                                    <field name="period_id"/>
+                                    <field name="query_id" invisible="not query_id"/>
+                                </group>
+                                <group>
+                                    <field name="value_before"/>
+                                    <field name="value_after"/>
+                                    <field name="user_id"/>
+                                    <field name="approved_by_id"/>
+                                    <field name="approved_date"/>
+                                </group>
+                            </group>
+                            <field name="example"/>
+                        </page>
+                        <page string="Hallazgos" name="findings">
+                            <field name="finding_ids">
+                                <list>
+                                    <field name="contribution_id"/>
+                                    <field name="rule_code"/>
+                                    <field name="title"/>
+                                    <field name="state"/>
+                                    <field name="resolution_note"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                    <field name="company_id" invisible="1"/>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="hr_pila_review_lesson_search" model="ir.ui.view">
+        <field name="name">hr.pila.review.lesson.search</field>
+        <field name="model">hr.pila.review.lesson</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="note"/>
+                <field name="rule_code"/>
+                <field name="employee_id"/>
+                <filter name="proposed" string="Por aprobar" domain="[('state', '=', 'proposed')]"/>
+                <filter name="approved" string="Aprobados" domain="[('state', '=', 'approved')]"/>
+                <separator/>
+                <filter name="exceptions" string="Excepciones" domain="[('kind', '=', 'exception')]"/>
+                <filter name="corrections" string="Correcciones" domain="[('kind', '=', 'correction')]"/>
+                <filter name="adjustments" string="Ajustes manuales" domain="[('kind', '=', 'adjustment')]"/>
+                <filter name="criteria" string="Criterios" domain="[('kind', '=', 'criterion')]"/>
+                <separator/>
+                <filter name="archived" string="Archivados" domain="[('active', '=', False)]"/>
+                <group>
+                    <filter name="g_kind" string="Tipo" context="{'group_by': 'kind'}"/>
+                    <filter name="g_rule" string="Regla" context="{'group_by': 'rule_code'}"/>
+                    <filter name="g_employee" string="Empleado" context="{'group_by': 'employee_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="hr_pila_review_lesson_action" model="ir.actions.act_window">
+        <field name="name">Aprendizajes del asistente</field>
+        <field name="res_model">hr.pila.review.lesson</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_proposed': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Aún no hay aprendizajes</p>
+            <p>Se crean solos al descartar o corregir hallazgos, al ajustar a mano una línea de la planilla
+               y al calificar como "no útil" una respuesta del asistente.</p>
+        </field>
+    </record>
+
+    <menuitem id="menu_pila_ai_queries" name="Consultas al asistente" parent="menu_pila_review_root"
+              action="hr_pila_ai_query_action" sequence="5"/>
+    <menuitem id="menu_pila_lessons" name="Aprendizajes del asistente" parent="menu_pila_review_root"
+              action="hr_pila_review_lesson_action" sequence="8"/>
+</odoo>

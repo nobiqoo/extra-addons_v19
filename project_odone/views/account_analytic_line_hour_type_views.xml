@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<odoo>
+    <record id="hr_timesheet_line_tree_hour_type" model="ir.ui.view">
+        <field name="name">account.analytic.line.tree.hour.type</field>
+        <field name="model">account.analytic.line</field>
+        <field name="inherit_id" ref="hr_timesheet.hr_timesheet_line_tree"/>
+        <field name="arch" type="xml">
+            <field name="unit_amount" position="before">
+                <field name="hour_type" optional="show"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="hr_timesheet_line_form_hour_type" model="ir.ui.view">
+        <field name="name">account.analytic.line.form.hour.type</field>
+        <field name="model">account.analytic.line</field>
+        <field name="inherit_id" ref="hr_timesheet.hr_timesheet_line_form"/>
+        <field name="arch" type="xml">
+            <field name="unit_amount" position="before">
+                <field name="hour_type"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="hr_timesheet_line_search_hour_type" model="ir.ui.view">
+        <field name="name">account.analytic.line.search.hour.type</field>
+        <field name="model">account.analytic.line</field>
+        <field name="inherit_id" ref="hr_timesheet.hr_timesheet_line_search"/>
+        <field name="arch" type="xml">
+            <xpath expr="//search" position="inside">
+                <separator/>
+                <filter string="Facturables" name="hour_type_billable" domain="[('hour_type', '=', 'billable')]"/>
+                <filter string="Soporte" name="hour_type_support" domain="[('hour_type', '=', 'support')]"/>
+                <filter string="Sin tipo de hora" name="hour_type_empty" domain="[('project_id', '!=', False), ('hour_type', '=', False)]"/>
+                <group>
+                    <filter string="Tipo de hora" name="group_hour_type" context="{'group_by': 'hour_type'}"/>
+                </group>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="project_project_hour_type_form_view" model="ir.ui.view">
+        <field name="name">project.project.hour.type.form.view</field>
+        <field name="model">project.project</field>
+        <field name="inherit_id" ref="project_odone.project_project_gap_form_view"/>
+        <field name="arch" type="xml">
+            <field name="phase_tracking" position="after">
+                <field name="default_hour_type"/>
+            </field>
+        </field>
+    </record>
+</odoo>

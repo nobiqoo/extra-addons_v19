@@ -6,6 +6,7 @@
     ''',
     'description': '''
         - Nómina Electrónica Colombiana de acuerdo a la normatividad de la DIAN
+        - Informe Previo NE: Excel con la información exacta que se envía a la DIAN
     ''',
     'author': 'Bernardo David Lara Guevara - bdlgrw@gmail.com',
     'website': '',
@@ -31,7 +32,10 @@
         'views/dian_concept_type_views.xml',
         'views/hr_overtime_type_views.xml',
         'views/hr_novelty_type_views.xml',
+        'views/hr_hour_leave_type_views.xml',
         'views/hr_concept_views.xml',
+        'views/edi_hr_report_wizard_views.xml',
         'views/menuitems.xml',
+        'data/legacy_ne_report_data.xml',
     ],
 }

@@ -1,0 +1,192 @@
+<?xml version="1.0" encoding="utf-8"?>
+<templates xml:space="preserve">
+    <t t-name="odone_bi_dashboard_ai.DashboardExtension" t-inherit="odone_bi_dashboard.Dashboard" t-inherit-mode="extension">
+        <xpath expr="//div[hasclass('o_bi_toolbar')]" position="inside">
+            <BiAiAssistant t-if="state.dashboardId and state.data?.can_edit" dashboardId="state.dashboardId" pageId="state.pageId"
+                           canEdit="!!state.data?.can_edit" dateFrom="state.dateFrom || ''" dateTo="state.dateTo || ''"
+                           onApplied="(result) => this.refreshAfterAi(result)"/>
+        </xpath>
+    </t>
+    <t t-name="odone_bi_dashboard_ai.Assistant">
+        <div class="o_bi_ai_launcher">
+            <button class="btn btn-outline-primary" t-on-click="toggle"><i class="fa fa-magic me-1"/>Asistente IA</button>
+            <section t-if="state.open" class="o_bi_ai_panel" aria-label="Asistente de tableros" role="dialog">
+                <header><div><strong>Asistente para tableros</strong><small t-esc="state.session ? state.session.provider + ' · ' + state.session.model : 'Cargando configuración…'"/></div>
+                    <button class="btn btn-sm btn-link" title="Cerrar asistente" t-on-click="toggle"><i class="fa fa-times"/></button>
+                </header>
+                <div class="o_bi_ai_body">
+                    <div t-if="state.loading" class="p-3"><i class="fa fa-spinner fa-spin me-1"/>Cargando conversación…</div>
+                    <div t-if="state.session" class="o_bi_ai_model_picker">
+                        <label for="bi-ai-model">IA y modelo</label>
+                        <select id="bi-ai-model" class="form-select" aria-label="IA y modelo" t-att-disabled="state.busy || state.uploading || state.loading" t-on-change="selectModel">
+                            <option t-if="!selectedModelAvailable" t-att-value="state.session.model_id" selected="selected" disabled="disabled">Modelo retirado · Elige otra IA</option>
+                            <optgroup t-foreach="modelGroups" t-as="group" t-key="group.provider" t-att-label="group.provider">
+                                <option t-foreach="group.models" t-as="model" t-key="model.id" t-att-value="model.id" t-att-selected="model.id === state.session.model_id" t-esc="model.name + (model.configured ? '' : ' · Sin configurar')"/>
+                            </optgroup>
+                        </select>
+                        <small t-esc="modelCapabilities"/>
+                        <small>Cambiar de IA conserva el historial y los adjuntos. La propuesta pendiente debe generarse de nuevo.</small>
+                    </div>
+                    <div t-if="state.session and !ready" class="o_bi_ai_setup">
+                        <strong>Configura la IA elegida</strong>
+                        <p>Un administrador debe activar el asistente y configurar la conexión en OdOne BI → Configuración → Proveedores IA.</p>
+                        <button t-if="state.session.can_configure" class="btn btn-primary btn-sm" t-on-click="configure">Configurar IA</button>
+                    </div>
+                    <div t-if="state.session and !referencesCompatible" class="alert alert-warning">Este modelo no admite alguna referencia adjunta. Elige uno que acepte imágenes/PDF o quita el archivo antes de enviar.</div>
+                    <p class="o_bi_ai_intro">Elige tus datos e indicadores o describe lo que necesitas: «ventas por asesor», «compras por proveedor» o «un informe con mis cálculos». Puedes adjuntar una imagen del diseño. No necesitas conocer los nombres técnicos de Odoo.</p>
+                    <details t-if="state.session" class="o_bi_ai_builder" t-att-open="!history.length ? true : undefined">
+                        <summary>Preparar mi informe <small t-if="hasBuilderSelection">· Selección guardada</small></summary>
+                        <label class="form-label mt-2" for="bi-builder-source">1. ¿Qué datos quieres usar?</label>
+                        <select id="bi-builder-source" class="form-select mb-2" aria-label="Datos del informe" t-att-disabled="state.busy || state.uploading" t-on-change="selectSource">
+                            <option value="0" t-att-selected="!builder.source_id">Que la IA me ayude a elegir</option>
+                            <option t-foreach="state.catalog?.sources || []" t-as="source" t-key="source.id" t-att-value="source.id" t-att-selected="source.id === builder.source_id" t-esc="source.name + (source.calculation_count ? ' · ' + source.calculation_count + ' cálculos' : '')"/>
+                        </select>
+                        <details t-if="state.catalog?.can_prepare" class="mb-2">
+                            <summary>Agregar datos de otra área</summary>
+                            <div class="d-flex gap-2 my-2"><select class="form-select" aria-label="Área del negocio" t-att-disabled="state.busy" t-on-change="(ev) => { this.state.profile = ev.target.value; }">
+                                <option value="">Selecciona Ventas, Compras…</option><option t-foreach="state.catalog.profiles" t-as="profile" t-key="profile.key" t-att-value="profile.key" t-att-selected="state.profile === profile.key" t-esc="profile.name"/>
+                            </select><button class="btn btn-outline-primary" t-att-disabled="!state.profile || state.busy" t-on-click="prepareData">Preparar datos</button></div>
+                            <small>Prepara una fuente con campos básicos y fecha para tus informes.</small>
+                        </details>
+                        <label class="form-label" for="bi-builder-search">2. Usa lo que ya creaste</label>
+                        <input id="bi-builder-search" type="search" class="form-control mb-2" placeholder="Buscar indicadores o gráficos propios…" aria-label="Buscar mis indicadores y gráficos" t-on-input="searchCatalog"/>
+                        <small t-if="state.catalogBusy" role="status">Buscando datos disponibles…</small>
+                        <div t-if="builder.source_id" class="o_bi_ai_builder_list" aria-label="Mis indicadores">
+                            <label t-foreach="state.catalog?.fields || []" t-as="field" t-key="field.id" class="o_bi_ai_builder_choice">
+                                <input type="checkbox" t-att-checked="builder.field_ids.includes(field.id)" t-att-disabled="state.busy || (!builder.field_ids.includes(field.id) and builder.field_ids.length >= 12)" t-on-change="() => this.selectMeasure(field)"/>
+                                <span><t t-esc="field.label"/><small t-if="field.calculated">Cálculo existente</small></span>
+                            </label>
+                            <small t-if="!state.catalogBusy and !state.catalog?.fields.length">No hay importes o cálculos numéricos para esta búsqueda.</small>
+                        </div>
+                        <details t-if="state.catalog?.visuals.length" class="my-2">
+                            <summary>Reutilizar mis gráficos <small t-esc="'(' + builder.visual_ids.length + ' seleccionados)'"/></summary>
+                            <div class="o_bi_ai_builder_list" aria-label="Mis gráficos">
+                                <label t-foreach="state.catalog.visuals" t-as="visual" t-key="visual.id" class="o_bi_ai_builder_choice">
+                                    <input type="checkbox" t-att-checked="builder.visual_ids.includes(visual.id)" t-att-disabled="state.busy || (!builder.visual_ids.includes(visual.id) and builder.visual_ids.length >= 8)" t-on-change="() => this.selectTemplate(visual)"/>
+                                    <span><t t-esc="visual.name"/><small t-esc="label(visual.type) + ' · ' + visual.dashboard"/></span>
+                                </label>
+                            </div>
+                        </details>
+                        <label class="form-label" for="bi-builder-style">3. Estilo del informe</label>
+                        <select id="bi-builder-style" class="form-select mb-2" aria-label="Estilo del informe" t-att-disabled="state.busy" t-on-change="selectStyle">
+                            <option t-foreach="state.catalog?.styles || []" t-as="style" t-key="style.key" t-att-value="style.key" t-att-selected="style.key === builder.style" t-esc="style.label"/>
+                        </select>
+                        <small>Describe tu objetivo abajo o pulsa Enviar con esta selección. Después podrás revisar la vista previa.</small>
+                    </details>
+                    <div t-if="!history.length" class="o_bi_ai_suggestions">
+                        <button t-on-click="() => this.suggestion('Crea una hoja de ventas con total vendido, ventas por asesor y mes, una tabla de clientes y un filtro de asesor.')">Ventas por asesor y mes</button>
+                        <button t-on-click="() => this.suggestion('Ayúdame a crear un tablero de cartera por vencimiento, con facturas pagadas y pendientes.')">Cartera y vencimientos</button>
+                        <button t-on-click="() => this.suggestion('Explícame cómo crear una medida calculada y un filtro con selección múltiple en este diseñador.')">Aprender a usar el diseñador</button>
+                    </div>
+                    <div class="o_bi_ai_history" aria-live="polite">
+                        <div t-foreach="history" t-as="message" t-key="message_index" t-att-class="'o_bi_ai_message ' + message.role">
+                            <small t-esc="message.role === 'user' ? 'Tú' : message.model_label ? 'Asistente · ' + message.model_label : 'Asistente'"/><div t-esc="message.content"/>
+                        </div>
+                    </div>
+                    <div t-if="choices.length" class="o_bi_ai_suggestions" aria-label="Opciones para continuar">
+                        <button t-foreach="choices" t-as="choice" t-key="choice_index" t-att-disabled="state.busy || state.uploading"
+                                t-on-click="() => this.suggestion(choice.request)" t-esc="choice.label"/>
+                    </div>
+                    <div t-if="state.session?.proposal_notice" class="alert alert-info mt-2" role="status" t-esc="state.session.proposal_notice"/>
+                    <div t-if="plan" class="o_bi_ai_plan">
+                        <strong>Propuesta</strong>
+                        <p t-esc="plan.new_page ? 'Nueva hoja: ' + plan.page_name : 'Cambios en la hoja seleccionada al hacer la solicitud'"/>
+                        <ul t-if="plan.assumptions?.length" aria-label="Criterios de la propuesta">
+                            <li t-foreach="plan.assumptions" t-as="assumption" t-key="assumption_index" t-esc="assumption"/>
+                        </ul>
+                        <ul><li t-foreach="plan.visuals" t-as="visual" t-key="visual_index"><strong t-esc="visual.name"/> · <t t-esc="label(visual.type)"/>
+                                <span class="badge text-bg-light ms-1" t-esc="visual.appearance_only ? 'Cambiar diseño' : visual.id ? 'Actualizar existente' : 'Crear nueva'"/>
+                                <small t-if="visual.comparison" class="d-block"
+                                       t-esc="visual.comparison.base_label + ' · ' + visual.comparison.label"/>
+                                <small t-if="visual.table_query?.filter?.conditions?.length" class="d-block"
+                                       t-esc="visual.table_query.filter.connector === '|' ? 'Consulta con criterios alternativos' : 'Consulta con criterios simultáneos'"/>
+                                <small t-if="visual.table_query?.sort and visual.table_columns[visual.table_query.sort.column]" class="d-block">
+                                    Orden por <t t-esc="visual.table_columns[visual.table_query.sort.column].label"/>
+                                    <t t-esc="visual.table_query.sort.direction === 'desc' ? ' · descendente' : ' · ascendente'"/>
+                                </small>
+                                <small t-if="!visual.appearance_only &amp;&amp; visual.finance_metric === 'ar_aging'" class="d-block"
+                                       t-esc="visual.finance_compare === 'two_cutoffs'
+                                           ? visual.finance_cutoff_date + ' vs. ' + visual.finance_second_cutoff_date
+                                           : visual.finance_cutoff_date ? 'Corte al ' + visual.finance_cutoff_date : 'Usa la fecha Hasta del tablero'"/>
+                                <small t-elif="!visual.appearance_only &amp;&amp; !['kpi', 'world_map', 'filter'].includes(visual.type)" class="d-block" t-esc="visual.limit === 0 ? 'Todos los resultados' : 'Hasta ' + (visual.limit ?? 10) + ' elementos'"/>
+                            </li>
+                            <li t-foreach="plan.calculations" t-as="calculation" t-key="'calc_' + calculation_index"><t t-esc="calculation.label"/> · Cálculo BI
+                                <code class="d-block text-break" t-esc="calculation.formula"/>
+                            </li></ul>
+                        <div class="d-flex gap-2 flex-wrap">
+                            <button class="btn btn-outline-primary btn-sm" t-att-disabled="state.busy || state.uploading" t-on-click="preview"><i class="fa fa-eye me-1"/>Vista previa</button>
+                            <button class="btn btn-primary btn-sm" t-att-disabled="state.busy || state.uploading || !state.preview" t-on-click="apply"><i class="fa fa-check me-1"/>Aplicar propuesta</button>
+                        </div>
+                    </div>
+                    <div t-if="state.preview" class="o_bi_ai_preview" t-ref="preview">
+                        <div t-if="state.preview.layout_tiles.length" class="o_bi_ai_layout_preview">
+                            <strong>Distribución propuesta</strong>
+                            <div class="o_bi_ai_layout_canvas" t-att-style="'aspect-ratio:1200/' + layoutHeight + ';background:' + (state.preview.page_background_color || '#f9fafc')" aria-label="Distribución propuesta del tablero">
+                                <div t-foreach="state.preview.layout_tiles" t-as="widget" t-key="widget_index" class="o_bi_ai_layout_tile" t-att-class="{'o_bi_ai_layout_existing': widget.existing}" t-att-style="layoutTileStyle(widget)" t-att-title="widget.name">
+                                    <span t-esc="widget.name"/><small t-esc="widget.existing ? 'Sin cambios' : label(widget.type)"/>
+                                </div>
+                            </div>
+                        </div>
+                        <div t-elif="state.preview.changes_page_background" class="o_bi_ai_layout_preview">
+                            <strong>Vista previa del fondo</strong>
+                            <div class="o_bi_ai_layout_canvas" t-att-style="'height:48px;background:' + state.preview.page_background_color"
+                                 t-att-aria-label="'Color propuesto ' + state.preview.page_background_color"/>
+                        </div>
+                        <p t-elif="state.preview.calculation_count">Los cálculos propuestos están listos para aplicar.</p>
+                        <small t-if="state.preview.widgets.length">Vista previa con tus datos actuales. Tablas y gráficas muestran hasta 6 grupos de ejemplo.</small>
+                        <small t-if="state.preview.period?.date_from || state.preview.period?.date_to" class="d-block">
+                            <t t-if="state.preview.period.date_from">Desde <t t-esc="state.preview.period.date_from"/> </t>
+                            <t t-if="state.preview.period.date_to">hasta <t t-esc="state.preview.period.date_to"/></t>
+                        </small>
+                        <article t-foreach="state.preview.widgets" t-as="widget" t-key="widget_index" t-att-aria-label="widget.name"
+                                 t-attf-style="background:{{widget.background_color}};color:{{widget.text_color}};border:{{widget.border_width}}px solid {{widget.border_color}};border-radius:{{widget.border_radius}}px;font-size:{{widget.font_size}}px">
+                            <strong t-if="widget.show_title" t-esc="widget.name"/><small t-esc="widget.source_name"/>
+                            <small t-if="widget.period_not_applied">Configura una fecha en la fuente para filtrar esta visual por período.</small>
+                            <small t-if="widget.finance_metric === 'ar_aging' &amp;&amp; !isAgingVisual(widget)">Corte al <t t-esc="widget.finance_period"/></small>
+                            <div t-if="widget.type === 'kpi'" class="o_bi_ai_kpi" t-att-style="'color:' + widget.color" t-esc="number(widget.value, widget)"/>
+                            <FinancialStatement t-elif="['financial_statement', 'measure_matrix'].includes(widget.type)" widget="widget" formatValue="(value) => this.number(value, widget)"/>
+                            <div t-elif="widget.type === 'table'" class="o_bi_ai_table"><table><thead><tr><th t-foreach="widget.columns" t-as="column" t-key="column_index" t-esc="column.label"/></tr></thead>
+                                <tbody><tr t-foreach="widget.rows" t-as="row" t-key="row_index"><td t-foreach="widget.columns" t-as="column" t-key="column_index" t-esc="cell(row.cells[column_index], column, widget)"/></tr></tbody></table></div>
+                            <FilterSlicer t-elif="widget.type === 'filter'" widget="widget"/>
+                            <WorldMap t-elif="widget.type === 'world_map'" widget="widget" formatValue="(value) => this.number(value, widget)"/>
+                            <BiAgingVisual t-elif="isAgingVisual(widget)" widget="widget">
+                                <canvas t-att-data-ai-preview="widget_index" role="img" aria-label="Distribución de la cartera por edades"/>
+                            </BiAgingVisual>
+                            <t t-else=""><div class="o_bi_ai_chart"><canvas t-att-data-ai-preview="widget_index"/></div>
+                                <t t-call="odone_bi_dashboard.SeriesLegend"/>
+                            </t>
+                            <small t-if="!isAgingVisual(widget)" t-esc="widget.dimension_label + (widget.dimension_label ? ' · ' : '') + widget.measure_label"/>
+                        </article>
+                    </div>
+                    <div t-if="state.error" class="alert alert-danger mt-2" role="alert" t-esc="state.error"/>
+                    <div t-if="state.busy" class="o_bi_ai_busy" role="status"><i class="fa fa-spinner fa-spin me-1"/>Procesando solicitud…</div>
+                </div>
+                <footer>
+                    <div class="o_bi_ai_reference_toolbar">
+                        <input type="file" class="d-none" multiple="multiple" accept=".png,.jpg,.jpeg,.webp,.pdf" t-ref="referenceInput" t-on-change="uploadReferences" aria-label="Adjuntar referencia del tablero"/>
+                        <button class="btn btn-outline-primary btn-sm" t-on-click="chooseReferences" t-att-disabled="state.busy || state.uploading || !state.session || references.length >= referenceLimits.count"><i class="fa fa-paperclip me-1"/>Adjuntar referencia</button>
+                        <small t-esc="references.length + '/' + referenceLimits.count"/>
+                    </div>
+                    <small class="o_bi_ai_reference_help" t-esc="referenceHelp"/>
+                    <div t-if="references.length" class="o_bi_ai_references" aria-label="Referencias del diseño">
+                        <div t-foreach="references" t-as="reference" t-key="reference.id" class="o_bi_ai_reference">
+                            <a t-att-href="reference.url" target="_blank" rel="noopener noreferrer" t-att-title="'Abrir ' + reference.name">
+                                <img t-if="reference.thumbnail_url" t-att-src="reference.thumbnail_url" t-att-alt="reference.name"/>
+                                <i t-else="" class="fa fa-file-pdf-o"/>
+                            </a>
+                            <div><a t-att-href="reference.url" target="_blank" rel="noopener noreferrer" t-esc="reference.name"/>
+                                <small><t t-esc="fileSize(reference.size)"/><t t-if="reference.pages"> · <t t-esc="reference.pages"/> páginas</t></small></div>
+                            <button class="btn btn-sm btn-link" t-att-title="'Quitar ' + reference.name" t-att-disabled="state.busy || state.uploading" t-on-click="() => this.removeReference(reference)"><i class="fa fa-times"/></button>
+                        </div>
+                    </div>
+                    <small t-if="references.length" class="o_bi_ai_reference_help">Las referencias se envían al modelo al pulsar Enviar y siguen disponibles en esta conversación.</small>
+                    <small t-if="state.uploading" class="o_bi_ai_reference_help"><i class="fa fa-spinner fa-spin me-1"/>Actualizando referencias…</small>
+                    <textarea class="form-control" rows="3" maxlength="4000" placeholder="¿Qué tablero quieres crear? También puedes enviar solo la referencia." aria-label="Solicitud al asistente IA"
+                              t-att-value="state.question" t-on-input="(ev) => { this.state.question = ev.target.value; }" t-on-keydown="keydown" t-att-disabled="state.busy || state.uploading"/>
+                    <div><button class="btn btn-link btn-sm" t-att-disabled="state.busy || state.uploading || (!history.length and !references.length)" t-on-click="clear">Limpiar conversación</button>
+                        <small>Ctrl + Enter</small><button class="btn btn-primary" t-on-click="ask" t-att-disabled="state.busy || state.uploading || !ready || !referencesCompatible || (!state.question.trim() and !references.length and !hasBuilderSelection)">Enviar</button></div>
+                </footer>
+            </section>
+        </div>
+    </t>
+</templates>

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+	<record id="purchase_order_view_tree_inherit" model="ir.ui.view">
+		<field name="name">purchase.order.view.tree.inherit</field>
+		<field name="model">purchase.order</field>
+		<field name="inherit_id" ref="purchase.purchase_order_kpis_tree" />
+		<field name="arch" type="xml">
+			<field name="partner_id" position="after">
+				<field name="documentation" widget="badge" decoration-success="documentation == 'yes'" decoration-warning="documentation == 'no'" groups="documentation_alpha.group_documentation"/>
+				<field name="documentation" widget="badge" decoration-success="documentation == 'yes'" decoration-warning="documentation == 'no'" groups="!documentation_alpha.group_documentation" readonly="1"/>
+			</field>
+		</field>
+	</record>
+
+	<record id="purchase_order_view_search_inherit" model="ir.ui.view">
+		<field name="name">purchase.order.view.search.inherit</field>
+		<field name="model">purchase.order</field>
+		<field name="inherit_id" ref="purchase.view_purchase_order_filter"/>
+		<field name="arch" type="xml">
+			<filter name="activities_exception" position="after">
+				<separator/>
+				<filter string="With Documentation" name="with_documentation" domain="[('documentation', '=', 'yes')]" groups="documentation_alpha.group_documentation"/>
+				<filter string="Without Documentation " name="without_documentation" domain="[('documentation', '=', 'no')]" groups="documentation_alpha.group_documentation"/>
+			</filter>
+			<xpath expr="//group/filter[@name='order_date']" position="after">
+				<filter name="group_documentation" string="Documentation" context="{'group_by': 'documentation'}"/>
+			</xpath>
+		</field>
+	</record>
+
+</odoo>

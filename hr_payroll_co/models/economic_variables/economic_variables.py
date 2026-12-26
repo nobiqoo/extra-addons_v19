@@ -8,7 +8,7 @@ class EconomicVariables(models.Model):
     _description = 'Variable económica'
     _order = 'name'
 
-    name = fields.Char(string='Nombre', required=True, readonly=False)
+    name = fields.Char(string='Nombre de la variable económica', required=True, readonly=False)
     code = fields.Char(string='Código', required=True, readonly=False)
     active = fields.Boolean(string='Activo', default=True)
     company_id = fields.Many2one(comodel_name='res.company', string='Compañia',
@@ -82,6 +82,23 @@ class EconomicVariables(models.Model):
                     'upper_limit': detail.upper_limit if detail.has_upper_limit else None
                 })
             return table
+
+    @api.model
+    def get_effective_value(self, code, date_ref, company):
+        """Valor de la línea de año y mes más reciente que no supere la fecha.
+
+        A diferencia de get_value_by_date, también considera líneas de años anteriores.
+        Retorna 0 si no hay una línea vigente.
+        """
+        lines = self.env['economic.variable.line'].sudo().search([
+            ('variable_id.active', '=', True),
+            ('variable_id.code', '=', code),
+            ('variable_id.company_id', '=', company.id),
+            ('year', '!=', False),
+        ]).filtered(lambda l: (int(l.year), l.month_int) <= (date_ref.year, date_ref.month))
+        if not lines:
+            return 0
+        return max(lines, key=lambda l: (int(l.year), l.month_int)).value
 
     @api.model
     def get_values_by_date(self, dates_with_codes):

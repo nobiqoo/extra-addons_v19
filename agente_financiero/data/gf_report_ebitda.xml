@@ -1,0 +1,464 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo auto_sequence="1">
+    <record id="gf_report_ebitda" model="account.report">
+        <field name="name">Modelo EBITDA y flujo de caja libre</field>
+        <field name="availability_condition">always</field>
+        <field name="filter_date_range" eval="True"/>
+        <field name="filter_period_comparison" eval="True"/>
+        <field name="filter_growth_comparison" eval="True"/>
+        <field name="filter_analytic" eval="True"/>
+        <field name="filter_journals" eval="True"/>
+        <field name="filter_unfold_all" eval="True"/>
+        <field name="filter_hide_0_lines">optional</field>
+        <field name="filter_multi_company">selector</field>
+        <field name="filter_budgets" eval="False"/>
+        <field name="default_opening_date_filter">previous_month</field>
+        <field name="column_ids">
+            <record id="gf_ebitda_col_balance" model="account.report.column">
+                <field name="name">Valor</field>
+                <field name="expression_label">balance</field>
+            </record>
+        </field>
+        <field name="line_ids">
+            <record id="gf_ebitda_rop" model="account.report.line">
+                <field name="name">RESULTADO OPERATIVO</field>
+                <field name="code">ROP</field>
+                <field name="hierarchy_level">0</field>
+                <field name="children_ids">
+                    <record id="gf_ebitda_ven" model="account.report.line">
+                        <field name="name">Ventas netas</field>
+                        <field name="code">VEN</field>
+                        <field name="groupby">account_id</field>
+                        <field name="foldable" eval="True"/>
+                        <field name="expression_ids">
+                            <record id="gf_ebitda_ven_balance" model="account.report.expression">
+                                <field name="label">balance</field>
+                                <field name="engine">custom</field>
+                                <field name="formula">_report_custom_engine_gf_rubro</field>
+                                <field name="subformula">-ingreso_operacional</field>
+                                <field name="date_scope">strict_range</field>
+                                <field name="auditable" eval="True"/>
+                            </record>
+                        </field>
+                    </record>
+                    <record id="gf_ebitda_cosk" model="account.report.line">
+                        <field name="name">Costo de ventas</field>
+                        <field name="code">COSK</field>
+                        <field name="groupby">account_id</field>
+                        <field name="foldable" eval="True"/>
+                        <field name="expression_ids">
+                            <record id="gf_ebitda_cosk_balance" model="account.report.expression">
+                                <field name="label">balance</field>
+                                <field name="engine">custom</field>
+                                <field name="formula">_report_custom_engine_gf_rubro</field>
+                                <field name="subformula">costo</field>
+                                <field name="date_scope">strict_range</field>
+                                <field name="green_on_positive" eval="False"/>
+                                <field name="auditable" eval="True"/>
+                            </record>
+                        </field>
+                    </record>
+                    <record id="gf_ebitda_ebi" model="account.report.line">
+                        <field name="name">EBITDA</field>
+                        <field name="code">EBI</field>
+                        <field name="expression_ids">
+                            <record id="gf_ebitda_ebi_balance" model="account.report.expression">
+                                <field name="label">balance</field>
+                                <field name="engine">custom</field>
+                                <field name="formula">_report_custom_engine_gf_rubro</field>
+                                <field name="subformula">-ingreso_operacional - costo - gasto_operacional + DEPRECIACION</field>
+                                <field name="date_scope">strict_range</field>
+                                <field name="auditable" eval="True"/>
+                            </record>
+                        </field>
+                    </record>
+                    <record id="gf_ebitda_meb" model="account.report.line">
+                        <field name="name">Margen EBITDA (%)</field>
+                        <field name="code">MEB</field>
+                        <field name="expression_ids">
+                            <record id="gf_ebitda_meb_balance" model="account.report.expression">
+                                <field name="label">balance</field>
+                                <field name="engine">aggregation</field>
+                                <field name="formula">EBI.balance / VEN.balance * 100</field>
+                                <field name="subformula">ignore_zero_division</field>
+                                <field name="figure_type">percentage</field>
+                            </record>
+                        </field>
+                    </record>
+                    <record id="gf_ebitda_dias" model="account.report.line">
+                        <field name="name">Días del período</field>
+                        <field name="code">DIAS</field>
+                        <field name="expression_ids">
+                            <record id="gf_ebitda_dias_balance" model="account.report.expression">
+                                <field name="label">balance</field>
+                                <field name="engine">custom</field>
+                                <field name="formula">_report_custom_engine_gf_rubro</field>
+                                <field name="subformula">dias</field>
+                                <field name="date_scope">strict_range</field>
+                                <field name="figure_type">integer</field>
+                            </record>
+                        </field>
+                    </record>
+                    <record id="gf_ebitda_van" model="account.report.line">
+                        <field name="name">Ventas anualizadas</field>
+                        <field name="code">VAN</field>
+                        <field name="expression_ids">
+                            <record id="gf_ebitda_van_balance" model="account.report.expression">
+                                <field name="label">balance</field>
+                                <field name="engine">custom</field>
+                                <field name="formula">_report_custom_engine_gf_rubro</field>
+                                <field name="subformula">-ingreso_operacional * _anual</field>
+                                <field name="date_scope">strict_range</field>
+                                <field name="auditable" eval="True"/>
+                            </record>
+                        </field>
+                    </record>
+                    <record id="gf_ebitda_eba" model="account.report.line">
+                        <field name="name">EBITDA anualizado</field>
+                        <field name="code">EBA</field>
+                        <field name="expression_ids">
+                            <record id="gf_ebitda_eba_balance" model="account.report.expression">
+                                <field name="label">balance</field>
+                                <field name="engine">custom</field>
+                                <field name="formula">_report_custom_engine_gf_rubro</field>
+                                <field name="subformula">(-ingreso_operacional - costo - gasto_operacional + DEPRECIACION) * _anual</field>
+                                <field name="date_scope">strict_range</field>
+                                <field name="auditable" eval="True"/>
+                            </record>
+                        </field>
+                    </record>
+                </field>
+            </record>
+            <record id="gf_ebitda_ktr" model="account.report.line">
+                <field name="name">CAPITAL DE TRABAJO AL CIERRE</field>
+                <field name="code">KTR</field>
+                <field name="hierarchy_level">0</field>
+                <field name="children_ids">
+                    <record id="gf_ebitda_car" model="account.report.line">
+                        <field name="name">Cartera de clientes</field>
+                        <field name="code">CAR</field>
+                        <field name="groupby">account_id</field>
+                        <field name="foldable" eval="True"/>
+                        <field name="expression_ids">
+                            <record id="gf_ebitda_car_balance" model="account.report.expression">
+                                <field name="label">balance</field>
+                                <field name="engine">custom</field>
+                                <field name="formula">_report_custom_engine_gf_rubro</field>
+                                <field name="subformula">CARTERA</field>
+                                <field name="date_scope">from_beginning</field>
+                                <field name="auditable" eval="True"/>
+                            </record>
+                        </field>
+                    </record>
+                    <record id="gf_ebitda_invk" model="account.report.line">
+                        <field name="name">Inventarios</field>
+                        <field name="code">INVK</field>
+                        <field name="groupby">account_id</field>
+                        <field name="foldable" eval="True"/>
+                        <field name="expression_ids">
+                            <record id="gf_ebitda_invk_balance" model="account.report.expression">
+                                <field name="label">balance</field>
+                                <field name="engine">custom</field>
+                                <field name="formula">_report_custom_engine_gf_rubro</field>
+                                <field name="subformula">INVENTARIOS</field>
+                                <field name="date_scope">from_beginning</field>
+                                <field name="auditable" eval="True"/>
+                            </record>
+                        </field>
+                    </record>
+                    <record id="gf_ebitda_prok" model="account.report.line">
+                        <field name="name">Proveedores</field>
+                        <field name="code">PROK</field>
+                        <field name="groupby">account_id</field>
+                        <field name="foldable" eval="True"/>
+                        <field name="expression_ids">
+                            <record id="gf_ebitda_prok_balance" model="account.report.expression">
+                                <field name="label">balance</field>
+                                <field name="engine">custom</field>
+                                <field name="formula">_report_custom_engine_gf_rubro</field>
+                                <field name="subformula">-PROVEEDORES</field>
+                                <field name="date_scope">from_beginning</field>
+                                <field name="auditable" eval="True"/>
+                            </record>
+                        </field>
+                    </record>
+                    <record id="gf_ebitda_ktno" model="account.report.line">
+                        <field name="name">Capital de trabajo neto operativo (KTNO)</field>
+                        <field name="code">KTNO</field>
+                        <field name="expression_ids">
+                            <record id="gf_ebitda_ktno_balance" model="account.report.expression">
+                                <field name="label">balance</field>
+                                <field name="engine">aggregation</field>
+                                <field name="formula">CAR.balance + INVK.balance - PROK.balance</field>
+                            </record>
+                        </field>
+                    </record>
+                    <record id="gf_ebitda_pkt" model="account.report.line">
+                        <field name="name">Productividad del capital de trabajo, PKT (%)</field>
+                        <field name="code">PKT</field>
+                        <field name="expression_ids">
+                            <record id="gf_ebitda_pkt_balance" model="account.report.expression">
+                                <field name="label">balance</field>
+                                <field name="engine">aggregation</field>
+                                <field name="formula">KTNO.balance / VAN.balance * 100</field>
+                                <field name="subformula">ignore_zero_division</field>
+                                <field name="figure_type">percentage</field>
+                            </record>
+                        </field>
+                    </record>
+                    <record id="gf_ebitda_pdc" model="account.report.line">
+                        <field name="name">Palanca de crecimiento: margen EBITDA / PKT (veces)</field>
+                        <field name="code">PDC</field>
+                        <field name="expression_ids">
+                            <record id="gf_ebitda_pdc_balance" model="account.report.expression">
+                                <field name="label">balance</field>
+                                <field name="engine">aggregation</field>
+                                <field name="formula">MEB.balance / PKT.balance</field>
+                                <field name="subformula">ignore_zero_division</field>
+                                <field name="figure_type">float</field>
+                            </record>
+                        </field>
+                    </record>
+                    <record id="gf_ebitda_dca" model="account.report.line">
+                        <field name="name">Días de cartera</field>
+                        <field name="code">DCA</field>
+                        <field name="expression_ids">
+                            <record id="gf_ebitda_dca_balance" model="account.report.expression">
+                                <field name="label">balance</field>
+                                <field name="engine">aggregation</field>
+                                <field name="formula">CAR.balance / VEN.balance * DIAS.balance</field>
+                                <field name="subformula">ignore_zero_division</field>
+                                <field name="figure_type">float</field>
+                            </record>
+                        </field>
+                    </record>
+                    <record id="gf_ebitda_din" model="account.report.line">
+                        <field name="name">Días de inventario</field>
+                        <field name="code">DIN</field>
+                        <field name="expression_ids">
+                            <record id="gf_ebitda_din_balance" model="account.report.expression">
+                                <field name="label">balance</field>
+                                <field name="engine">aggregation</field>
+                                <field name="formula">INVK.balance / COSK.balance * DIAS.balance</field>
+                                <field name="subformula">ignore_zero_division</field>
+                                <field name="figure_type">float</field>
+                            </record>
+                        </field>
+                    </record>
+                    <record id="gf_ebitda_dpr" model="account.report.line">
+                        <field name="name">Días de proveedores</field>
+                        <field name="code">DPR</field>
+                        <field name="expression_ids">
+                            <record id="gf_ebitda_dpr_balance" model="account.report.expression">
+                                <field name="label">balance</field>
+                                <field name="engine">aggregation</field>
+                                <field name="formula">PROK.balance / COSK.balance * DIAS.balance</field>
+                                <field name="subformula">ignore_zero_division</field>
+                                <field name="figure_type">float</field>
+                            </record>
+                        </field>
+                    </record>
+                    <record id="gf_ebitda_cce" model="account.report.line">
+                        <field name="name">Ciclo de conversión de efectivo (días)</field>
+                        <field name="code">CCE</field>
+                        <field name="expression_ids">
+                            <record id="gf_ebitda_cce_balance" model="account.report.expression">
+                                <field name="label">balance</field>
+                                <field name="engine">aggregation</field>
+                                <field name="formula">DCA.balance + DIN.balance - DPR.balance</field>
+                                <field name="subformula">ignore_zero_division</field>
+                                <field name="figure_type">float</field>
+                            </record>
+                        </field>
+                    </record>
+                </field>
+            </record>
+            <record id="gf_ebitda_gcj" model="account.report.line">
+                <field name="name">GENERACIÓN DE CAJA</field>
+                <field name="code">GCJ</field>
+                <field name="hierarchy_level">0</field>
+                <field name="children_ids">
+                    <record id="gf_ebitda_ebi2" model="account.report.line">
+                        <field name="name">EBITDA</field>
+                        <field name="code">EBI2</field>
+                        <field name="expression_ids">
+                            <record id="gf_ebitda_ebi2_balance" model="account.report.expression">
+                                <field name="label">balance</field>
+                                <field name="engine">aggregation</field>
+                                <field name="formula">EBI.balance</field>
+                            </record>
+                        </field>
+                    </record>
+                    <record id="gf_ebitda_impf" model="account.report.line">
+                        <field name="name">Menos: impuesto de renta del período</field>
+                        <field name="code">IMPF</field>
+                        <field name="groupby">account_id</field>
+                        <field name="foldable" eval="True"/>
+                        <field name="expression_ids">
+                            <record id="gf_ebitda_impf_balance" model="account.report.expression">
+                                <field name="label">balance</field>
+                                <field name="engine">custom</field>
+                                <field name="formula">_report_custom_engine_gf_rubro</field>
+                                <field name="subformula">impuesto</field>
+                                <field name="date_scope">strict_range</field>
+                                <field name="green_on_positive" eval="False"/>
+                                <field name="auditable" eval="True"/>
+                            </record>
+                        </field>
+                    </record>
+                    <record id="gf_ebitda_vktn" model="account.report.line">
+                        <field name="name">Menos: inversión en KTNO (aumento)</field>
+                        <field name="code">VKTN</field>
+                        <field name="groupby">account_id</field>
+                        <field name="foldable" eval="True"/>
+                        <field name="expression_ids">
+                            <record id="gf_ebitda_vktn_balance" model="account.report.expression">
+                                <field name="label">balance</field>
+                                <field name="engine">custom</field>
+                                <field name="formula">_report_custom_engine_gf_rubro</field>
+                                <field name="subformula">CARTERA + INVENTARIOS + PROVEEDORES</field>
+                                <field name="date_scope">strict_range</field>
+                                <field name="green_on_positive" eval="False"/>
+                                <field name="auditable" eval="True"/>
+                            </record>
+                        </field>
+                    </record>
+                    <record id="gf_ebitda_cpxk" model="account.report.line">
+                        <field name="name">Menos: CAPEX, inversión en activos no corrientes</field>
+                        <field name="code">CPXK</field>
+                        <field name="groupby">account_id</field>
+                        <field name="foldable" eval="True"/>
+                        <field name="expression_ids">
+                            <record id="gf_ebitda_cpxk_balance" model="account.report.expression">
+                                <field name="label">balance</field>
+                                <field name="engine">custom</field>
+                                <field name="formula">_report_custom_engine_gf_rubro</field>
+                                <field name="subformula">activo_no_corriente + DEPRECIACION</field>
+                                <field name="date_scope">strict_range</field>
+                                <field name="green_on_positive" eval="False"/>
+                                <field name="auditable" eval="True"/>
+                            </record>
+                        </field>
+                    </record>
+                    <record id="gf_ebitda_fcl" model="account.report.line">
+                        <field name="name">FLUJO DE CAJA LIBRE OPERATIVO</field>
+                        <field name="code">FCL</field>
+                        <field name="expression_ids">
+                            <record id="gf_ebitda_fcl_balance" model="account.report.expression">
+                                <field name="label">balance</field>
+                                <field name="engine">aggregation</field>
+                                <field name="formula">EBI2.balance - IMPF.balance - VKTN.balance - CPXK.balance</field>
+                            </record>
+                        </field>
+                    </record>
+                    <record id="gf_ebitda_conv" model="account.report.line">
+                        <field name="name">Conversión de EBITDA en caja (%)</field>
+                        <field name="code">CONV</field>
+                        <field name="expression_ids">
+                            <record id="gf_ebitda_conv_balance" model="account.report.expression">
+                                <field name="label">balance</field>
+                                <field name="engine">aggregation</field>
+                                <field name="formula">FCL.balance / EBI2.balance * 100</field>
+                                <field name="subformula">ignore_zero_division</field>
+                                <field name="figure_type">percentage</field>
+                            </record>
+                        </field>
+                    </record>
+                </field>
+            </record>
+            <record id="gf_ebitda_deu" model="account.report.line">
+                <field name="name">DEUDA Y COBERTURA</field>
+                <field name="code">DEU</field>
+                <field name="hierarchy_level">0</field>
+                <field name="children_ids">
+                    <record id="gf_ebitda_def" model="account.report.line">
+                        <field name="name">Obligaciones financieras y pasivos de largo plazo</field>
+                        <field name="code">DEF</field>
+                        <field name="groupby">account_id</field>
+                        <field name="foldable" eval="True"/>
+                        <field name="expression_ids">
+                            <record id="gf_ebitda_def_balance" model="account.report.expression">
+                                <field name="label">balance</field>
+                                <field name="engine">custom</field>
+                                <field name="formula">_report_custom_engine_gf_rubro</field>
+                                <field name="subformula">-OBLIG_FIN - pasivo_no_corriente</field>
+                                <field name="date_scope">from_beginning</field>
+                                <field name="auditable" eval="True"/>
+                            </record>
+                        </field>
+                    </record>
+                    <record id="gf_ebitda_cja" model="account.report.line">
+                        <field name="name">Efectivo e inversiones de corto plazo</field>
+                        <field name="code">CJA</field>
+                        <field name="groupby">account_id</field>
+                        <field name="foldable" eval="True"/>
+                        <field name="expression_ids">
+                            <record id="gf_ebitda_cja_balance" model="account.report.expression">
+                                <field name="label">balance</field>
+                                <field name="engine">custom</field>
+                                <field name="formula">_report_custom_engine_gf_rubro</field>
+                                <field name="subformula">CAJA + INVERSIONES</field>
+                                <field name="date_scope">from_beginning</field>
+                                <field name="auditable" eval="True"/>
+                            </record>
+                        </field>
+                    </record>
+                    <record id="gf_ebitda_dne" model="account.report.line">
+                        <field name="name">Deuda neta</field>
+                        <field name="code">DNE</field>
+                        <field name="expression_ids">
+                            <record id="gf_ebitda_dne_balance" model="account.report.expression">
+                                <field name="label">balance</field>
+                                <field name="engine">aggregation</field>
+                                <field name="formula">DEF.balance - CJA.balance</field>
+                            </record>
+                        </field>
+                    </record>
+                    <record id="gf_ebitda_gfin" model="account.report.line">
+                        <field name="name">Gastos financieros del período</field>
+                        <field name="code">GFIN</field>
+                        <field name="groupby">account_id</field>
+                        <field name="foldable" eval="True"/>
+                        <field name="expression_ids">
+                            <record id="gf_ebitda_gfin_balance" model="account.report.expression">
+                                <field name="label">balance</field>
+                                <field name="engine">custom</field>
+                                <field name="formula">_report_custom_engine_gf_rubro</field>
+                                <field name="subformula">GASTOS_FIN</field>
+                                <field name="date_scope">strict_range</field>
+                                <field name="green_on_positive" eval="False"/>
+                                <field name="auditable" eval="True"/>
+                            </record>
+                        </field>
+                    </record>
+                    <record id="gf_ebitda_cob" model="account.report.line">
+                        <field name="name">Cobertura de intereses: EBITDA / gastos financieros (veces)</field>
+                        <field name="code">COB</field>
+                        <field name="expression_ids">
+                            <record id="gf_ebitda_cob_balance" model="account.report.expression">
+                                <field name="label">balance</field>
+                                <field name="engine">aggregation</field>
+                                <field name="formula">EBI.balance / GFIN.balance</field>
+                                <field name="subformula">ignore_zero_division</field>
+                                <field name="figure_type">float</field>
+                            </record>
+                        </field>
+                    </record>
+                    <record id="gf_ebitda_dneb" model="account.report.line">
+                        <field name="name">Deuda neta / EBITDA anualizado (veces)</field>
+                        <field name="code">DNEB</field>
+                        <field name="expression_ids">
+                            <record id="gf_ebitda_dneb_balance" model="account.report.expression">
+                                <field name="label">balance</field>
+                                <field name="engine">aggregation</field>
+                                <field name="formula">DNE.balance / EBA.balance</field>
+                                <field name="subformula">ignore_zero_division</field>
+                                <field name="figure_type">float</field>
+                            </record>
+                        </field>
+                    </record>
+                </field>
+            </record>
+        </field>
+    </record>
+</odoo>

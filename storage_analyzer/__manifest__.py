@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     'name': 'Storage Analyzer',
-    'version': '19.0.1.0.0',
+    'version': '19.0.1.1.0',
     'category': 'Technical/Tools',
     'summary': 'Análisis y monitoreo de consumo de almacenamiento Odoo',
     'description': """
@@ -14,8 +14,11 @@ Características:
 ---------------
 * Monitoreo del tamaño de la base de datos PostgreSQL
 * Análisis del filestore (archivos adjuntos)
+* Separación del espacio de adjuntos por almacenamiento: filestore, base de
+  datos y almacenamientos externos de fs_attachment (fs_attachment_baseline),
+  con histórico para comparar su evolución
 * Detalle de consumo por modelo/tablas
-* Histórico de crecimiento
+* Histórico de crecimiento diario y fecha estimada de llenado
 * Dashboard visual con gráficos y KPIs
 * Alertas configurables por umbral de almacenamiento
 
@@ -40,12 +43,12 @@ Desarrollado para empresas que implementan y dan soporte a múltiples proyectos 
         'views/storage_analysis_table_views.xml',
         'views/storage_analysis_attachment_views.xml',
         'views/storage_analysis_model_filetype_views.xml',
-        'views/storage_analysis_trend_views.xml',
+        'views/storage_analysis_storage_views.xml',
         'views/storage_config_settings_views.xml',
         'views/storage_analysis_report.xml',
         'views/storage_menus.xml',
     ],
-    'assets': {},
+    'post_init_hook': 'post_init_hook',
     'installable': True,
     'application': True,
     'auto_install': False,

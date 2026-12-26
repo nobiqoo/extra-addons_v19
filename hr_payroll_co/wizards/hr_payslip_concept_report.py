@@ -49,6 +49,9 @@ class HrPayslipConceptReport(models.Model):
     overtime = fields.Char(string='Hora extra')
     overtime_type = fields.Char(string='Categoría de hora extra')
 
+    hour_leave = fields.Char(string='Ausencia por horas')
+    hour_leave_type = fields.Char(string='Categoría de ausencia por horas')
+
     bank_id = fields.Many2one(comodel_name='res.bank', string='Banco')
     bank_account = fields.Char(string='Número de cuenta bancaria')
     l10n_latam_identification_type_id = fields.Many2one(comodel_name='l10n_latam.identification.type', string="Tipo de Documento", required=True)

@@ -1,0 +1,200 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<odoo>
+    <record id="project_baseline_view_tree" model="ir.ui.view">
+        <field name="name">project.baseline.view.tree</field>
+        <field name="model">project.baseline</field>
+        <field name="arch" type="xml">
+            <list string="Líneas base" create="false" decoration-bf="is_current">
+                <field name="name"/>
+                <field name="project_id"/>
+                <field name="date"/>
+                <field name="user_id" widget="many2one_avatar_user"/>
+                <field name="total_hours" widget="float_time"/>
+                <field name="reason" optional="show"/>
+                <field name="is_current"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="project_baseline_view_form" model="ir.ui.view">
+        <field name="name">project.baseline.view.form</field>
+        <field name="model">project.baseline</field>
+        <field name="arch" type="xml">
+            <form string="Línea base" create="false" edit="false">
+                <sheet>
+                    <field name="is_current" invisible="1"/>
+                    <widget name="web_ribbon" title="Vigente" invisible="not is_current"/>
+                    <div class="oe_title"><h1><field name="name"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="project_id"/>
+                            <field name="date"/>
+                            <field name="user_id"/>
+                        </group>
+                        <group>
+                            <field name="total_hours" widget="float_time"/>
+                            <field name="reason"/>
+                        </group>
+                    </group>
+                    <field name="line_ids">
+                        <list>
+                            <field name="project_phase_id"/>
+                            <field name="task_id"/>
+                            <field name="planned_date_begin"/>
+                            <field name="date_deadline"/>
+                            <field name="allocated_hours" widget="float_time" sum="Total"/>
+                        </list>
+                    </field>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="project_baseline_wizard_view_form" model="ir.ui.view">
+        <field name="name">project.baseline.wizard.view.form</field>
+        <field name="model">project.baseline.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Aprobar línea base">
+                <field name="has_baseline" invisible="1"/>
+                <p>Se congelarán las fechas y las horas actuales de las fases del proyecto. El SPI, la desviación
+                    de estimación y los días de retraso se medirán contra esta línea base.</p>
+                <div class="alert alert-warning" role="alert" invisible="not has_baseline">
+                    El proyecto ya tiene una línea base aprobada: la nueva la reemplaza y la anterior queda en el historial.
+                </div>
+                <group>
+                    <field name="project_id" readonly="1"/>
+                    <field name="reason" required="has_baseline" placeholder="Ej.: el cliente aprobó el cronograma"/>
+                </group>
+                <footer>
+                    <button name="action_approve" type="object" string="Aprobar" class="btn-primary" data-hotkey="q"/>
+                    <button string="Cancelar" class="btn-secondary" special="cancel" data-hotkey="x"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="project_project_baseline_form_view" model="ir.ui.view">
+        <field name="name">project.project.baseline.form.view</field>
+        <field name="model">project.project</field>
+        <field name="inherit_id" ref="project_odone.project_project_gap_form_view"/>
+        <field name="arch" type="xml">
+            <button name="action_generate_phases" position="after">
+                <button
+                    name="action_open_baseline_wizard"
+                    type="object"
+                    string="Aprobar línea base"
+                    class="btn-secondary"
+                    groups="project.group_project_manager"
+                    invisible="not phase_tracking"
+                />
+            </button>
+            <button name="action_view_phases" position="after">
+                <button
+                    name="action_view_baselines"
+                    type="object"
+                    class="oe_stat_button"
+                    icon="fa-history"
+                    invisible="baseline_count == 0"
+                >
+                    <div class="o_stat_info">
+                        <span class="o_stat_value">
+                            SPI <field name="spi" class="oe_inline"
+                                decoration-danger="spi &lt; 0.95" decoration-success="spi &gt;= 0.95"/>
+                        </span>
+                        <span class="o_stat_text">Línea base</span>
+                    </div>
+                </button>
+            </button>
+            <xpath expr="//notebook" position="inside">
+                <page name="schedule_performance" string="Seguimiento" invisible="not phase_tracking">
+                    <group>
+                        <group string="Línea base">
+                            <field name="baseline_id"/>
+                            <field name="baseline_count" invisible="1"/>
+                            <field name="planned_progress" widget="progressbar"/>
+                            <field name="real_progress" widget="progressbar"/>
+                            <field name="spi" decoration-danger="spi &lt; 0.95" decoration-success="spi &gt;= 0.95"/>
+                        </group>
+                        <group string="Fases completadas">
+                            <field name="phases_on_time_rate" widget="progressbar"/>
+                            <field name="average_delay_days"/>
+                        </group>
+                        <group string="Rentabilidad">
+                            <field name="currency_id" invisible="1"/>
+                            <field name="invoiced_amount"/>
+                            <field name="timesheet_cost"/>
+                            <field name="margin_rate" decoration-danger="margin_rate &lt; 0"/>
+                            <field name="cpi" decoration-danger="cpi and cpi &lt; 1" decoration-success="cpi &gt;= 1"/>
+                        </group>
+                        <group string="Horas">
+                            <field name="sold_hours" widget="float_time"/>
+                            <field name="consumed_hours" widget="float_time"/>
+                            <field name="consumed_sold_ratio" decoration-danger="consumed_sold_ratio &gt; 1"/>
+                        </group>
+                    </group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="project_project_stage_baseline_form_view" model="ir.ui.view">
+        <field name="name">project.project.stage.baseline.form.view</field>
+        <field name="model">project.project.stage</field>
+        <field name="inherit_id" ref="project_odone.project_project_stage_phase_form_view"/>
+        <field name="arch" type="xml">
+            <field name="is_phase" position="after">
+                <field name="take_baseline"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="project_project_stage_baseline_tree_view" model="ir.ui.view">
+        <field name="name">project.project.stage.baseline.tree.view</field>
+        <field name="model">project.project.stage</field>
+        <field name="inherit_id" ref="project_odone.project_project_stage_phase_tree_view"/>
+        <field name="arch" type="xml">
+            <field name="is_phase" position="after">
+                <field name="take_baseline" optional="show"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="project_task_baseline_form_view" model="ir.ui.view">
+        <field name="name">project.task.baseline.form.view</field>
+        <field name="model">project.task</field>
+        <field name="inherit_id" ref="project_odone.project_task_phase_form_view"/>
+        <field name="arch" type="xml">
+            <field name="phase_progress" position="after">
+                <field name="estimation_deviation" decoration-danger="not estimation_ok and phase_effective_hours" decoration-success="estimation_ok"/>
+                <field name="estimation_ok" invisible="1"/>
+            </field>
+            <xpath expr="//page[@name='phase_page']/group" position="after">
+                <group string="Línea base">
+                    <group>
+                        <field name="baseline_date_begin"/>
+                        <field name="baseline_date_deadline"/>
+                        <field name="baseline_hours" widget="float_time"/>
+                    </group>
+                    <group>
+                        <field name="phase_done_date"/>
+                        <field name="phase_delay_days" decoration-danger="phase_delay_days &gt; 0"/>
+                    </group>
+                </group>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="project_task_phase_baseline_tree_view" model="ir.ui.view">
+        <field name="name">project.task.phase.baseline.tree.view</field>
+        <field name="model">project.task</field>
+        <field name="inherit_id" ref="project_odone.project_task_phase_tree_view"/>
+        <field name="arch" type="xml">
+            <field name="phase_progress" position="after">
+                <field name="baseline_date_deadline" optional="hide"/>
+                <field name="baseline_hours" widget="float_time" optional="hide"/>
+                <field name="estimation_deviation" optional="show"/>
+                <field name="phase_delay_days" optional="show"/>
+            </field>
+        </field>
+    </record>
+</odoo>

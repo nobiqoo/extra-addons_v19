@@ -16,6 +16,7 @@ class HrNovelty(models.Model):
     _description = 'Novedad'
     _order = 'name'
 
+    name = fields.Char(string='Secuencia de novedades')
     type_novelty = fields.Selection(
         string='Tipo', selection=TYPE_NOVELTY, default='STATIC', required=True)
     novelty_type_id = fields.Many2one(

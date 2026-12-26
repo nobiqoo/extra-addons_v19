@@ -1,0 +1,218 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="view_rut_update_line_list" model="ir.ui.view">
+        <field name="name">rut.update.line.list</field>
+        <field name="model">rut.update.line</field>
+        <field name="arch" type="xml">
+            <list create="0" decoration-success="state in ('done', 'reviewed')" decoration-warning="state in ('review', 'not_found')"
+                  decoration-danger="state == 'error'" decoration-muted="state == 'no_changes'">
+                <field name="name"/>
+                <field name="nit"/>
+                <field name="partner_id"/>
+                <field name="rut_date"/>
+                <field name="state" widget="badge" decoration-success="state in ('done', 'reviewed')"
+                       decoration-warning="state in ('review', 'not_found')" decoration-danger="state == 'error'"
+                       decoration-info="state == 'pending'"/>
+                <field name="message"/>
+                <field name="ai_used" optional="hide"/>
+                <field name="batch_id" optional="hide"/>
+                <button name="action_open_wizard" type="object" string="Revisar" icon="fa-search"
+                        invisible="state not in ('review', 'not_found')"/>
+                <button name="action_retry" type="object" string="Reintentar" icon="fa-refresh"
+                        invisible="state != 'error'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_rut_update_line_form" model="ir.ui.view">
+        <field name="name">rut.update.line.form</field>
+        <field name="model">rut.update.line</field>
+        <field name="arch" type="xml">
+            <form create="0">
+                <header>
+                    <button name="action_open_wizard" type="object" string="Revisar diferencias" class="btn-primary"
+                            invisible="state != 'review' or not partner_id"/>
+                    <button name="action_open_wizard" type="object" string="Crear tercero desde el RUT"
+                            invisible="state != 'not_found'"/>
+                    <button name="action_retry" type="object" string="Reintentar"
+                            invisible="state not in ('error', 'not_found', 'review')"/>
+                    <field name="state" widget="statusbar" statusbar_visible="pending,done,review"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_open_partner" type="object" class="oe_stat_button" icon="fa-user"
+                                string="Tercero" invisible="not partner_id"/>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="name"/>
+                            <field name="attachment_id"/>
+                            <field name="document_id"/>
+                            <field name="batch_id"/>
+                        </group>
+                        <group>
+                            <field name="nit"/>
+                            <field name="partner_id"/>
+                            <field name="rut_date"/>
+                            <field name="ai_used"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <div class="alert alert-info" role="status" invisible="not message">
+                        <field name="message" nolabel="1" readonly="1"/>
+                    </div>
+                    <group string="Cambios aplicados" invisible="not applied_html">
+                        <field name="applied_html" nolabel="1" colspan="2"/>
+                    </group>
+                    <group string="Por revisar" invisible="not review_html">
+                        <field name="review_html" nolabel="1" colspan="2"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_rut_update_line_search" model="ir.ui.view">
+        <field name="name">rut.update.line.search</field>
+        <field name="model">rut.update.line</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="nit"/>
+                <field name="partner_id"/>
+                <field name="batch_id"/>
+                <filter name="to_review" string="Por revisar" domain="[('state', 'in', ('review', 'not_found', 'error'))]"/>
+                <filter name="updated" string="Actualizados" domain="[('state', 'in', ('done', 'reviewed'))]"/>
+                <filter name="pending" string="Pendientes" domain="[('state', '=', 'pending')]"/>
+                <group>
+                    <filter name="group_state" string="Estado" context="{'group_by': 'state'}"/>
+                    <filter name="group_batch" string="Lote" context="{'group_by': 'batch_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="view_rut_update_batch_list" model="ir.ui.view">
+        <field name="name">rut.update.batch.list</field>
+        <field name="model">rut.update.batch</field>
+        <field name="arch" type="xml">
+            <list create="0" decoration-info="state == 'processing'">
+                <field name="name"/>
+                <field name="create_date" string="Fecha"/>
+                <field name="user_id"/>
+                <field name="count_total"/>
+                <field name="count_done"/>
+                <field name="count_review"/>
+                <field name="count_not_found"/>
+                <field name="count_error"/>
+                <field name="state" widget="badge" decoration-info="state == 'processing'" decoration-success="state == 'done'"/>
+                <field name="company_id" groups="base.group_multi_company"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_rut_update_batch_form" model="ir.ui.view">
+        <field name="name">rut.update.batch.form</field>
+        <field name="model">rut.update.batch</field>
+        <field name="arch" type="xml">
+            <form create="0">
+                <header>
+                    <button name="action_process_now" type="object" string="Procesar ahora" class="btn-primary"
+                            invisible="state != 'processing'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_open_lines" type="object" class="oe_stat_button" icon="fa-check"
+                                context="{'rut_line_state': 'done,reviewed'}">
+                            <field name="count_done" widget="statinfo" string="Actualizados"/>
+                        </button>
+                        <button name="action_open_lines" type="object" class="oe_stat_button" icon="fa-search"
+                                context="{'rut_line_state': 'review'}">
+                            <field name="count_review" widget="statinfo" string="Por revisar"/>
+                        </button>
+                        <button name="action_open_lines" type="object" class="oe_stat_button" icon="fa-user-times"
+                                context="{'rut_line_state': 'not_found'}">
+                            <field name="count_not_found" widget="statinfo" string="No encontrados"/>
+                        </button>
+                        <button name="action_open_lines" type="object" class="oe_stat_button" icon="fa-exclamation-triangle"
+                                context="{'rut_line_state': 'error'}">
+                            <field name="count_error" widget="statinfo" string="Con error"/>
+                        </button>
+                    </div>
+                    <div class="oe_title">
+                        <h1><field name="name"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="user_id"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                        <group>
+                            <field name="count_total"/>
+                            <field name="count_pending"/>
+                            <field name="count_no_changes"/>
+                        </group>
+                    </group>
+                    <div class="text-muted" invisible="state != 'processing'">
+                        Los RUT se leen en segundo plano; puede cerrar esta pantalla o pulsar "Procesar ahora".
+                    </div>
+                    <field name="line_ids" readonly="1"/>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_rut_update_batch" model="ir.actions.act_window">
+        <field name="name">Actualizaciones con RUT</field>
+        <field name="res_model">rut.update.batch</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Suba los RUT a Documentos</p>
+            <p>Seleccione los RUT en Documentos y use la acción "Actualizar terceros con RUT", o configure en
+                Ajustes la carpeta de RUT para que se procesen solos.</p>
+        </field>
+    </record>
+
+    <record id="action_rut_update_line" model="ir.actions.act_window">
+        <field name="name">RUT por revisar</field>
+        <field name="res_model">rut.update.line</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_to_review': 1}</field>
+    </record>
+
+    <menuitem id="menu_rut_update"
+              name="Actualizaciones con RUT"
+              parent="contacts.menu_contacts"
+              groups="group_partner_rut"
+              sequence="4"/>
+
+    <menuitem id="menu_rut_update_batch"
+              name="Lotes"
+              parent="menu_rut_update"
+              action="action_rut_update_batch"
+              sequence="1"/>
+
+    <menuitem id="menu_rut_update_line"
+              name="RUT por revisar"
+              parent="menu_rut_update"
+              action="action_rut_update_line"
+              sequence="2"/>
+
+    <record id="res_config_settings_view_form_rut_documents" model="ir.ui.view">
+        <field name="name">res.config.settings.view.form.rut.documents</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="res_config_settings_view_form_rut"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='rut_address_format']/.." position="after">
+                <div class="row mt16">
+                    <label for="rut_documents_folder_id" string="Carpeta de RUT en Documentos" class="col-lg-4 o_light_label"/>
+                    <field name="rut_documents_folder_id" options="{'no_create': True}"
+                           placeholder="Los RUT subidos aquí actualizan su tercero solos"/>
+                </div>
+            </xpath>
+        </field>
+    </record>
+
+</odoo>

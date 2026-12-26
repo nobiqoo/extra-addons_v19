@@ -148,7 +148,10 @@ class TestReglasBarrido(SafraCommon):
         # Otra línea con la misma etiqueta (otro color del perfil redondo).
         otro = self.env['safra.fabric.color'].create({
             'fabric_id': ref.id, 'code': 'ZTPB3', 'name': 'Perfil redondo'})
-        # Comparte la restricción del otro color: basta marcarla en una línea.
+        # 24-nov (hallazgo R-036): cada línea cuenta; la opción (las líneas con
+        # el mismo nombre) sirve con la tela si alguna de sus líneas la acepta.
+        self.assertTrue(otro._sirve_con_telas(self.tela_pesada))
+        otro.tela_excluida_ids = self.tela_pesada
         self.assertFalse(otro._sirve_con_telas(self.tela_pesada))
         self.assertTrue(otro._sirve_con_telas(self.tela))
         self.assertTrue(cuadrado._sirve_con_telas(self.tela_pesada))
@@ -243,7 +246,9 @@ class TestReglasBarrido(SafraCommon):
         # muestra va después, en el orden del formulario.
         self.assertEqual([e for e, _v in res['caracteristicas']],
                          ['Posición del mando', 'Alineado', 'Localización',
-                          'Mismo cabezal o Soporte intermedio', 'Nombre secuencia'])
+                          'Mismo cabezal o Soporte intermedio'])
+        # R-074: el nombre de la secuencia sale aparte, primero y resaltado.
+        self.assertEqual(res['secuencia'], 'Ventanal')
         # La tela, las medidas y la cantidad van en el nombre, no se repiten.
         valores = [v for _e, v in res['caracteristicas']]
         self.assertNotIn('Tela Prueba', valores)
@@ -260,9 +265,9 @@ class TestReglasBarrido(SafraCommon):
 
     def test_orden_del_resumen_se_cambia_en_el_campo(self):
         self._campo('location').resumen_sequence = 1
-        self._campo('sequence_name').resumen_sequence = 2
+        self._campo('aligned').resumen_sequence = 2
         self.assertEqual([e for e, _v in self.resumen()['caracteristicas']][:3],
-                         ['Localización', 'Nombre secuencia', 'Posición del mando'])
+                         ['Localización', 'Alineado', 'Posición del mando'])
 
     def test_ajuste_del_orden_conserva_lo_configurado(self):
         self._campo('location').resumen_sequence = 5

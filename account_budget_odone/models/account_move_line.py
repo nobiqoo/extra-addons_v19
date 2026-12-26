@@ -64,14 +64,22 @@ class AccountMoveLine(models.Model):
             'cost_sale': ('property_account_cost_sale_id', 'property_account_cost_sale_categ_id'),
             'cost_operation': ('property_account_cost_operation_id', 'property_account_cost_operation_categ_id'),
         }
+        # account_type and the cost_sale/cost_operation accounts only exist
+        # when account_analytic is installed (not every database has it), so
+        # every field is read only if the model really defines it.
+        def _configured_account(product_field, categ_field):
+            if product_field in product._fields and product[product_field]:
+                return product[product_field]
+            if categ_field in product.categ_id._fields:
+                return product.categ_id[categ_field]
+            return self.env['account.account']
+
+        analytic_type = analytic.account_type if 'account_type' in analytic._fields else False
         product_field, categ_field = account_type_fields.get(
-            analytic.account_type, (None, None)
+            analytic_type, (None, None)
         )
         if product_field:
-            accounts |= (
-                getattr(product, product_field, False)
-                or getattr(product.categ_id, categ_field, False)
-            )
+            accounts |= _configured_account(product_field, categ_field)
 
         if not accounts:
             # The account matching the analytic's own type isn't configured
@@ -79,10 +87,7 @@ class AccountMoveLine(models.Model):
             # the four account types IS configured on the product/category,
             # instead of only ever checking Income/Expense.
             for fallback_product_field, fallback_categ_field in account_type_fields.values():
-                accounts |= (
-                    getattr(product, fallback_product_field, False)
-                    or getattr(product.categ_id, fallback_categ_field, False)
-                )
+                accounts |= _configured_account(fallback_product_field, fallback_categ_field)
         if not accounts:
             raise ValidationError('No se ha configurado una cuenta para el '
                                   'producto o en su categoría')

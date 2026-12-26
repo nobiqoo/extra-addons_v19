@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="module_category_safety" model="ir.module.category">
+        <field name="name">Seguridad y Salud en el Trabajo</field>
+        <field name="sequence">40</field>
+    </record>
+
+    <record id="privilege_safety_access" model="res.groups.privilege">
+        <field name="name">SST / HSE</field>
+        <field name="sequence">10</field>
+        <field name="category_id" ref="module_category_safety"/>
+    </record>
+
+    <record id="group_safety_user" model="res.groups">
+        <field name="name">Usuario SST</field>
+        <field name="privilege_id" ref="privilege_safety_access"/>
+        <field name="implied_ids" eval="[(4, ref('base.group_user'))]"/>
+        <field name="comment">Registra y gestiona incidentes, inspecciones, EPP, permisos y capacitaciones.</field>
+    </record>
+
+    <record id="group_safety_manager" model="res.groups">
+        <field name="name">Responsable SST</field>
+        <field name="privilege_id" ref="privilege_safety_access"/>
+        <field name="implied_ids" eval="[(4, ref('group_safety_user'))]"/>
+        <field name="user_ids" eval="[(4, ref('base.user_root')), (4, ref('base.user_admin'))]"/>
+        <field name="comment">Aprueba permisos, cierra eventos, configura plantillas y borra registros.</field>
+    </record>
+
+    <data noupdate="1">
+        <!-- Cualquier empleado puede reportar y ver los eventos que reportó -->
+        <record id="rule_incident_employee_own" model="ir.rule">
+            <field name="name">Incidentes: el empleado ve los que reportó</field>
+            <field name="model_id" ref="model_safety_incident"/>
+            <field name="domain_force">[('reporter_id', '=', user.id)]</field>
+            <field name="groups" eval="[(4, ref('base.group_user'))]"/>
+        </record>
+        <record id="rule_incident_safety_user_all" model="ir.rule">
+            <field name="name">Incidentes: SST ve todos</field>
+            <field name="model_id" ref="model_safety_incident"/>
+            <field name="domain_force">[(1, '=', 1)]</field>
+            <field name="groups" eval="[(4, ref('group_safety_user'))]"/>
+        </record>
+        <record id="rule_action_employee_own" model="ir.rule">
+            <field name="name">Acciones: el empleado ve las asignadas</field>
+            <field name="model_id" ref="model_safety_action"/>
+            <field name="domain_force">[('assigned_to', '=', user.id)]</field>
+            <field name="groups" eval="[(4, ref('base.group_user'))]"/>
+        </record>
+        <record id="rule_action_safety_user_all" model="ir.rule">
+            <field name="name">Acciones: SST ve todas</field>
+            <field name="model_id" ref="model_safety_action"/>
+            <field name="domain_force">[(1, '=', 1)]</field>
+            <field name="groups" eval="[(4, ref('group_safety_user'))]"/>
+        </record>
+    </data>
+
+    <!-- Reglas multicompañía (globales) -->
+    <data noupdate="1">
+        <record id="rule_incident_company" model="ir.rule">
+            <field name="name">Incidentes: multicompañía</field>
+            <field name="model_id" ref="model_safety_incident"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_action_company" model="ir.rule">
+            <field name="name">Acciones: multicompañía</field>
+            <field name="model_id" ref="model_safety_action"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_inspection_company" model="ir.rule">
+            <field name="name">Inspecciones: multicompañía</field>
+            <field name="model_id" ref="model_safety_inspection"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_inspection_template_company" model="ir.rule">
+            <field name="name">Plantillas de inspección: multicompañía</field>
+            <field name="model_id" ref="model_safety_inspection_template"/>
+            <field name="domain_force">[('company_id', 'in', company_ids + [False])]</field>
+        </record>
+        <record id="rule_ppe_company" model="ir.rule">
+            <field name="name">EPP: multicompañía</field>
+            <field name="model_id" ref="model_safety_ppe"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_ppe_assignment_company" model="ir.rule">
+            <field name="name">Entregas de EPP: multicompañía</field>
+            <field name="model_id" ref="model_safety_ppe_assignment"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_training_company" model="ir.rule">
+            <field name="name">Capacitaciones: multicompañía</field>
+            <field name="model_id" ref="model_safety_training"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_risk_company" model="ir.rule">
+            <field name="name">Evaluaciones de riesgo: multicompañía</field>
+            <field name="model_id" ref="model_risk_assessment"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_permit_company" model="ir.rule">
+            <field name="name">Permisos: multicompañía</field>
+            <field name="model_id" ref="model_permit_to_work"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_team_company" model="ir.rule">
+            <field name="name">Brigadas: multicompañía</field>
+            <field name="model_id" ref="model_safety_emergency_team"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_dispatch_company" model="ir.rule">
+            <field name="name">Emergencias: multicompañía</field>
+            <field name="model_id" ref="model_emergency_dispatch"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_compliance_company" model="ir.rule">
+            <field name="name">Cumplimiento legal: multicompañía</field>
+            <field name="model_id" ref="model_safety_compliance"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_location_company" model="ir.rule">
+            <field name="name">Ubicaciones: multicompañía</field>
+            <field name="model_id" ref="model_safety_location"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+        <record id="rule_dashboard_board_company" model="ir.rule">
+            <field name="name">Tableros de indicadores: multicompañía</field>
+            <field name="model_id" ref="model_safety_dashboard_board"/>
+            <field name="domain_force">[('company_id', 'in', company_ids + [False])]</field>
+        </record>
+    </data>
+</odoo>

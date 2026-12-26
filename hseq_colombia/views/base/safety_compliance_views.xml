@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_safety_regulation_list" model="ir.ui.view">
+        <field name="name">safety.regulation.list</field>
+        <field name="model">safety.regulation</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="title"/>
+                <field name="year" options="{'enable_formatting': false}"/>
+                <field name="issuer"/>
+                <field name="category"/>
+                <field name="status" widget="badge" decoration-success="status == 'in_force'"
+                       decoration-danger="status == 'repealed'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_safety_regulation_form" model="ir.ui.view">
+        <field name="name">safety.regulation.form</field>
+        <field name="model">safety.regulation</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name"/></h1><h3><field name="title"/></h3></div>
+                    <group>
+                        <group>
+                            <field name="year" options="{'enable_formatting': false}"/>
+                            <field name="issuer"/>
+                            <field name="country_id"/>
+                        </group>
+                        <group>
+                            <field name="category"/>
+                            <field name="status"/>
+                            <field name="url" widget="url"/>
+                        </group>
+                    </group>
+                    <field name="description"/>
+                    <field name="compliance_ids"/>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_safety_compliance_list" model="ir.ui.view">
+        <field name="name">safety.compliance.list</field>
+        <field name="model">safety.compliance</field>
+        <field name="arch" type="xml">
+            <list decoration-danger="compliance_status == 'non_compliant'"
+                  decoration-warning="compliance_status == 'partial'">
+                <field name="name"/>
+                <field name="regulation_id"/>
+                <field name="article"/>
+                <field name="date"/>
+                <field name="compliance_status"/>
+                <field name="responsible_id"/>
+                <field name="next_assessment_date"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_safety_compliance_form" model="ir.ui.view">
+        <field name="name">safety.compliance.form</field>
+        <field name="model">safety.compliance</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_create_action" string="Crear acción" type="object"
+                            invisible="compliance_status not in ('partial', 'non_compliant')"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="regulation_id"/>
+                            <field name="article"/>
+                            <field name="compliance_status"/>
+                        </group>
+                        <group>
+                            <field name="date"/>
+                            <field name="assessor_id"/>
+                            <field name="responsible_id"/>
+                            <field name="next_assessment_date"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <group>
+                        <field name="requirement"/>
+                        <field name="evidence"/>
+                    </group>
+                    <field name="action_ids"/>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_safety_regulation" model="ir.actions.act_window">
+        <field name="name">Normas</field>
+        <field name="res_model">safety.regulation</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <record id="action_safety_compliance" model="ir.actions.act_window">
+        <field name="name">Evaluaciones de cumplimiento</field>
+        <field name="res_model">safety.compliance</field>
+        <field name="view_mode">list,form</field>
+    </record>
+</odoo>

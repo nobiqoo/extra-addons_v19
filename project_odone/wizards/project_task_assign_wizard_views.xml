@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<odoo>
+    <record id="project_task_assign_wizard_form_view" model="ir.ui.view">
+        <field name="name">project.task.assign.wizard.form.view</field>
+        <field name="model">project.task.assign.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Asignar consultores">
+                <field name="state" invisible="1"/>
+                <div class="alert alert-warning" role="alert" invisible="state != 'warning'">
+                    Con esta asignación algunos consultores superan el umbral de sobrecarga.
+                    Revise el detalle y confirme si desea asignarlos de todas formas.
+                </div>
+                <group>
+                    <group>
+                        <field name="task_id" readonly="1"/>
+                        <field name="project_id"/>
+                        <field name="role_id" options="{'no_create': True}"/>
+                    </group>
+                    <group>
+                        <label for="date_from" string="Rango"/>
+                        <div class="d-flex">
+                            <field name="date_from" class="oe_inline"/>
+                            <i class="fa fa-long-arrow-right mx-2 align-self-center" aria-label="Arrow icon" title="Arrow"/>
+                            <field name="date_to" class="oe_inline"/>
+                        </div>
+                        <field name="hours_per_week" widget="float_time"/>
+                    </group>
+                </group>
+                <field name="employee_ids" widget="many2many_tags" options="{'no_create': True}" placeholder="Consultores..."/>
+                <field name="overload_line_ids" readonly="1" invisible="state != 'warning'">
+                    <list decoration-danger="True">
+                        <field name="employee_id"/>
+                        <field name="week_start"/>
+                        <field name="capacity" widget="float_time"/>
+                        <field name="occupied" widget="float_time"/>
+                        <field name="new_hours" widget="float_time"/>
+                        <field name="utilization"/>
+                    </list>
+                </field>
+                <footer>
+                    <button name="action_assign" type="object" string="Asignar" class="btn-primary"
+                        invisible="state != 'draft'" data-hotkey="q"/>
+                    <button name="action_assign" type="object" string="Confirmar de todas formas" class="btn-primary"
+                        invisible="state != 'warning'" data-hotkey="q"/>
+                    <button string="Cancelar" class="btn-secondary" special="cancel" data-hotkey="x"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>

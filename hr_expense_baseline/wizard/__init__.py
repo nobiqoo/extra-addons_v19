@@ -3,3 +3,6 @@
 
 from . import hr_expense
 from . import petty_cash_open_wizard
+from . import hr_expense_sheet_add_wizard
+from . import hr_expense_sheet_refuse_wizard
+from . import hr_expense_approve_duplicate

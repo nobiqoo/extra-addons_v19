@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="mrp_production_form_view_lot_conversion_arthome" model="ir.ui.view">
+        <field name="name">mrp.production.form.lot.conversion.arthome</field>
+        <field name="model">mrp.production</field>
+        <field name="inherit_id" ref="mrp.mrp_production_form_view"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet" position="before">
+                <div class="alert alert-info" role="alert" invisible="not is_lot_conversion or state in ('done', 'cancel')">
+                    <field name="is_lot_conversion" invisible="1"/>
+                    The lots of the finished product are generated automatically from the lots consumed when this order is produced.
+                </div>
+            </xpath>
+            <!-- Los lotes del producto final se generan solos: se oculta el lote provisional y "Generar lote". -->
+            <xpath expr="//label[@for='lot_producing_ids']" position="attributes">
+                <attribute name="invisible" add="is_lot_conversion" separator=" or "/>
+            </xpath>
+            <xpath expr="//field[@name='lot_producing_ids'][@widget='many2many_tags']/parent::div" position="attributes">
+                <attribute name="invisible" add="is_lot_conversion" separator=" or "/>
+            </xpath>
+        </field>
+    </record>
+
+</odoo>

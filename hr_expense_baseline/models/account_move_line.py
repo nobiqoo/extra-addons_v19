@@ -11,13 +11,13 @@ class AccountMoveLine(models.Model):
 
     def _compute_partner_id(self):
         res = super(AccountMoveLine, self)._compute_partner_id()
-        for line in self.filtered(lambda x: x.display_type == 'payment_term' and x.move_id.expense_id):
+        for line in self.filtered(lambda x: x.display_type == 'payment_term' and x.move_id._is_employee_expense_bill()):
             line.partner_id = line.move_id.expense_id.employee_id._get_expense_partner().id
         return res
 
     @api.onchange('partner_id')
     def _inverse_partner_id(self):
-        for line in self.filtered(lambda x: x.display_type == 'payment_term' and x.move_id.expense_id):
+        for line in self.filtered(lambda x: x.display_type == 'payment_term' and x.move_id._is_employee_expense_bill()):
             if line.partner_id.id != line.move_id.expense_id.employee_id._get_expense_partner().id:
                 line.partner_id = line.move_id.expense_id.employee_id._get_expense_partner().id
         return super(AccountMoveLine, self)._inverse_partner_id()
@@ -26,6 +26,7 @@ class AccountMoveLine(models.Model):
         res = super(AccountMoveLine, self)._compute_account_id()
         term_lines = self.filtered(
             lambda ln: ln.display_type == 'payment_term' and ln.move_id.expense_id.type
+            and ln.move_id._is_employee_expense_bill()
         )
         for line in term_lines:
             expense_id = line.move_id.expense_id

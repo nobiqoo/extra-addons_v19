@@ -6,6 +6,7 @@ CONCEPTS = [
     ('leave', 'Ausencia'),
     ('novelty', 'Novedad'),
     ('overtime', 'Hora extra'),
+    ('hour_leave', 'Ausencia por horas'),
     ('payslip', 'Nómina'),
     ('external', 'Externo'),
 ]
@@ -14,7 +15,7 @@ class IncomeAndWithholdingCertificate(models.Model):
     _name = 'income.and.withholding.concepts'
     _description = 'Income and withholding concepts'
 
-    name = fields.Char('Nombre')
+    name = fields.Char('Nombre de concepto')
     type = fields.Selection(CONCEPTS, string='Tipo')
     company_id = fields.Many2one(comodel_name='res.company', string='Compañia',
                                  default=lambda self: self.env.company)
@@ -38,6 +39,8 @@ class IncomeAndWithholdingCertificate(models.Model):
                 UNION ALL
                 SELECT name, 'overtime' AS type, company_id FROM hr_overtime_type
                 UNION ALL
+                SELECT name, 'hour_leave' AS type, company_id FROM hr_hour_leave_type
+                UNION ALL
                 SELECT name, 'payslip' AS type, company_id FROM hr_concept
             ),
             external_concepts AS (
@@ -49,6 +52,7 @@ class IncomeAndWithholdingCertificate(models.Model):
                     HPL.concept_id IS NULL and
                     HPL.leave_id IS NULL and
                     HPL.overtime_id IS NULL and
+                    HPL.hour_leave_id IS NULL and
                     HPL.novelty_id IS NULL
                 GROUP BY HPL.name, HP.company_id
             ),

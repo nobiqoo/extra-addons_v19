@@ -1,0 +1,185 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="demand_planning_simulation_view_list" model="ir.ui.view">
+        <field name="name">demand.planning.simulation.list</field>
+        <field name="model">demand.planning.simulation</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="source"/>
+                <field name="date_start"/>
+                <field name="months"/>
+                <field name="scale_percent"/>
+                <field name="line_count"/>
+                <field name="late_count"/>
+                <field name="purchase_value" sum="Total"/>
+                <field name="currency_id" column_invisible="1"/>
+                <field name="state" widget="badge" decoration-success="state == 'done'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="demand_planning_simulation_view_form" model="ir.ui.view">
+        <field name="name">demand.planning.simulation.form</field>
+        <field name="model">demand.planning.simulation</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_simulate" type="object" string="Simular" class="btn-primary"/>
+                    <button name="action_create_drafts" type="object" string="Crear borradores (seleccionadas o todas)"
+                            invisible="state != 'done'" groups="mrp_demand_planning.group_demand_planner"
+                            confirm="Se crearán solicitudes de cotización y órdenes de fabricación EN BORRADOR. ¿Continuar?"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_lines" type="object" class="oe_stat_button" icon="fa-shopping-cart">
+                            <field name="line_count" widget="statinfo" string="Órdenes sugeridas"/>
+                        </button>
+                    </div>
+                    <div class="oe_title"><h1><field name="name"/></h1></div>
+                    <div class="alert alert-info" role="alert">
+                        Simulación: no crea órdenes ni cambia el MPS. Explota las listas de materiales, descuenta el
+                        inventario, las compras y fabricaciones abiertas (también las atrasadas que vienen en camino) y el
+                        stock de seguridad, y dice qué comprar o fabricar y cuándo lanzarlo según el lead time real.
+                    </div>
+                    <group>
+                        <group string="Demanda">
+                            <field name="source"/>
+                            <field name="run_id" invisible="source != 'plan'" required="source == 'plan'"/>
+                            <field name="scale_percent"/>
+                        </group>
+                        <group string="Parámetros">
+                            <field name="warehouse_id"/>
+                            <field name="date_start"/>
+                            <field name="months"/>
+                            <field name="include_safety_stock"/>
+                            <field name="use_open_receipts"/>
+                        </group>
+                        <group string="Resultado" invisible="state != 'done'">
+                            <field name="purchase_value"/>
+                            <field name="late_count"/>
+                            <field name="currency_id" invisible="1"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Órdenes sugeridas" name="lines">
+                            <field name="line_ids" readonly="0">
+                                <list editable="bottom" create="0" delete="0" decoration-danger="late">
+                                    <field name="selected" widget="boolean_toggle"/>
+                                    <field name="kind" readonly="1"/>
+                                    <field name="product_id" readonly="1"/>
+                                    <field name="partner_id"/>
+                                    <field name="date_release" readonly="1"/>
+                                    <field name="date_need" readonly="1"/>
+                                    <field name="lead_days" readonly="1" optional="show"/>
+                                    <field name="qty_gross" readonly="1" optional="show"/>
+                                    <field name="qty_net" readonly="1" optional="show"/>
+                                    <field name="qty"/>
+                                    <field name="value" sum="Total" readonly="1"/>
+                                    <field name="origin" readonly="1" optional="show"/>
+                                    <field name="purchase_line_id" optional="hide"/>
+                                    <field name="production_id" optional="hide"/>
+                                    <field name="late" column_invisible="1"/>
+                                    <field name="currency_id" column_invisible="1"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Demanda simulada" name="demand">
+                            <field name="demand_ids" readonly="1">
+                                <list>
+                                    <field name="date"/>
+                                    <field name="product_id"/>
+                                    <field name="qty" sum="Total"/>
+                                    <field name="origin"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_demand_planning_simulation" model="ir.actions.act_window">
+        <field name="name">Simulaciones de abastecimiento</field>
+        <field name="res_model">demand.planning.simulation</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Simule qué habría que comprar y fabricar</p>
+            <p>A partir de un plan de demanda o de un presupuesto comercial, sin crear órdenes: cantidades, fechas de
+                lanzamiento y valor de las compras. Copie la simulación y cambie el escenario para comparar.</p>
+        </field>
+    </record>
+
+    <record id="demand_planning_simulation_line_view_list" model="ir.ui.view">
+        <field name="name">demand.planning.simulation.line.list</field>
+        <field name="model">demand.planning.simulation.line</field>
+        <field name="arch" type="xml">
+            <list create="0" decoration-danger="late">
+                <field name="simulation_id" optional="hide"/>
+                <field name="kind"/>
+                <field name="product_id"/>
+                <field name="partner_id"/>
+                <field name="date_release"/>
+                <field name="date_need"/>
+                <field name="qty"/>
+                <field name="value" sum="Total"/>
+                <field name="origin" optional="show"/>
+                <field name="late" column_invisible="1"/>
+                <field name="currency_id" column_invisible="1"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="demand_planning_simulation_line_view_graph" model="ir.ui.view">
+        <field name="name">demand.planning.simulation.line.graph</field>
+        <field name="model">demand.planning.simulation.line</field>
+        <field name="arch" type="xml">
+            <graph type="bar" stacked="1">
+                <field name="date_release" interval="month"/>
+                <field name="kind"/>
+                <field name="value" type="measure"/>
+            </graph>
+        </field>
+    </record>
+
+    <record id="demand_planning_simulation_line_view_pivot" model="ir.ui.view">
+        <field name="name">demand.planning.simulation.line.pivot</field>
+        <field name="model">demand.planning.simulation.line</field>
+        <field name="arch" type="xml">
+            <pivot>
+                <field name="partner_id" type="row"/>
+                <field name="date_release" interval="month" type="col"/>
+                <field name="value" type="measure"/>
+                <field name="qty" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="demand_planning_simulation_line_view_search" model="ir.ui.view">
+        <field name="name">demand.planning.simulation.line.search</field>
+        <field name="model">demand.planning.simulation.line</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="product_id"/>
+                <field name="partner_id"/>
+                <filter name="late" string="Para lanzar ya" domain="[('late', '=', True)]"/>
+                <filter name="purchase" string="Compras" domain="[('kind', '=', 'purchase')]"/>
+                <filter name="manufacture" string="Fabricación" domain="[('kind', '=', 'manufacture')]"/>
+                <filter name="group_partner" string="Proveedor" context="{'group_by': 'partner_id'}"/>
+                <filter name="group_month" string="Mes de lanzamiento" context="{'group_by': 'date_release:month'}"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_demand_planning_simulation_line" model="ir.actions.act_window">
+        <field name="name">Órdenes sugeridas</field>
+        <field name="res_model">demand.planning.simulation.line</field>
+        <field name="view_mode">list,graph,pivot</field>
+    </record>
+
+</odoo>

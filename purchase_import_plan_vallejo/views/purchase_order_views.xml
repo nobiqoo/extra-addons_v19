@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <record id="view_purchase_order_form_plan_vallejo" model="ir.ui.view">
+        <field name="name">purchase.order.form.plan.vallejo</field>
+        <field name="model">purchase.order</field>
+        <field name="inherit_id" ref="purchase.purchase_order_form" />
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <button name="action_plan_vallejo_authorize" type="object"
+                        string="Autorizar exceso Plan Vallejo" class="btn-danger"
+                        invisible="not plan_vallejo_blocked"
+                        groups="purchase_import_plan_vallejo.group_plan_vallejo_authorize"
+                        confirm="¿Autorizar el exceso de cupo Plan Vallejo de esta orden?" />
+            </xpath>
+            <xpath expr="//sheet" position="before">
+                <field name="plan_vallejo_pending_excess" invisible="1" />
+                <field name="plan_vallejo_authorized_excess" invisible="1" />
+                <div class="alert alert-danger" role="alert" invisible="not plan_vallejo_blocked">
+                    <strong>Bloqueada por Plan Vallejo</strong>
+                    <field name="plan_vallejo_blocked" invisible="1" />
+                    <field name="plan_vallejo_block_message" nolabel="1" />
+                </div>
+            </xpath>
+            <xpath expr="//field[@name='order_line']/list/field[@name='product_id']" position="after">
+                <field name="plan_vallejo_enabled" column_invisible="1" />
+                <field name="plan_vallejo_apply" optional="show"
+                       readonly="not plan_vallejo_enabled or parent.state in ('purchase', 'done', 'cancel')" />
+                <field name="plan_vallejo_allocation_id" optional="show"
+                       required="plan_vallejo_apply"
+                       invisible="not plan_vallejo_apply"
+                       readonly="parent.state in ('purchase', 'done', 'cancel')"
+                       options="{'no_create': True}" />
+            </xpath>
+            <xpath expr="//page[@name='purchase_delivery_invoice']" position="inside">
+                <group string="Plan Vallejo" invisible="not plan_vallejo_authorized_by">
+                    <field name="plan_vallejo_authorized_by" />
+                    <field name="plan_vallejo_authorized_date" />
+                </group>
+            </xpath>
+        </field>
+    </record>
+</odoo>

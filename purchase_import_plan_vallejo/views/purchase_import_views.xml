@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <record id="view_purchase_import_form_plan_vallejo" model="ir.ui.view">
+        <field name="name">purchase.import.form.plan.vallejo</field>
+        <field name="model">purchase.import</field>
+        <field name="inherit_id" ref="purchase_import.view_purchase_import_form" />
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <button name="action_plan_vallejo_authorize" type="object"
+                        string="Autorizar exceso Plan Vallejo" class="btn-danger"
+                        invisible="not plan_vallejo_blocked"
+                        groups="purchase_import_plan_vallejo.group_plan_vallejo_authorize"
+                        confirm="¿Autorizar el exceso de cupo Plan Vallejo de esta importación?" />
+            </xpath>
+            <xpath expr="//sheet" position="before">
+                <field name="plan_vallejo_pending_excess" invisible="1" />
+                <field name="plan_vallejo_authorized_excess" invisible="1" />
+                <div class="alert alert-danger" role="alert" invisible="not plan_vallejo_blocked">
+                    <strong>Bloqueada por Plan Vallejo</strong>
+                    <field name="plan_vallejo_blocked" invisible="1" />
+                    <field name="plan_vallejo_block_message" nolabel="1" />
+                </div>
+            </xpath>
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <button name="action_view_plan_vallejo_details" type="object"
+                        class="oe_stat_button" icon="fa-bookmark"
+                        invisible="plan_vallejo_detail_count == 0">
+                    <field name="plan_vallejo_detail_count" widget="statinfo" string="Plan Vallejo" />
+                </button>
+            </xpath>
+            <xpath expr="//field[@name='date_destination']" position="after">
+                <field name="date_levante" readonly="state in ('done', 'cancel')" />
+            </xpath>
+            <xpath expr="//group[@name='other_info']" position="inside">
+                <field name="plan_vallejo_authorized_by" invisible="not plan_vallejo_authorized_by" />
+                <field name="plan_vallejo_authorized_date" invisible="not plan_vallejo_authorized_by" />
+            </xpath>
+        </field>
+    </record>
+</odoo>

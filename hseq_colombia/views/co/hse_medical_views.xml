@@ -1,0 +1,182 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_hse_job_profile_list" model="ir.ui.view">
+        <field name="name">hse.job.profile.list</field>
+        <field name="model">hse.job.profile</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="job_id"/>
+                <field name="periodic_exam_months"/>
+                <field name="high_risk_tasks"/>
+                <field name="company_id" groups="base.group_multi_company" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_hse_job_profile_form" model="ir.ui.view">
+        <field name="name">hse.job.profile.form</field>
+        <field name="model">hse.job.profile</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="job_id"/>
+                            <field name="periodic_exam_months"/>
+                            <field name="high_risk_tasks"/>
+                        </group>
+                        <group>
+                            <field name="certification_type_ids" widget="many2many_tags"/>
+                            <field name="ppe_ids" widget="many2many_tags"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <field name="hazards_summary" placeholder="Peligros a los que se expone el cargo"/>
+                    <separator string="Exámenes y pruebas por tipo de evaluación"/>
+                    <field name="exam_line_ids">
+                        <list editable="bottom">
+                            <field name="exam_type"/>
+                            <field name="name"/>
+                        </list>
+                    </field>
+                    <field name="notes" placeholder="Observaciones del médico"/>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_hse_medical_exam_list" model="ir.ui.view">
+        <field name="name">hse.medical.exam.list</field>
+        <field name="model">hse.medical.exam</field>
+        <field name="arch" type="xml">
+            <list decoration-muted="state == 'cancelled'" decoration-info="state == 'scheduled'">
+                <field name="name"/>
+                <field name="employee_id" widget="many2one_avatar_employee"/>
+                <field name="job_id" optional="show"/>
+                <field name="exam_type"/>
+                <field name="date"/>
+                <field name="done_date" optional="show"/>
+                <field name="concept" widget="badge" decoration-success="concept == 'fit'"
+                       decoration-warning="concept in ('fit_restrictions', 'postponed')"
+                       decoration-danger="concept == 'unfit'"/>
+                <field name="next_exam_date"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_hse_medical_exam_form" model="ir.ui.view">
+        <field name="name">hse.medical.exam.form</field>
+        <field name="model">hse.medical.exam</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_done" string="Registrar resultado" type="object" class="btn-primary"
+                            invisible="state != 'scheduled'"/>
+                    <button name="action_cancel" string="Cancelar" type="object" invisible="state != 'scheduled'"/>
+                    <button name="action_reset" string="Volver a programada" type="object" invisible="state == 'scheduled'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="alert alert-info" role="alert">
+                        Registre solo el certificado de aptitud, restricciones y recomendaciones. La historia clínica
+                        ocupacional la custodia la IPS (Res. 1843 de 2025).
+                    </div>
+                    <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="employee_id"/>
+                            <field name="job_id"/>
+                            <field name="exam_type"/>
+                            <field name="ips_id" context="{'default_hse_is_ips': True, 'default_is_company': True}"/>
+                            <field name="origin_leave_id" invisible="not origin_leave_id"
+                                   groups="hr_payroll_co.manager_payslip"/>
+                        </group>
+                        <group>
+                            <field name="date"/>
+                            <field name="done_date"/>
+                            <field name="concept"/>
+                            <field name="restriction_end_date" invisible="concept != 'fit_restrictions'"/>
+                            <field name="next_exam_date"/>
+                            <field name="worker_informed"/>
+                        </group>
+                    </group>
+                    <group>
+                        <field name="restrictions" required="concept == 'fit_restrictions'"/>
+                        <field name="recommendations"/>
+                        <field name="certificate" filename="certificate_name"/>
+                        <field name="certificate_name" invisible="1"/>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_hse_medical_exam_search" model="ir.ui.view">
+        <field name="name">hse.medical.exam.search</field>
+        <field name="model">hse.medical.exam</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="employee_id"/>
+                <field name="name"/>
+                <filter name="scheduled" string="Programadas" domain="[('state', '=', 'scheduled')]"/>
+                <filter name="restrictions" string="Con restricciones" domain="[('concept', '=', 'fit_restrictions')]"/>
+                <filter name="next_30" string="Periódicas en 30 días"
+                        domain="[('next_exam_date', '&lt;=', (context_today() + relativedelta(days=30)).strftime('%Y-%m-%d'))]"/>
+                <group>
+                    <filter name="group_type" string="Tipo" context="{'group_by': 'exam_type'}"/>
+                    <filter name="group_employee" string="Trabajador" context="{'group_by': 'employee_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="view_hse_employee_certification_list" model="ir.ui.view">
+        <field name="name">hse.employee.certification.list</field>
+        <field name="model">hse.employee.certification</field>
+        <field name="arch" type="xml">
+            <list editable="bottom" decoration-danger="status == 'expired'" decoration-warning="status == 'expiring'">
+                <field name="employee_id"/>
+                <field name="type_id"/>
+                <field name="number"/>
+                <field name="provider_id"/>
+                <field name="issue_date"/>
+                <field name="expiry_date"/>
+                <field name="attachment" filename="attachment_name"/>
+                <field name="attachment_name" column_invisible="1"/>
+                <field name="status"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_hse_employee_certification_search" model="ir.ui.view">
+        <field name="name">hse.employee.certification.search</field>
+        <field name="model">hse.employee.certification</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="employee_id"/>
+                <field name="type_id"/>
+                <filter name="expired" string="Vencidas" domain="[('status', '=', 'expired')]"/>
+                <filter name="expiring" string="Vencen en 30 días" domain="[('status', '=', 'expiring')]"/>
+                <group><filter name="group_type" string="Certificación" context="{'group_by': 'type_id'}"/></group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_hse_job_profile" model="ir.actions.act_window">
+        <field name="name">Profesiograma</field>
+        <field name="res_model">hse.job.profile</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <record id="action_hse_medical_exam" model="ir.actions.act_window">
+        <field name="name">Evaluaciones médicas ocupacionales</field>
+        <field name="res_model">hse.medical.exam</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <record id="action_hse_employee_certification" model="ir.actions.act_window">
+        <field name="name">Certificaciones de trabajadores</field>
+        <field name="res_model">hse.employee.certification</field>
+        <field name="view_mode">list</field>
+    </record>
+</odoo>

@@ -1,0 +1,361 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="hr_personnel_requisition_view_form" model="ir.ui.view">
+        <field name="name">hr.personnel.requisition.form</field>
+        <field name="model">hr.personnel.requisition</field>
+        <field name="arch" type="xml">
+            <form string="Requisición de personal">
+                <header>
+                    <button name="action_submit" string="Enviar a aprobación" type="object" class="btn-primary"
+                        invisible="state != 'draft' or is_distributed"/>
+                    <button name="action_open_split_wizard" string="Distribuir en requisiciones hijas" type="object"
+                        invisible="state not in ('draft', 'distributed') or parent_id or vacancy_qty &lt; 2 or child_vacancy_qty &gt;= vacancy_qty"/>
+                    <button name="action_approve" string="Aprobar" type="object" class="btn-primary"
+                        invisible="not can_approve" groups="hr_payroll_co_recruitment.group_requisition_approver"/>
+                    <button name="action_return" string="Devolver" type="object"
+                        invisible="not can_approve" groups="hr_payroll_co_recruitment.group_requisition_approver"/>
+                    <button name="action_reject" string="Rechazar" type="object"
+                        invisible="not can_approve" groups="hr_payroll_co_recruitment.group_requisition_approver"/>
+                    <button name="action_cancel" string="Cancelar" type="object"
+                        invisible="state not in ('draft', 'distributed')"/>
+                    <button name="action_cancel" string="Cancelar" type="object"
+                        invisible="state not in ('to_approve_hr', 'to_approve_final', 'recruiting')"
+                        groups="hr_payroll_co_recruitment.group_requisition_manager"
+                        confirm="Se cancelará la requisición. Si está en reclutamiento se restan sus cupos pendientes del puesto; los candidatos no se archivan. ¿Continuar?"/>
+                    <button name="action_draft" string="Volver a borrador" type="object"
+                        invisible="state != 'cancel'" groups="hr_payroll_co_recruitment.group_requisition_manager"/>
+                    <field name="stage_id" widget="statusbar" options="{'clickable': '1'}"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_ticket" type="object" class="oe_stat_button" icon="fa-life-ring"
+                            invisible="not ticket_id" groups="helpdesk.group_helpdesk_user">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Ticket</span>
+                            </div>
+                        </button>
+                        <button name="action_view_children" type="object" class="oe_stat_button" icon="fa-sitemap"
+                            invisible="not child_count">
+                            <field name="child_count" widget="statinfo" string="Requisiciones hijas"/>
+                        </button>
+                        <button name="action_view_job" type="object" class="oe_stat_button" icon="fa-briefcase"
+                            invisible="not recruitment_job_id">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Vacante</span>
+                            </div>
+                        </button>
+                        <button name="action_view_applicants" type="object" class="oe_stat_button" icon="fa-users"
+                            invisible="not recruitment_job_id" groups="hr_recruitment.group_hr_recruitment_interviewer">
+                            <field name="applicant_count" widget="statinfo" string="Candidatos"/>
+                        </button>
+                        <button name="action_view_employees" type="object" class="oe_stat_button" icon="fa-user"
+                            invisible="not hired_qty" groups="hr.group_hr_user">
+                            <field name="hired_qty" widget="statinfo" string="Empleados"/>
+                        </button>
+                        <button name="action_view_contracts" type="object" class="oe_stat_button" icon="fa-file-text-o"
+                            invisible="not contract_count" groups="hr_payroll_co.manager_payslip">
+                            <field name="contract_count" widget="statinfo" string="Contratos"/>
+                        </button>
+                    </div>
+                    <widget name="web_ribbon" title="Rechazada" bg_color="text-bg-danger" invisible="state != 'rejected'"/>
+                    <widget name="web_ribbon" title="Cancelada" bg_color="text-bg-secondary" invisible="state != 'cancel'"/>
+                    <widget name="web_ribbon" title="Cubierta" bg_color="text-bg-success" invisible="state != 'done'"/>
+                    <widget name="web_ribbon" title="Distribuida" bg_color="text-bg-info"
+                        invisible="state != 'distributed'"/>
+                    <div class="oe_title">
+                        <h1>
+                            <field name="name" readonly="1"/>
+                        </h1>
+                    </div>
+                    <field name="can_approve" invisible="1"/>
+                    <field name="state" invisible="1"/>
+                    <field name="is_integral" invisible="1"/>
+                    <field name="is_apprenticeship" invisible="1"/>
+                    <field name="requires_duration" invisible="1"/>
+                    <field name="requires_work_description" invisible="1"/>
+                    <field name="location_requires_detail" invisible="1"/>
+                    <field name="currency_id" invisible="1"/>
+                    <field name="is_distributed" invisible="1"/>
+                    <field name="show_arthome_fields" invisible="1"/>
+                    <field name="reason_requires_detail" invisible="1"/>
+                    <field name="requisition_reason" invisible="1"/>
+                    <div class="alert alert-info" role="alert" invisible="not is_distributed">
+                        Requisición distribuida: queda como referencia del total solicitado. Cada requisición hija
+                        se envía a aprobación por separado.
+                        Distribuidas: <field name="child_vacancy_qty" class="d-inline"/> de
+                        <field name="vacancy_qty" class="d-inline" readonly="1"/> ·
+                        Contratados: <field name="child_hired_qty" class="d-inline"/>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="request_date" readonly="state != 'draft'"/>
+                            <field name="company_id" readonly="state != 'draft'" options="{'no_create': True}"/>
+                            <field name="hiring_type" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/>
+                            <field name="origin" invisible="1"/>
+                        </group>
+                        <group>
+                            <field name="requested_start_date" readonly="state != 'draft'"/>
+                            <field name="final_start_date" readonly="state in ('draft', 'rejected', 'cancel')"
+                                groups="hr_payroll_co_recruitment.group_requisition_manager"/>
+                            <field name="vacancy_qty" readonly="state != 'draft' or is_distributed"/>
+                            <field name="parent_id" invisible="not parent_id"/>
+                            <field name="hired_qty" invisible="state not in ('recruiting', 'done')"/>
+                            <field name="recruitment_job_id" invisible="not recruitment_job_id"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Solicitud" name="request">
+                            <group>
+                                <group string="Solicitante">
+                                    <field name="requester_employee_id" readonly="state != 'draft'"
+                                        options="{'no_create': True}"/>
+                                    <field name="requester_job_id" readonly="state != 'draft'"
+                                        options="{'no_create': True}"/>
+                                    <field name="department_id" readonly="state != 'draft'"
+                                        options="{'no_create': True}"/>
+                                    <field name="manager_id" readonly="state != 'draft'"
+                                        options="{'no_create': True}"/>
+                                    <field name="ticket_id" invisible="1"/>
+                                    <field name="requester_name" invisible="origin != 'helpdesk'" readonly="state != 'draft'"/>
+                                    <field name="requester_email" invisible="origin != 'helpdesk'" readonly="state != 'draft'"/>
+                                    <field name="requester_document" invisible="origin != 'helpdesk'" readonly="state != 'draft'"/>
+                                </group>
+                                <group string="Cargo">
+                                    <field name="reason_id" readonly="state != 'draft'"
+                                        options="{'no_create': True}"/>
+                                    <field name="replaced_employee_id" readonly="state != 'draft'"
+                                        invisible="requisition_reason != 'replacement'"
+                                        options="{'no_create': True}"/>
+                                    <field name="is_new_job" invisible="1"/>
+                                    <field name="job_id" readonly="state != 'draft'" invisible="is_new_job"
+                                        options="{'no_create': True}"/>
+                                    <field name="new_job_name" readonly="state != 'draft'" invisible="not is_new_job"/>
+                                </group>
+                            </group>
+                            <group>
+                                <field name="reason_detail" readonly="state != 'draft'"
+                                    placeholder="Por qué se necesita la persona: reemplazo, posición adicional o cargo nuevo"/>
+                                <div colspan="2" class="text-muted" invisible="not reason_requires_detail or state != 'draft'">
+                                    El motivo seleccionado exige la justificación para enviar a aprobación.
+                                </div>
+                            </group>
+                        </page>
+                        <page string="Condiciones" name="conditions">
+                            <group>
+                                <group>
+                                    <field name="contract_type_id" readonly="state != 'draft'"
+                                        invisible="hiring_type == 'fees'" options="{'no_create': True}"/>
+                                    <field name="is_integral" invisible="hiring_type == 'fees' or is_apprenticeship"
+                                        readonly="1"/>
+                                    <field name="apprentice_stage" readonly="state != 'draft'"
+                                        invisible="not is_apprenticeship"/>
+                                    <label for="service_duration"/>
+                                    <div class="o_row">
+                                        <field name="service_duration" readonly="state != 'draft'"/>
+                                        <field name="service_duration_unit" readonly="state != 'draft'"/>
+                                    </div>
+                                    <field name="wage" readonly="state != 'draft'"/>
+                                    <field name="allowance_type_id" readonly="state != 'draft'"
+                                        options="{'no_create': True}"/>
+                                    <field name="allowance" readonly="state != 'draft'"/>
+                                    <field name="approved_wage" invisible="not show_arthome_fields"
+                                        readonly="not (state == 'draft' or (state == 'to_approve_hr' and can_approve))"/>
+                                </group>
+                                <group>
+                                    <field name="work_location_id" readonly="state != 'draft'"
+                                        options="{'no_create': True}"/>
+                                    <field name="work_location_detail" readonly="state != 'draft'"
+                                        invisible="not location_requires_detail"/>
+                                    <field name="arl_risk_id"
+                                        readonly="not (state == 'draft' or (state == 'to_approve_hr' and can_approve))"
+                                        options="{'no_create': True}"/>
+                                    <field name="project_id" readonly="state != 'draft'"
+                                        options="{'no_create': True}"/>
+                                    <field name="city_id" readonly="state != 'draft'" options="{'no_create': True}"/>
+                                    <field name="work_address" readonly="state != 'draft'"/>
+                                    <field name="analytic_account_id" readonly="state != 'draft'"
+                                        options="{'no_create': True}"/>
+                                    <field name="gender" widget="radio" options="{'horizontal': true}"
+                                        readonly="state != 'draft'"/>
+                                </group>
+                            </group>
+                            <group string="Descripción de obra o labor a contratar"
+                                invisible="not requires_work_description">
+                                <field name="work_description" nolabel="1" colspan="2" readonly="state != 'draft'"/>
+                            </group>
+                        </page>
+                        <page string="Aprobaciones" name="approvals">
+                            <group>
+                                <group>
+                                    <field name="hr_approver_id" readonly="state != 'draft'"
+                                        options="{'no_create': True}"/>
+                                    <field name="final_approval_mode" readonly="1"
+                                        invisible="state == 'draft' and not final_approval_mode"/>
+                                    <field name="submitted_by_id" invisible="not submitted_by_id"/>
+                                </group>
+                                <group>
+                                    <field name="reject_reason" invisible="not reject_reason"/>
+                                </group>
+                            </group>
+                            <separator string="Aprueban la contratación"/>
+                            <field name="final_approver_line_ids"
+                                readonly="state not in ('to_approve_hr', 'to_approve_final')">
+                                <list editable="bottom">
+                                    <field name="sequence" widget="handle"/>
+                                    <field name="user_id" options="{'no_create': True}"/>
+                                    <field name="job_title"/>
+                                    <field name="approved"/>
+                                </list>
+                            </field>
+                            <separator string="Historial de aprobaciones"/>
+                            <field name="approval_ids">
+                                <list>
+                                    <field name="level"/>
+                                    <field name="approver_name"/>
+                                    <field name="job_title"/>
+                                    <field name="date"/>
+                                    <field name="decision" decoration-success="decision == 'approved'"
+                                        decoration-warning="decision == 'returned'"
+                                        decoration-danger="decision == 'rejected'"/>
+                                    <field name="comment"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Información adicional" name="extra_info" invisible="origin != 'helpdesk'">
+                            <field name="survey_user_input_id" invisible="1"/>
+                            <button name="action_view_survey_answer" type="object" class="btn-link ps-0"
+                                icon="fa-arrow-right" string="Ver la respuesta completa del formulario"
+                                invisible="not survey_user_input_id" groups="survey.group_survey_user"/>
+                            <field name="extra_info" nolabel="1"/>
+                        </page>
+                        <page string="Formato" name="form_info" groups="hr_payroll_co_recruitment.group_requisition_manager">
+                            <group>
+                                <field name="form_code"/>
+                                <field name="form_version"/>
+                                <field name="form_validity_date"/>
+                            </group>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="hr_personnel_requisition_view_list" model="ir.ui.view">
+        <field name="name">hr.personnel.requisition.list</field>
+        <field name="model">hr.personnel.requisition</field>
+        <field name="arch" type="xml">
+            <list string="Requisiciones de personal"
+                decoration-muted="state in ('cancel', 'rejected')"
+                decoration-info="state in ('to_approve_hr', 'to_approve_final')"
+                decoration-primary="state == 'distributed'"
+                decoration-success="state == 'done'">
+                <field name="name"/>
+                <field name="request_date"/>
+                <field name="department_id"/>
+                <field name="project_id" optional="show"/>
+                <field name="job_id"/>
+                <field name="new_job_name" optional="hide"/>
+                <field name="reason_id" optional="hide"/>
+                <field name="parent_id" optional="hide"/>
+                <field name="requester_employee_id"/>
+                <field name="contract_type_id"/>
+                <field name="requested_start_date"/>
+                <field name="vacancy_qty"/>
+                <field name="hired_qty"/>
+                <field name="company_id" groups="base.group_multi_company" optional="show"/>
+                <field name="allowance_type_id" optional="hide"/>
+                <field name="stage_id" optional="show"/>
+                <field name="state" optional="hide" widget="badge"
+                    decoration-info="state in ('to_approve_hr', 'to_approve_final')"
+                    decoration-primary="state == 'distributed'"
+                    decoration-warning="state == 'recruiting'"
+                    decoration-success="state == 'done'"
+                    decoration-danger="state == 'rejected'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="hr_personnel_requisition_view_kanban" model="ir.ui.view">
+        <field name="name">hr.personnel.requisition.kanban</field>
+        <field name="model">hr.personnel.requisition</field>
+        <field name="arch" type="xml">
+            <kanban default_group_by="stage_id" class="o_kanban_small_column" quick_create="false"
+                group_create="false" group_delete="false" group_edit="false">
+                <field name="state"/>
+                <templates>
+                    <t t-name="card">
+                        <field name="name" class="fw-bold"/>
+                        <field name="job_id"/>
+                        <field name="new_job_name"/>
+                        <field name="department_id" class="text-muted"/>
+                        <footer>
+                            <span>
+                                <field name="hired_qty"/> / <field name="vacancy_qty"/>
+                            </span>
+                            <field name="requested_start_date" class="ms-auto"/>
+                            <field name="activity_ids" widget="kanban_activity"/>
+                        </footer>
+                    </t>
+                </templates>
+            </kanban>
+        </field>
+    </record>
+
+    <record id="hr_personnel_requisition_view_search" model="ir.ui.view">
+        <field name="name">hr.personnel.requisition.search</field>
+        <field name="model">hr.personnel.requisition</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="requester_employee_id"/>
+                <field name="department_id"/>
+                <field name="project_id"/>
+                <field name="job_id"/>
+                <field name="parent_id"/>
+                <field name="allowance_type_id"/>
+                <filter name="my_requisitions" string="Mis requisiciones"
+                    domain="['|', ('requester_employee_id.user_id', '=', uid), ('create_uid', '=', uid)]"/>
+                <filter name="to_approve_by_me" string="Por aprobar por mí"
+                    domain="[('pending_approver_ids', 'in', uid)]"/>
+                <filter name="recruiting" string="En reclutamiento" domain="[('state', '=', 'recruiting')]"/>
+                <filter name="overdue" string="Vencidas"
+                    domain="[('requested_start_date', '&lt;', context_today().strftime('%Y-%m-%d')), ('state', 'not in', ('done', 'rejected', 'cancel'))]"/>
+                <separator/>
+                <filter name="distributed" string="Distribuidas" domain="[('state', '=', 'distributed')]"/>
+                <filter name="children" string="Requisiciones hijas" domain="[('parent_id', '!=', False)]"/>
+                <separator/>
+                <filter name="activities_my" string="Mis actividades"
+                    domain="[('activity_user_id', '=', uid)]"/>
+                <group>
+                    <filter name="group_department" string="Área" context="{'group_by': 'department_id'}"/>
+                    <filter name="group_project" string="Proyecto" context="{'group_by': 'project_id'}"/>
+                    <filter name="group_job" string="Cargo" context="{'group_by': 'job_id'}"/>
+                    <filter name="group_company" string="Empresa" context="{'group_by': 'company_id'}"/>
+                    <filter name="group_reason" string="Motivo" context="{'group_by': 'reason_id'}"/>
+                    <filter name="group_stage" string="Etapa" context="{'group_by': 'stage_id'}"/>
+                    <filter name="group_state" string="Estado" context="{'group_by': 'state'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_hr_personnel_requisition" model="ir.actions.act_window">
+        <field name="name">Requisiciones de personal</field>
+        <field name="res_model">hr.personnel.requisition</field>
+        <field name="view_mode">list,kanban,form</field>
+        <field name="search_view_id" ref="hr_personnel_requisition_view_search"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Registre una requisición de personal</p>
+            <p>Al aprobarse, la vacante queda abierta automáticamente en Reclutamiento.</p>
+        </field>
+    </record>
+
+    <record id="action_hr_personnel_requisition_recruitment" model="ir.actions.act_window">
+        <field name="name">Requisiciones</field>
+        <field name="res_model">hr.personnel.requisition</field>
+        <field name="view_mode">kanban,list,form</field>
+        <field name="search_view_id" ref="hr_personnel_requisition_view_search"/>
+    </record>
+</odoo>

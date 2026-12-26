@@ -100,7 +100,8 @@ class StockPickingLotImport(models.TransientModel):
         if self.purchase_import_id:
             self._write_purchase_template(sheet, moves, header, text)
         else:
-            headers = [_('Reference'), _('Product'), _('Lot/Serial'), _('Quantity'), _('Traceability Note'), _('DIM')]
+            headers = [_('Reference'), _('Product'), _('Lot/Serial'), _('Quantity'), _('Traceability Note'), _('DIM'),
+                       _('Last Lot'), _('Last Lot Origin Move')]
             for col, title in enumerate(headers):
                 sheet.write(0, col, title, header)
             for row, move in enumerate(moves, start=1):
@@ -109,7 +110,8 @@ class StockPickingLotImport(models.TransientModel):
                 sheet.write_string(row, 1, _('%(product)s (demand %(demand)s %(uom)s)',
                                              product=move.product_id.name, demand=demand, uom=move.product_uom.name))
                 sheet.write_string(row, 5, move.x_dim_number or '', text)
-            for col, width in enumerate((14, 45, 22, 12, 40, 18)):
+                self._write_last_lot_cells(sheet, row, 6, move.product_id, text)
+            for col, width in enumerate((14, 45, 22, 12, 40, 18, 22, 34)):
                 sheet.set_column(col, col, width, text if col in (0, 2, 5) else None)
         sheet.freeze_panes(1, 0)
         workbook.close()
@@ -125,7 +127,8 @@ class StockPickingLotImport(models.TransientModel):
 
     def _write_purchase_template(self, sheet, moves, header, text):
         headers = [_('Purchase Order'), _('Reference'), _('Product'), _('Lot/Serial'), _('Quantity'),
-                   _('Traceability Note'), _('DIM'), _('Receipt'), _('Pending to Receive')]
+                   _('Traceability Note'), _('DIM'), _('Receipt'), _('Pending to Receive'),
+                   _('Last Lot'), _('Last Lot Origin Move')]
         for col, title in enumerate(headers):
             sheet.write(0, col, title, header)
         moves_by_key = defaultdict(lambda: self.env['stock.move'])
@@ -143,8 +146,14 @@ class StockPickingLotImport(models.TransientModel):
             sheet.write_string(row, 2, product.name or '')
             sheet.write_string(row, 6, next((dim for dim in key_moves.mapped('x_dim_number') if dim), ''), text)
             sheet.write_string(row, 8, '%s %s' % (formatLang(self.env, pending, dp='Product Unit'), uom.name))
-        for col, width in enumerate((16, 14, 40, 22, 12, 40, 18, 18, 22)):
+            self._write_last_lot_cells(sheet, row, 9, product, text)
+        for col, width in enumerate((16, 14, 40, 22, 12, 40, 18, 18, 22, 22, 34)):
             sheet.set_column(col, col, width, text if col in (0, 1, 3, 6, 7) else None)
+
+    def _write_last_lot_cells(self, sheet, row, col, product, text):
+        last_lot = product.sudo().last_lot_id
+        sheet.write_string(row, col, last_lot.name or '', text)
+        sheet.write_string(row, col + 1, last_lot.origin_move_reference or '')
 
     def action_preview(self):
         self.ensure_one()
@@ -455,3 +464,6 @@ class StockPickingLotImportLine(models.TransientModel):
     dim = fields.Char(string='DIM')
     status = fields.Selection([('valid', 'Valid'), ('error', 'Rejected')])
     reason = fields.Char()
+    product_last_lot_id = fields.Many2one(related='product_id.last_lot_id', string='Last Lot of Product')
+    product_last_lot_origin = fields.Char(related='product_id.last_lot_id.origin_move_reference',
+                                          string='Last Lot Origin Move')

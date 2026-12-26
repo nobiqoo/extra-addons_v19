@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_safety_training_list" model="ir.ui.view">
+        <field name="name">safety.training.list</field>
+        <field name="model">safety.training</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="training_type"/>
+                <field name="date_start"/>
+                <field name="duration" sum="Horas"/>
+                <field name="attendee_count"/>
+                <field name="attendance_rate" widget="progressbar"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_safety_training_form" model="ir.ui.view">
+        <field name="name">safety.training.form</field>
+        <field name="model">safety.training</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_schedule" string="Programar" type="object" class="btn-primary"
+                            invisible="state != 'draft'"/>
+                    <button name="action_done" string="Marcar realizada" type="object" class="btn-primary"
+                            invisible="state != 'scheduled'"/>
+                    <button name="action_cancel" string="Cancelar" type="object"
+                            invisible="state in ('done', 'cancelled')"/>
+                    <button name="action_reset" string="Volver a borrador" type="object"
+                            invisible="state != 'cancelled'"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,scheduled,done"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name" placeholder="Tema"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="training_type"/>
+                            <field name="date_start"/>
+                            <field name="date_end"/>
+                            <field name="duration" widget="float_time"/>
+                            <field name="location"/>
+                        </group>
+                        <group>
+                            <field name="trainer_id"/>
+                            <field name="provider_id"/>
+                            <field name="max_attendees"/>
+                            <field name="certification_validity"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Asistentes" name="attendees">
+                            <field name="attendance_ids">
+                                <list editable="bottom">
+                                    <field name="employee_id"/>
+                                    <field name="attended"/>
+                                    <field name="passed"/>
+                                    <field name="score"/>
+                                    <field name="expiry_date"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Contenido" name="content">
+                            <field name="objectives" placeholder="Objetivos"/>
+                            <field name="description"/>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_safety_training_calendar" model="ir.ui.view">
+        <field name="name">safety.training.calendar</field>
+        <field name="model">safety.training</field>
+        <field name="arch" type="xml">
+            <calendar date_start="date_start" date_stop="date_end" color="training_type" mode="month" quick_create="0">
+                <field name="name"/>
+                <field name="location"/>
+            </calendar>
+        </field>
+    </record>
+
+    <record id="view_safety_training_attendance_list" model="ir.ui.view">
+        <field name="name">safety.training.attendance.list</field>
+        <field name="model">safety.training.attendance</field>
+        <field name="arch" type="xml">
+            <list create="0">
+                <field name="employee_id"/>
+                <field name="training_id"/>
+                <field name="training_date"/>
+                <field name="attended"/>
+                <field name="passed"/>
+                <field name="expiry_date"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_safety_training_attendance_search" model="ir.ui.view">
+        <field name="name">safety.training.attendance.search</field>
+        <field name="model">safety.training.attendance</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="employee_id"/>
+                <field name="training_id"/>
+                <filter name="expired" string="Vencidas"
+                        domain="[('expiry_date', '&lt;', context_today().strftime('%Y-%m-%d'))]"/>
+                <group><filter name="group_employee" string="Trabajador" context="{'group_by': 'employee_id'}"/></group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_safety_training" model="ir.actions.act_window">
+        <field name="name">Capacitaciones</field>
+        <field name="res_model">safety.training</field>
+        <field name="view_mode">list,calendar,form</field>
+    </record>
+
+    <record id="action_safety_training_attendance" model="ir.actions.act_window">
+        <field name="name">Historial de capacitación por trabajador</field>
+        <field name="res_model">safety.training.attendance</field>
+        <field name="view_mode">list</field>
+        <field name="context">{'search_default_group_employee': 1}</field>
+    </record>
+</odoo>

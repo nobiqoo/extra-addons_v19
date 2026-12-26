@@ -16,7 +16,7 @@
 
     'depends': [
         'hr_payroll_co',
-        'hr_zk_attendance',
+        'hr_zk_attendance_adms',
         'web_gantt',
     ],
 
@@ -28,6 +28,7 @@
         'security/ir.model.access.csv',
 
         # Datos iniciales
+        'data/hr_attendance_novelty_type_data.xml',
         'data/hr_shift_type_data.xml',
         'data/ir_cron_data.xml',
         'data/economic_variables_data.xml',
@@ -42,6 +43,8 @@
         'views/hr_attendance_novelty_views.xml',
 
         # Vistas - Configuración
+        'views/hr_contract_area_views.xml',
+        'views/hr_attendance_novelty_type_views.xml',
         'views/hr_overtime_rule_views.xml',
         'views/res_config_settings_views.xml',
 

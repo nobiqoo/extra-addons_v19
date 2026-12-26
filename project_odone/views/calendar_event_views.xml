@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<odoo>
+    <record id="planning_slot_calendar_form_view" model="ir.ui.view">
+        <field name="name">planning.slot.calendar.form.view</field>
+        <field name="model">planning.slot</field>
+        <field name="inherit_id" ref="project_odone.planning_slot_task_project_form_view"/>
+        <field name="arch" type="xml">
+            <field name="task_id" position="after">
+                <field name="send_to_calendar"/>
+                <field name="session_mode" invisible="not send_to_calendar" required="send_to_calendar"/>
+                <field name="calendar_event_id" invisible="not calendar_event_id"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="planning_slot_calendar_warning_form_view" model="ir.ui.view">
+        <field name="name">planning.slot.calendar.warning.form.view</field>
+        <field name="model">planning.slot</field>
+        <field name="inherit_id" ref="project_odone.planning_slot_task_form_view"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='overload_warning']/.." position="after">
+                <div class="alert alert-info" role="status" invisible="not calendar_sync_warning">
+                    <strong>Calendario: </strong><field name="calendar_sync_warning" class="oe_inline"/>
+                </div>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="planning_slot_calendar_tree_view" model="ir.ui.view">
+        <field name="name">planning.slot.calendar.tree.view</field>
+        <field name="model">planning.slot</field>
+        <field name="inherit_id" ref="project_odone.planning_slot_task_tree_view"/>
+        <field name="arch" type="xml">
+            <field name="task_id" position="after">
+                <field name="send_to_calendar" optional="hide"/>
+                <field name="session_mode" optional="hide"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="project_task_calendar_form_view" model="ir.ui.view">
+        <field name="name">project.task.calendar.form.view</field>
+        <field name="model">project.task</field>
+        <field name="inherit_id" ref="project_odone.project_task_phase_form_view"/>
+        <field name="arch" type="xml">
+            <field name="project_phase_id" position="after">
+                <field name="calendar_event_id" invisible="not calendar_event_id"/>
+            </field>
+        </field>
+    </record>
+</odoo>

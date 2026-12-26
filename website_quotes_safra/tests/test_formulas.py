@@ -104,6 +104,16 @@ class TestEvaluarFormula(SafraCommon):
         # Nunca reemplaza una variable propia de la fórmula.
         self.assertNotIn('telos', out)
 
+    def test_variables_formulario_por_tipo(self):
+        """23-nov: con el tipo de cada campo llegan como en las fórmulas de
+        precio: la lista con su código como texto (apertura == '3'), la
+        casilla True/False y el número como número."""
+        tipos = {'apertura': 'selection', 'has_motor': 'boolean', 'height': 'float', 'motor': 'ref_categoria'}
+        out = variables_formulario({'apertura': '3', 'has_motor': '1', 'height': '2,5', 'motor': 'I100002874'},
+                                   {}, tipos)
+        self.assertEqual(out, {'apertura': '3', 'has_motor': True, 'height': 2.5, 'motor': 'I100002874'})
+        self.assertIs(variables_formulario({'has_motor': ''}, {}, tipos)['has_motor'], False)
+
 
 @tagged('post_install', '-at_install', 'safra')
 class TestMaximoLamas(SafraCommon):
@@ -150,6 +160,40 @@ class TestMaximoLamas(SafraCommon):
         self.assertEqual(self.maximo(self.vertical, 1.0, 'derecha'), 12)
         # Extremos: siguiente par hacia arriba (12,85 → 14).
         self.assertEqual(self.maximo(self.vertical, 1.0, 'extremos'), 14)
+
+    def test_redondeo_sin_residuos_de_la_division(self):
+        """Hallazgo R-079: Vertical de 1,25 m a un lado da 15,5 (no 15,4999…)
+        y sube a 16 lamas, como el cálculo SQL de Safra."""
+        self.assertEqual(self.maximo(self.vertical, 1.25, 'derecha'), 16)
+        self.assertEqual(self.maximo(self.vertical, 1.25, 'izquierda'), 16)
+
+    def test_extremos_par_como_el_sql_de_safra(self):
+        """Hallazgo R-079: en Vertical el par de Extremos sale como el SQL de
+        Safra (redondea y, si da impar, suma 1); con «Siguiente par hacia
+        arriba» vuelve al REDONDEA.PAR del archivo."""
+        regla = self.env['safra.lamas.rule']._regla_max(self.vertical, 'extremos')
+        self.assertEqual(regla.par_metodo, 'sql')
+        for ancho, lamas in ((1.12, 14), (1.45, 18), (1.0, 14), (2.0, 26), (3.0, 38)):
+            self.assertEqual(self.maximo(self.vertical, ancho, 'extremos'), lamas, ancho)
+        # Con la misma medida, Extremos da distinto que los lados.
+        for ancho, lados, extremos in ((2.0, 25, 26), (1.3, 16, 18)):
+            self.assertEqual(self.maximo(self.vertical, ancho, 'derecha'), lados, ancho)
+            self.assertEqual(self.maximo(self.vertical, ancho, 'izquierda'), lados, ancho)
+            self.assertEqual(self.maximo(self.vertical, ancho, 'extremos'), extremos, ancho)
+        regla.par_metodo = 'excel'
+        self.assertEqual(self.maximo(self.vertical, 1.12, 'extremos'), 16)
+        self.assertEqual(self.maximo(self.vertical, 1.45, 'extremos'), 20)
+
+    def test_vintage_sigue_con_el_par_del_archivo(self):
+        """R-079: la migración deja Vintage y Vintage Sencilla con el par del
+        archivo de pantógrafos (Vintage Sencilla 3 m Extremos = 16)."""
+        self.assertEqual(self.casos(self.sencilla, 3.0), [14, 14, 16])
+        Rule = self.env['safra.lamas.rule']
+        Rule._par_desde_archivo()
+        for xmlid in ('website_quotes_safra.lru_vintage', 'website_quotes_safra.lru_vintage_std'):
+            regla = self.env.ref(xmlid, raise_if_not_found=False)
+            if regla:
+                self.assertEqual(regla.par_metodo, 'excel')
 
     def test_vintage_igual_con_o_sin_motor(self):
         self.assertEqual(self.maximo(self.vintage, 2.5, 'centro', motor=True),

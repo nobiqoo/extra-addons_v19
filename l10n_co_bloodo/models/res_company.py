@@ -16,12 +16,6 @@ class ResCompany(models.Model):
                                        'Facturación electrónica',
                                        default='no')
 
-    dian_intake_send_acknowledgment = fields.Boolean(
-        'Acuse de FE recibidas por correo',
-        help='Responder automáticamente al remitente cuando una factura electrónica '
-             'de proveedor que llega por correo (Bandeja FE Proveedor) se registra '
-             'en Facturas DIAN.')
-
     fv_sent = fields.Integer('fv enviados')
     nc_sent = fields.Integer('nc enviados')
     nd_sent = fields.Integer('nd enviados')

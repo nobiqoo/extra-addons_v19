@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_safety_incident_form_co" model="ir.ui.view">
+        <field name="name">safety.incident.form.co</field>
+        <field name="model">safety.incident</field>
+        <field name="inherit_id" ref="hseq_colombia.view_safety_incident_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet" position="before">
+                <div class="alert alert-danger mb-0" role="alert" invisible="not hse_report_overdue">
+                    El plazo para reportar a la ARL venció el <field name="hse_report_deadline" readonly="1" class="d-inline"/>.
+                </div>
+            </xpath>
+            <xpath expr="//field[@name='incident_type']" position="after">
+                <field name="hse_event_class"/>
+                <field name="hse_at_severity" invisible="hse_event_class != 'work_accident'"/>
+                <field name="hse_report_overdue" invisible="1"/>
+            </xpath>
+            <xpath expr="//page[@name='description']" position="after">
+                <page string="AT / EL (Colombia)" name="hse_co" invisible="hse_event_class == 'incident'"
+                      groups="hseq_colombia.group_safety_user">
+                    <group>
+                        <group string="Trabajador">
+                            <field name="hse_employee_id"/>
+                            <field name="hse_work_center_id"/>
+                            <field name="hse_arl_id"/>
+                        </group>
+                        <group string="Reportes">
+                            <field name="hse_report_deadline"/>
+                            <field name="hse_furat_number"/>
+                            <field name="hse_arl_report_date"/>
+                            <field name="hse_eps_report_date"/>
+                            <field name="hse_mintrabajo_required" invisible="1"/>
+                            <field name="hse_mintrabajo_report_date" invisible="not hse_mintrabajo_required"/>
+                        </group>
+                    </group>
+                    <group invisible="hse_event_class != 'work_accident'">
+                        <group string="Datos del accidente">
+                            <field name="hse_at_type"/>
+                            <field name="hse_in_usual_work"/>
+                            <field name="hse_injury_type"/>
+                            <field name="hse_body_part"/>
+                            <field name="hse_agent"/>
+                            <field name="hse_mechanism"/>
+                        </group>
+                        <group string="Días perdidos">
+                            <field name="hse_leave_days"/>
+                            <field name="hse_manual_days"/>
+                            <field name="hse_incapacity_days"/>
+                            <field name="hse_charged_days"/>
+                        </group>
+                    </group>
+                    <group invisible="hse_event_class != 'occupational_disease'" string="Calificación">
+                        <field name="hse_el_status"/>
+                        <field name="hse_el_qualification_date"/>
+                        <field name="hse_el_qualifier"/>
+                    </group>
+                    <field name="hse_leave_ids" readonly="1" invisible="not hse_leave_ids"
+                           groups="hr_payroll_co.manager_payslip">
+                        <list>
+                            <field name="name"/>
+                            <field name="employee_id"/>
+                            <field name="leave_type_id"/>
+                            <field name="date_start"/>
+                            <field name="date_end"/>
+                            <field name="state"/>
+                        </list>
+                    </field>
+                </page>
+            </xpath>
+            <xpath expr="//page[@name='investigation']/group" position="after">
+                <group invisible="hse_event_class == 'occupational_disease'">
+                    <group string="Equipo investigador (Res. 1401 de 2007)">
+                        <field name="hse_investigation_deadline"/>
+                        <field name="hse_inv_supervisor_id"/>
+                        <field name="hse_inv_copasst_id"/>
+                        <field name="hse_inv_sst_id"/>
+                        <field name="hse_inv_professional"
+                               required="hse_at_severity in ('serious', 'fatal') and state == 'resolved'"/>
+                        <field name="hse_arl_investigation_date" invisible="hse_at_severity not in ('serious', 'fatal')"/>
+                    </group>
+                    <group string="Causas">
+                        <field name="hse_immediate_acts"/>
+                        <field name="hse_immediate_conditions"/>
+                        <field name="hse_basic_personal"/>
+                        <field name="hse_basic_job"/>
+                    </group>
+                </group>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_safety_incident_list_co" model="ir.ui.view">
+        <field name="name">safety.incident.list.co</field>
+        <field name="model">safety.incident</field>
+        <field name="inherit_id" ref="hseq_colombia.view_safety_incident_list"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='incident_type']" position="after">
+                <field name="hse_event_class" optional="show"/>
+                <field name="hse_report_deadline" optional="show"/>
+                <field name="hse_arl_report_date" optional="show"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_safety_incident_search_co" model="ir.ui.view">
+        <field name="name">safety.incident.search.co</field>
+        <field name="model">safety.incident</field>
+        <field name="inherit_id" ref="hseq_colombia.view_safety_incident_search"/>
+        <field name="arch" type="xml">
+            <xpath expr="//filter[@name='near_miss']" position="after">
+                <filter name="work_accident" string="Accidentes de trabajo" domain="[('hse_event_class', '=', 'work_accident')]"/>
+                <filter name="occupational_disease" string="Enfermedades laborales" domain="[('hse_event_class', '=', 'occupational_disease')]"/>
+                <filter name="report_overdue" string="Reporte a la ARL vencido" domain="[('hse_report_overdue', '=', True)]"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

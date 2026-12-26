@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<odoo>
+    <record id="project_project_stage_phase_tree_view" model="ir.ui.view">
+        <field name="name">project.project.stage.phase.tree.view</field>
+        <field name="model">project.project.stage</field>
+        <field name="inherit_id" ref="project.project_project_stage_view_tree"/>
+        <field name="arch" type="xml">
+            <field name="fold" position="after">
+                <field name="is_phase" optional="show"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="project_project_stage_phase_form_view" model="ir.ui.view">
+        <field name="name">project.project.stage.phase.form.view</field>
+        <field name="model">project.project.stage</field>
+        <field name="inherit_id" ref="project.project_project_stage_view_form"/>
+        <field name="arch" type="xml">
+            <field name="fold" position="after">
+                <field name="is_phase"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="project_task_phase_form_view" model="ir.ui.view">
+        <field name="name">project.task.phase.form.view</field>
+        <field name="model">project.task</field>
+        <field name="inherit_id" ref="project.view_task_form2"/>
+        <field name="arch" type="xml">
+            <xpath expr="(//field[@name='tag_ids'])[1]" position="after">
+                <field name="is_phase" invisible="1"/>
+                <field
+                    name="project_phase_id"
+                    invisible="not project_id"
+                    readonly="is_phase"
+                    options="{'no_create': True, 'no_open': True}"
+                />
+            </xpath>
+            <xpath expr="//page[@name='description_page']" position="after">
+                <page name="phase_page" string="Fase" invisible="not is_phase">
+                    <group>
+                        <group>
+                            <field
+                                name="phase_state"
+                                widget="badge"
+                                decoration-info="phase_state == 'planned'"
+                                decoration-primary="phase_state == 'in_progress'"
+                                decoration-danger="phase_state == 'delayed'"
+                                decoration-warning="phase_state == 'paused'"
+                                decoration-success="phase_state == 'done'"
+                            />
+                            <field name="phase_priority"/>
+                            <field name="phase_paused"/>
+                        </group>
+                        <group>
+                            <field name="allocated_hours" string="Horas requeridas" widget="float_time"/>
+                            <field name="phase_effective_hours" widget="float_time"/>
+                            <field name="phase_progress" widget="progressbar"/>
+                        </group>
+                    </group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="project_task_phase_search_view" model="ir.ui.view">
+        <field name="name">project.task.phase.search.view</field>
+        <field name="model">project.task</field>
+        <field name="inherit_id" ref="project.view_task_search_form_project_base"/>
+        <field name="arch" type="xml">
+            <filter name="stage" position="after">
+                <filter string="Fase" name="group_by_project_phase" context="{'group_by': 'project_phase_id'}"/>
+                <filter string="Estado de la fase" name="group_by_phase_state" context="{'group_by': 'phase_state'}"/>
+            </filter>
+            <xpath expr="//search" position="inside">
+                <field name="project_phase_id"/>
+                <separator/>
+                <filter string="Fases" name="phases" domain="[('is_phase', '=', True)]"/>
+                <filter string="Fases abiertas" name="open_phases" domain="[('is_phase', '=', True), ('phase_state', 'not in', ('done', 'canceled'))]"/>
+                <filter string="Fases retrasadas" name="delayed_phases" domain="[('is_phase', '=', True), ('phase_state', '=', 'delayed')]"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="project_task_phase_tree_view" model="ir.ui.view">
+        <field name="name">project.task.phase.tree.view</field>
+        <field name="model">project.task</field>
+        <field name="arch" type="xml">
+            <list string="Fases" default_order="project_id, project_phase_id"
+                decoration-danger="phase_state == 'delayed'"
+                decoration-muted="phase_state in ('done', 'canceled')"
+            >
+                <field name="project_id" optional="show"/>
+                <field name="partner_id" optional="hide"/>
+                <field name="project_phase_id"/>
+                <field name="name" optional="hide"/>
+                <field name="planned_date_begin" string="Inicio" optional="show"/>
+                <field name="date_deadline" string="Fin" optional="show"/>
+                <field name="allocated_hours" string="Horas requeridas" widget="float_time" sum="Horas requeridas"/>
+                <field name="phase_effective_hours" widget="float_time"/>
+                <field name="phase_progress" widget="progressbar"/>
+                <field name="planning_slot_count" string="Turnos" optional="show"/>
+                <field name="phase_priority" optional="show"/>
+                <field name="stage_id" optional="hide"/>
+                <field
+                    name="phase_state"
+                    widget="badge"
+                    decoration-info="phase_state == 'planned'"
+                    decoration-primary="phase_state == 'in_progress'"
+                    decoration-danger="phase_state == 'delayed'"
+                    decoration-warning="phase_state == 'paused'"
+                    decoration-success="phase_state == 'done'"
+                />
+            </list>
+        </field>
+    </record>
+
+    <record id="action_project_phase_task" model="ir.actions.act_window">
+        <field name="name">Fases de proyecto</field>
+        <field name="res_model">project.task</field>
+        <field name="view_mode">list,gantt,form</field>
+        <field name="domain">[('is_phase', '=', True)]</field>
+        <field name="context">{'search_default_open_phases': 1, 'default_is_phase': True}</field>
+        <field name="view_ids" eval="[(5, 0, 0),
+            (0, 0, {'view_mode': 'list', 'view_id': ref('project_odone.project_task_phase_tree_view')}),
+            (0, 0, {'view_mode': 'form', 'view_id': ref('project.view_task_form2')})]"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Use el botón "Generar fases" del proyecto para crear sus fases
+            </p>
+        </field>
+    </record>
+
+    <menuitem
+        name="Fases de proyecto"
+        id="menu_project_phase_task"
+        parent="project_odone.menu_task_management"
+        action="action_project_phase_task"
+        sequence="5"/>
+</odoo>

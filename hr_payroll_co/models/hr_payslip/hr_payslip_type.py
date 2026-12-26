@@ -20,7 +20,7 @@ class HrPayslipType(models.Model):
     _description = 'Categoría de Nómina'
     _order = 'name'
 
-    name = fields.Char(string='Nombre')
+    name = fields.Char(string='Nombre de la categoría')
     company_id = fields.Many2one(comodel_name='res.company', string='Compañia',
                                  default=lambda self: self.env.company)
     category = fields.Selection(
@@ -37,6 +37,9 @@ class HrPayslipType(models.Model):
     overtime_types_ids = fields.Many2many(
         comodel_name='hr.overtime.type', string='Categoría de Horas Extras',
         relation='hr_payslip_type_hr_overtime_type_rel')
+    hour_leave_types_ids = fields.Many2many(
+        comodel_name='hr.hour.leave.type', string='Categoría de ausencia por horas',
+        relation='hr_payslip_type_hr_hour_leave_type_rel')
 
     def get_categories_novelty(self, categories_novelty):
         if self.id in categories_novelty:
@@ -48,6 +51,8 @@ class HrPayslipType(models.Model):
             tmp['hr.leave.line'] = self.leave_types_ids.ids
         if self.overtime_types_ids.ids:
             tmp['hr.overtime'] = self.overtime_types_ids.ids
+        if self.hour_leave_types_ids.ids:
+            tmp['hr.hour.leave'] = self.hour_leave_types_ids.ids
 
     def get_sorted_concepts(self, sorted_concepts):
         if self.id in sorted_concepts:

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="view_l10n_co_tax_concept_assign_wizard_form" model="ir.ui.view">
+        <field name="name">l10n_co.tax.concept.assign.wizard.form</field>
+        <field name="model">l10n_co.tax.concept.assign.wizard</field>
+        <field name="arch" type="xml">
+            <form>
+                <p class="text-muted">
+                    Propuesta del concepto de cada impuesto según su nombre, su uso y su tipo DIAN.
+                    Revísela, corrija lo que haga falta y marque "Aplicar" en las filas que quiere guardar.
+                </p>
+                <group>
+                    <group>
+                        <field name="company_id" options="{'no_create': True}" groups="base.group_multi_company"/>
+                        <field name="only_missing"/>
+                    </group>
+                </group>
+                <field name="line_ids">
+                    <list editable="bottom" create="0" decoration-muted="not concept_id">
+                        <field name="apply"/>
+                        <field name="tax_id" readonly="1" force_save="1"/>
+                        <field name="type_tax_use"/>
+                        <field name="amount"/>
+                        <field name="current_concept_id" optional="show"/>
+                        <field name="concept_id" options="{'no_create': True}"/>
+                        <field name="reason"/>
+                    </list>
+                </field>
+                <footer>
+                    <button name="action_apply" type="object" string="Aplicar" class="btn-primary"/>
+                    <button special="cancel" string="Cancelar"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_l10n_co_tax_concept_assign_wizard" model="ir.actions.act_window">
+        <field name="name">Asignar conceptos a impuestos</field>
+        <field name="res_model">l10n_co.tax.concept.assign.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+</odoo>

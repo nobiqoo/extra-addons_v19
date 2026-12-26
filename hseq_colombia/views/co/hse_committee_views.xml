@@ -1,0 +1,213 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_hse_committee_list" model="ir.ui.view">
+        <field name="name">hse.committee.list</field>
+        <field name="model">hse.committee</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="committee_type"/>
+                <field name="work_center_id" optional="show"/>
+                <field name="date_start"/>
+                <field name="date_end"/>
+                <field name="last_meeting_date"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_hse_committee_form" model="ir.ui.view">
+        <field name="name">hse.committee.form</field>
+        <field name="model">hse.committee</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <widget name="web_ribbon" title="Periodo vencido" bg_color="text-bg-danger" invisible="is_current"/>
+                    <div class="oe_title"><h1><field name="name"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="committee_type"/>
+                            <field name="work_center_id"/>
+                            <field name="election_date"/>
+                            <field name="is_current" invisible="1"/>
+                        </group>
+                        <group>
+                            <field name="date_start"/>
+                            <field name="date_end"/>
+                            <field name="last_meeting_date"/>
+                            <field name="constitution_act" filename="constitution_act_name"/>
+                            <field name="constitution_act_name" invisible="1"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Integrantes" name="members">
+                            <field name="member_ids">
+                                <list editable="bottom">
+                                    <field name="employee_id"/>
+                                    <field name="role"/>
+                                    <field name="representation"/>
+                                    <field name="member_type"/>
+                                    <field name="training_done"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Reuniones" name="meetings">
+                            <field name="meeting_ids" context="{'default_committee_id': id}">
+                                <list>
+                                    <field name="date"/>
+                                    <field name="name"/>
+                                    <field name="meeting_kind"/>
+                                    <field name="state"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_hse_committee_meeting_form" model="ir.ui.view">
+        <field name="name">hse.committee.meeting.form</field>
+        <field name="model">hse.committee.meeting</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_done" string="Marcar realizada" type="object" class="btn-primary" invisible="state != 'draft'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="committee_id"/>
+                            <field name="date"/>
+                            <field name="meeting_kind"/>
+                        </group>
+                        <group>
+                            <field name="attendee_ids" widget="many2many_tags"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Acta" name="minutes">
+                            <field name="agenda" placeholder="Orden del día"/>
+                            <field name="minutes"/>
+                        </page>
+                        <page string="Compromisos" name="actions">
+                            <field name="action_ids" context="{'default_company_id': company_id}">
+                                <list editable="bottom">
+                                    <field name="name"/>
+                                    <field name="assigned_to"/>
+                                    <field name="due_date"/>
+                                    <field name="state"/>
+                                    <field name="company_id" column_invisible="1"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_hse_committee_meeting_list" model="ir.ui.view">
+        <field name="name">hse.committee.meeting.list</field>
+        <field name="model">hse.committee.meeting</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="date"/>
+                <field name="committee_id"/>
+                <field name="name"/>
+                <field name="meeting_kind"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_hse_harassment_complaint_list" model="ir.ui.view">
+        <field name="name">hse.harassment.complaint.list</field>
+        <field name="model">hse.harassment.complaint</field>
+        <field name="arch" type="xml">
+            <list decoration-danger="days_left &lt; 10 and state not in ('closed', 'referred')">
+                <field name="name"/>
+                <field name="filing_date"/>
+                <field name="deadline"/>
+                <field name="days_left"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_hse_harassment_complaint_form" model="ir.ui.view">
+        <field name="name">hse.harassment.complaint.form</field>
+        <field name="model">hse.harassment.complaint</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_process" string="Dar trámite" type="object" class="btn-primary" invisible="state != 'filed'"/>
+                    <button name="action_agreement" string="Registrar acuerdo" type="object" invisible="state != 'in_process'"/>
+                    <button name="action_follow_up" string="Pasar a seguimiento" type="object" invisible="state != 'agreement'"/>
+                    <button name="action_close" string="Cerrar" type="object" invisible="state not in ('agreement', 'follow_up')"/>
+                    <button name="action_refer" string="Remitir" type="object" invisible="state not in ('in_process', 'follow_up')"/>
+                    <field name="state" widget="statusbar" statusbar_visible="filed,in_process,agreement,follow_up,closed"/>
+                </header>
+                <sheet>
+                    <div class="alert alert-warning" role="alert">
+                        Información confidencial. Solo la ven los integrantes del Comité de Convivencia Laboral.
+                    </div>
+                    <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="committee_id"/>
+                            <field name="complainant_id"/>
+                            <field name="respondent_ids" widget="many2many_tags"/>
+                        </group>
+                        <group>
+                            <field name="filing_date"/>
+                            <field name="deadline"/>
+                            <field name="days_left"/>
+                            <field name="closing_date"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Hechos" name="facts"><field name="facts"/></page>
+                        <page string="Sesiones" name="hearings">
+                            <field name="hearing_ids">
+                                <list editable="bottom">
+                                    <field name="date"/>
+                                    <field name="kind"/>
+                                    <field name="notes"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Acuerdos y resultado" name="outcome">
+                            <group>
+                                <field name="agreements"/>
+                                <field name="outcome"/>
+                            </group>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_hse_committee" model="ir.actions.act_window">
+        <field name="name">Comités y vigías</field>
+        <field name="res_model">hse.committee</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <record id="action_hse_committee_meeting" model="ir.actions.act_window">
+        <field name="name">Reuniones</field>
+        <field name="res_model">hse.committee.meeting</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <record id="action_hse_harassment_complaint" model="ir.actions.act_window">
+        <field name="name">Quejas de convivencia</field>
+        <field name="res_model">hse.harassment.complaint</field>
+        <field name="view_mode">list,form</field>
+    </record>
+</odoo>

@@ -34,8 +34,23 @@ class WkStudentPostponeWizard(models.TransientModel):
                 "Solo un usuario autorizado (Officer o Admin) puede aplazar "
                 "a un estudiante."))
         student = self.student_id
+        # Evita un segundo aplazamiento (y su aviso contable duplicado) por
+        # doble clic o por una ventana abierta desde antes del primero.
+        if student.academic_status in ('postponed', 'withdrawn'):
+            raise UserError(_(
+                "El estudiante ya se encuentra %(status)s.",
+                status=dict(student._fields['academic_status'].selection)[
+                    student.academic_status].lower()))
         student._wk_log_academic_status_change(
             'postponed', change_type='manual', reason=self.reason)
         student.academic_status = 'postponed'
+        # Se retira de las clases vigentes: deja de aparecer en el
+        # Consolidado, conservando su historial.
+        classes = student._wk_leave_classes()
+        student.message_post(body=_(
+            "Estudiante aplazado. Motivo: %(reason)s", reason=self.reason)
+            + (_(" Se retiró de las clases: %(classes)s.",
+                 classes=", ".join(classes.mapped('display_name')))
+               if classes else ""))
         student._wk_schedule_accounting_activity(self.reason)
         return {'type': 'ir.actions.act_window_close'}

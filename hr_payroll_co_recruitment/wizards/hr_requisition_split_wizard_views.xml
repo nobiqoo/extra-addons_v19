@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="hr_requisition_split_wizard_form" model="ir.ui.view">
+        <field name="name">hr.requisition.split.wizard.form</field>
+        <field name="model">hr.requisition.split.wizard</field>
+        <field name="arch" type="xml">
+            <form>
+                <group>
+                    <group>
+                        <field name="requisition_id" readonly="1"/>
+                        <field name="vacancy_qty"/>
+                        <field name="distributed_qty" invisible="not distributed_qty"/>
+                        <field name="available_qty"/>
+                    </group>
+                    <group>
+                        <field name="mode" widget="radio"/>
+                        <field name="group_count" invisible="mode != 'groups'"/>
+                        <field name="total_qty"/>
+                    </group>
+                </group>
+                <div class="text-muted" invisible="mode != 'one_by_one'">
+                    Se crea una requisición hija por cada persona por distribuir, con Cantidad de personas = 1.
+                </div>
+                <field name="line_ids" invisible="mode != 'groups'">
+                    <list editable="bottom">
+                        <field name="qty"/>
+                    </list>
+                </field>
+                <div class="text-muted mt-2">
+                    La requisición original queda como referencia con el total solicitado. Cada hija copia sus datos
+                    y sigue su propio flujo de aprobación, reclutamiento y contratación.
+                </div>
+                <footer>
+                    <button name="action_confirm" string="Crear requisiciones hijas" type="object" class="btn-primary"/>
+                    <button string="Descartar" special="cancel" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>

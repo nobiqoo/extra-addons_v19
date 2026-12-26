@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="res_groups_privilege_safra_kiss" model="res.groups.privilege">
+        <field name="name">Integración KISS</field>
+        <field name="sequence">90</field>
+    </record>
+
+    <record id="group_safra_kiss_api" model="res.groups">
+        <field name="name">API (usuario técnico de KISS)</field>
+        <field name="privilege_id" ref="res_groups_privilege_safra_kiss"/>
+        <field name="comment">Puede llamar a safra.kiss.api: leer OP y lotes, registrar consumo, retazos, desechos, traslados y avance de corte.</field>
+        <field name="implied_ids" eval="[(4, ref('mrp.group_mrp_user')), (4, ref('stock.group_stock_user'))]"/>
+    </record>
+
+    <record id="group_safra_kiss_admin" model="res.groups">
+        <field name="name">Administrador de la integración</field>
+        <field name="privilege_id" ref="res_groups_privilege_safra_kiss"/>
+        <field name="comment">Ve la bitácora, reintenta avisos y configura la conexión con KISS.</field>
+        <field name="implied_ids" eval="[(4, ref('stock.group_stock_manager'))]"/>
+    </record>
+</odoo>

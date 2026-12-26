@@ -18,6 +18,16 @@ class ProductTemplate(models.Model):
         string='Cost Type',
     )
 
+    split_method_landed_cost = fields.Selection(
+        selection_add=[('by_tariff', 'Por arancel')],
+        ondelete={'by_tariff': 'set null'},
+    )
+    purchase_import_advanced = fields.Boolean(compute='_compute_purchase_import_advanced')
+
+    @api.depends_context('company')
+    def _compute_purchase_import_advanced(self):
+        self.purchase_import_advanced = self.env.company.purchase_import_advanced
+
     tariffes_ids = fields.Many2many(
         comodel_name='account.tax',
         relation='template_tax_rel',
@@ -38,6 +48,12 @@ class ProductTemplate(models.Model):
             lambda t: t.country_id.id == country.id
         )
         return tariff_ids.taxes_ids
+
+    def get_tariff_percent(self, country):
+        """Porcentaje de arancel del producto para el país (suma de los impuestos de la fila)."""
+        self.ensure_one()
+        taxes = self.get_tariff_ids(country).filtered(lambda t: t.amount_type == "percent")
+        return sum(taxes.mapped("amount"))
 
 
 class ProductTemplateTariff(models.Model):

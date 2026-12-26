@@ -22,6 +22,24 @@
         </t>
     </template>
 
+    <!-- Reunión 13-nov (Safra): el asesor elige el cliente antes que nada;
+         los precios y descuentos son los de ese cliente y la cotización
+         queda a su nombre. -->
+    <template id="portal_cliente_selector" name="Cotizador Safra - Cliente">
+        <div t-if="puede_elegir_cliente" class="safra-cliente">
+            <label for="safra-cliente-buscar">Cliente <span class="text-danger">*</span>
+                <span class="safra-help">Elíjalo antes que nada: los precios y descuentos son los de este cliente y la cotización queda a su nombre.</span></label>
+            <input type="hidden" name="cliente_id" id="safra-cliente-id"
+                   t-att-value="cliente_actual and cliente_actual.id or ''"/>
+            <div class="safra-cliente-box">
+                <input type="text" id="safra-cliente-buscar" class="form-control" autocomplete="off"
+                       placeholder="Buscar por nombre, NIT o referencia"
+                       t-att-value="cliente_actual and cliente_actual.name or ''"/>
+                <div class="safra-cliente-menu d-none"></div>
+            </div>
+        </div>
+    </template>
+
     <!-- Sprint 1.6 (fila 125): cargue masivo de pedidos por Excel -->
     <template id="portal_cargue_masivo" name="Cotizador Safra - Cargue masivo">
         <t t-call="website.layout">
@@ -43,11 +61,14 @@
                         <button type="submit" class="btn-safra-light"><i class="fa fa-download"/> Descargar plantilla</button>
                     </form>
                     <p class="small text-muted mt-2">La fila 1 tiene el nombre de cada campo y la fila 2 su código (no la modifique).
-                        Escriba una persiana por fila desde la fila 3. La hoja «Opciones» lista lo que se puede escribir en cada columna.
+                        Escriba una persiana por fila desde la fila 3. Las columnas con * son obligatorias; las de (*) solo cuando aplican (la nota del título dice cuándo). Las columnas con opciones traen su lista desplegable; la hoja «Opciones» las lista y la hoja «Colores» trae los colores de cada referencia.
                         Puede mezclar sistemas en el mismo archivo copiando las columnas de cada plantilla.</p>
                     <h3 class="h5 mt-4">2. Suba el archivo diligenciado</h3>
                     <form method="post" action="/cotizador/cargue" enctype="multipart/form-data">
                         <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                        <t t-call="website_quotes_safra.portal_cliente_selector">
+                            <t t-set="cliente_actual" t-value="None"/>
+                        </t>
                         <input type="file" name="archivo" accept=".xlsx" class="form-control mb-3" required="required"/>
                         <div class="safra-express-order">
                             <label><input type="checkbox" name="safra_express" value="1"/> ¿Solicita Safra Express?
@@ -61,6 +82,7 @@
                             <textarea name="verificacion_observaciones" class="form-control mt-2" rows="3"
                                       placeholder="Cambios requeridos para planta (obligatorio si marca la verificación)"></textarea>
                         </div>
+                        <t t-call="website_quotes_safra.portal_maquila_bloque"/>
                         <t t-call="website_quotes_safra.portal_despacho_bloque"/>
                         <div class="safra-express-order">
                             <label><input type="checkbox" name="acepta_sin_garantia" value="1"/>
@@ -99,10 +121,20 @@
                     </select>
                 </div>
                 <div class="col-md-4">
-                    <label class="form-label small mb-0" for="safra-despacho-ciudad">Ciudad</label>
-                    <select id="safra-despacho-ciudad" name="despacho_city_id" class="form-select">
-                        <option value="">-- Seleccione uno --</option>
-                    </select>
+                    <label class="form-label small mb-0" for="safra-despacho-ciudad-texto">Ciudad</label>
+                    <!-- Safra (17-dic, despacho 1.8): un solo campo; al escribir la ciudad o el
+                         departamento se listan las coincidencias. La lista oculta guarda la ciudad elegida. -->
+                    <div class="safra-ciudad-combo">
+                        <input type="text" id="safra-despacho-ciudad-texto" class="form-control safra-ciudad-buscar"
+                               placeholder="Escriba la ciudad o el departamento" autocomplete="off"
+                               role="combobox" aria-autocomplete="list" aria-expanded="false"
+                               aria-controls="safra-ciudad-opciones"/>
+                        <ul id="safra-ciudad-opciones" class="safra-ciudad-opciones d-none" role="listbox"/>
+                        <select id="safra-despacho-ciudad" name="despacho_city_id" class="d-none"
+                                tabindex="-1" aria-hidden="true">
+                            <option value="">-- Seleccione uno --</option>
+                        </select>
+                    </div>
                 </div>
                 <div class="col-md-4">
                     <label class="form-label small mb-0" for="safra-despacho-direccion">Dirección de despacho</label>
@@ -115,11 +147,66 @@
                            class="form-control" autocomplete="off"/>
                 </div>
             </div>
-            <div class="row g-2 mt-1">
+            <!-- Safra (17-dic, despacho 1.11, 3.1 y 3.5): tipo de despacho y fecha
+                 tentativa que calcula Odoo; el cliente puede pedir una posterior
+                 (hasta los días hábiles de Ajustes); flete cuando aplica. -->
+            <div class="row g-2 mt-1 safra-despacho-calculo">
                 <div class="col-md-4">
-                    <label class="form-label small mb-0" for="safra-despacho-fecha">Fecha tentativa de despacho</label>
-                    <input type="date" id="safra-despacho-fecha" name="despacho_fecha" class="form-control"
+                    <span class="form-label small mb-0 d-block">Tipo de despacho</span>
+                    <strong class="safra-despacho-tipo">—</strong>
+                    <span class="safra-help d-block safra-despacho-reexpedicion d-none">Reexpedición: queda pendiente de la autorización de despachos.</span>
+                </div>
+                <div class="col-md-4">
+                    <span class="form-label small mb-0 d-block">Fecha tentativa de despacho</span>
+                    <strong class="safra-despacho-fecha-calc">—</strong>
+                    <span class="safra-help d-block">La fecha de despacho está sujeta a la aprobación del pedido.</span>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small mb-0" for="safra-despacho-fecha-cliente">Solicitar otra fecha (opcional)</label>
+                    <input type="date" id="safra-despacho-fecha-cliente" name="despacho_fecha_cliente" class="form-control"
                            t-att-min="hoy_despacho"/>
+                    <span class="safra-help d-block safra-despacho-fecha-max"/>
+                    <span class="d-block small text-danger safra-despacho-fecha-aviso d-none"/>
+                </div>
+            </div>
+            <div class="safra-flete mt-2 d-none">
+                <div class="safra-embalaje-title">Cargos adicionales</div>
+                <div class="safra-flete-texto"/>
+                <div class="safra-embalaje-opts">
+                    <label t-foreach="flete_opciones" t-as="op">
+                        <input type="radio" name="flete_opcion" t-att-value="op[0]" t-att-checked="op[0] == 'facturar' or None"/>
+                        <t t-esc="op[1]"/>
+                    </label>
+                </div>
+            </div>
+        </div>
+    </template>
+
+    <!-- Safra (17-dic, despacho 1.5): destino de fabricación (maquila) y qué
+         pasa con cada categoría de material; solo su grupo. -->
+    <template id="portal_maquila_bloque" name="Cotizador Safra - Destino de fabricación">
+        <div t-if="puede_maquila and maquiladores" class="safra-express-order safra-maquila">
+            <label class="safra-embalaje-title" for="safra-maquila">Destino fabricación
+                <span class="safra-help">Vacío: se fabrica en la planta principal de SAFRA.</span></label>
+            <select id="safra-maquila" name="destino_fabricacion_id" class="form-select">
+                <option value="">Planta principal SAFRA</option>
+                <t t-foreach="maquiladores" t-as="maq">
+                    <option t-att-value="maq.id"><t t-esc="maq.display_name"/></option>
+                </t>
+            </select>
+            <div class="safra-maquila-categorias mt-2 d-none">
+                <span class="safra-help d-block">Al menos una categoría debe ir al confeccionista.</span>
+                <div class="row g-2">
+                    <t t-foreach="maquila_categorias" t-as="cat">
+                        <div class="col-md-4">
+                            <label class="form-label small mb-0" t-att-for="'safra-maquila-%s' % cat[0]"><t t-esc="cat[1]"/></label>
+                            <select t-att-id="'safra-maquila-%s' % cat[0]" t-att-name="'maquila_%s' % cat[0]" class="form-select">
+                                <t t-foreach="maquila_opciones" t-as="op">
+                                    <option t-att-value="op[0]"><t t-esc="op[1]"/></option>
+                                </t>
+                            </select>
+                        </div>
+                    </t>
                 </div>
             </div>
         </div>
@@ -131,6 +218,13 @@
               <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700&amp;display=swap" rel="stylesheet"/>
               <div class="safra-quoter">
                 <h2 class="safra-title" t-if="editar">Editar cotización <t t-esc="editar.name"/></h2>
+                <!-- Safra (14-dic): la cotización de otro usuario. -->
+                <div t-if="editar_ajena" class="alert alert-warning">
+                    <i class="fa fa-user"/> Está editando la cotización de
+                    <strong><t t-esc="editar_ajena.user_id.name or editar_ajena.partner_id.name"/></strong>
+                    (cliente <t t-esc="editar_ajena.partner_id.name"/>). Los cambios quedan registrados con su nombre
+                    en el historial de la cotización.
+                </div>
                 <h2 class="safra-title" t-else="">Agregar Producto a Pedido</h2>
                 <div class="safra-distribuidor">
                     <strong>Distribuidor aliado</strong>
@@ -155,6 +249,9 @@
                       t-att-data-express-pct="express_pct">
                     <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
                     <input t-if="editar" type="hidden" name="quote_id" t-att-value="editar.id"/>
+                    <t t-call="website_quotes_safra.portal_cliente_selector"/>
+                    <div t-if="puede_elegir_cliente" class="alert alert-info safra-cliente-aviso">
+                        Elija primero el cliente para agregar persianas.</div>
 
                     <div id="lines-container"></div>
 
@@ -170,6 +267,13 @@
                         <label for="safra-orden-compra">Orden de compra cliente
                             <span class="safra-help">Opcional. Su propio número para identificar el pedido.</span></label>
                         <input type="text" id="safra-orden-compra" name="orden_compra" maxlength="60"
+                               class="form-control" autocomplete="off"/>
+                    </div>
+                    <!-- El cliente del distribuidor, dato abierto. -->
+                    <div class="safra-express-order safra-orden-compra">
+                        <label for="safra-cliente-final">Cliente final
+                            <span class="safra-help">Opcional. El nombre de su cliente, para identificar el pedido.</span></label>
+                        <input type="text" id="safra-cliente-final" name="cliente_final" maxlength="120"
                                class="form-control" autocomplete="off"/>
                     </div>
                     <!-- Revisión sprint 1 (f138): Safra Express aplica al
@@ -204,20 +308,25 @@
                             ¿Requiere Facturación Proyectos Especiales? <span class="safra-help">No se factura al despachar: se agrupa y se factura a mano.</span>
                         </label>
                     </div>
-                    <!-- Ajustes Sprint 1.6 (26-oct, fila 127): embalaje de
-                         todo el pedido (referencias de la categoría Embalaje). -->
-                    <div t-if="embalajes" class="safra-express-order safra-embalaje">
-                        <div class="safra-embalaje-title">Embalaje <span class="safra-help">Para todo el pedido; puede elegir varios.</span></div>
-                        <div class="safra-embalaje-opts">
-                            <label t-foreach="embalajes" t-as="emb">
-                                <input type="checkbox" name="embalaje" t-att-value="emb['id']"/>
-                                <t t-esc="emb['label']"/>
-                            </label>
-                        </div>
+                    <!-- Safra (17-dic, despacho 1.4): una sola opción de embalaje para todo el
+                         pedido; se habilita con «¿Es una Exportación?» y prevalece sobre el
+                         empaque sugerido (referencias de la categoría Embalaje). -->
+                    <div t-if="puede_exportar and embalajes" class="safra-express-order safra-embalaje d-none">
+                        <label class="safra-embalaje-title" for="safra-embalaje">Embalaje
+                            <span class="safra-help">Para todo el pedido de exportación; prevalece sobre el empaque sugerido.</span></label>
+                        <select id="safra-embalaje" name="embalaje" class="form-select">
+                            <option value="">Ninguno</option>
+                            <t t-foreach="embalajes" t-as="emb">
+                                <option t-att-value="emb['id']"><t t-esc="emb['label']"/></option>
+                            </t>
+                        </select>
                     </div>
+                    <t t-call="website_quotes_safra.portal_maquila_bloque"/>
                     <t t-call="website_quotes_safra.portal_despacho_bloque"/>
 
                     <div class="safra-totals">
+                        <!-- Safra (17-dic, despacho 1.2): lo que suma Safra Express (ya va en el subtotal). -->
+                        <div class="trow d-none" id="total-express-row"><span class="lbl">Total Safra Express:</span><span id="total-express">$ 0</span></div>
                         <div class="trow"><span class="lbl">Subtotal:</span><span id="total-subtotal">$ 0</span></div>
                         <div class="trow"><span class="lbl" id="total-iva-lbl">Impuestos (IVA 19%):</span><span id="total-iva">$ 0</span></div>
                         <div class="trow grand"><span class="lbl">Total:</span><span id="total-grand" data-price="0">$ 0</span></div>
@@ -258,12 +367,96 @@
                 <div t-if="aviso" t-attf-class="alert #{'alert-success' if aviso.get('ok') else 'alert-warning'}">
                     <t t-esc="aviso.get('mensaje')"/>
                 </div>
+                <!-- Búsqueda avanzada, como el portal anterior de Safra. -->
+                <form method="get" action="/mis-cotizaciones" class="card mb-4 safra-busqueda">
+                    <div class="card-header fw-bold">Búsqueda avanzada</div>
+                    <div class="card-body">
+                        <div class="row g-3">
+                            <div class="col-md-4 col-lg-2">
+                                <label class="form-label" for="f_cliente">Cliente</label>
+                                <select id="f_cliente" name="cliente_id" class="form-select">
+                                    <option value="">-- Todos --</option>
+                                    <t t-foreach="clientes" t-as="c">
+                                        <option t-att-value="c.id" t-att-selected="str(c.id) == filtros['cliente_id']" t-esc="c.name"/>
+                                    </t>
+                                </select>
+                            </div>
+                            <div class="col-md-4 col-lg-2">
+                                <label class="form-label" for="f_vendedor">Vendedor</label>
+                                <select id="f_vendedor" name="vendedor_id" class="form-select">
+                                    <option value="">-- Todos --</option>
+                                    <t t-foreach="vendedores" t-as="v">
+                                        <option t-att-value="v.id" t-att-selected="str(v.id) == filtros['vendedor_id']" t-esc="v.name"/>
+                                    </t>
+                                </select>
+                            </div>
+                            <div class="col-md-4 col-lg-2">
+                                <label class="form-label" for="f_referencia">Referencia</label>
+                                <input id="f_referencia" type="text" name="referencia" class="form-control"
+                                       t-att-value="filtros['referencia']" placeholder="Pedido de venta"/>
+                            </div>
+                            <div class="col-md-4 col-lg-2">
+                                <label class="form-label" for="f_codigo">Código Portal</label>
+                                <input id="f_codigo" type="text" name="codigo" class="form-control" t-att-value="filtros['codigo']"/>
+                            </div>
+                            <div class="col-md-4 col-lg-2">
+                                <label class="form-label" for="f_orden_compra">Orden de Compra</label>
+                                <input id="f_orden_compra" type="text" name="orden_compra" class="form-control" t-att-value="filtros['orden_compra']"/>
+                            </div>
+                            <div class="col-md-4 col-lg-2">
+                                <label class="form-label" for="f_cliente_final">Cliente Final</label>
+                                <input id="f_cliente_final" type="text" name="cliente_final" class="form-control" t-att-value="filtros['cliente_final']"/>
+                            </div>
+                            <div class="col-md-4 col-lg-2">
+                                <label class="form-label" for="f_tipo">Tipo de Pedido</label>
+                                <select id="f_tipo" name="tipo" class="form-select">
+                                    <option value="">-- Todos --</option>
+                                    <t t-foreach="tipos_pedido" t-as="t">
+                                        <option t-att-value="t[0]" t-att-selected="t[0] == filtros['tipo']" t-esc="t[1]"/>
+                                    </t>
+                                </select>
+                            </div>
+                            <div class="col-md-4 col-lg-2">
+                                <label class="form-label" for="f_desde">Fecha Inicial</label>
+                                <input id="f_desde" type="date" name="fecha_desde" class="form-control" t-att-value="filtros['fecha_desde']"/>
+                            </div>
+                            <div class="col-md-4 col-lg-2">
+                                <label class="form-label" for="f_hasta">Fecha Final</label>
+                                <input id="f_hasta" type="date" name="fecha_hasta" class="form-control" t-att-value="filtros['fecha_hasta']"/>
+                            </div>
+                            <div class="col-md-4 col-lg-2">
+                                <label class="form-label" for="f_sistema">Producto</label>
+                                <select id="f_sistema" name="sistema_id" class="form-select">
+                                    <option value="">-- Todos --</option>
+                                    <t t-foreach="sistemas" t-as="s">
+                                        <option t-att-value="s.id" t-att-selected="str(s.id) == filtros['sistema_id']" t-esc="s.name"/>
+                                    </t>
+                                </select>
+                            </div>
+                            <div class="col-md-4 col-lg-2">
+                                <label class="form-label" for="f_perfil">Perfil</label>
+                                <select id="f_perfil" name="perfil" class="form-select">
+                                    <option value="">-- Todos --</option>
+                                    <t t-foreach="perfiles" t-as="p">
+                                        <option t-att-value="p" t-att-selected="p == filtros['perfil']" t-esc="p"/>
+                                    </t>
+                                </select>
+                            </div>
+                            <div class="col-md-4 col-lg-2 d-flex align-items-end gap-2">
+                                <button type="submit" class="btn btn-dark flex-grow-1"><i class="fa fa-search"/> Buscar</button>
+                                <a t-if="con_filtros" href="/mis-cotizaciones" class="btn btn-outline-secondary">Limpiar</a>
+                            </div>
+                        </div>
+                    </div>
+                </form>
                 <t t-if="quotes">
                     <table class="table table-hover">
                         <thead class="table-light">
                             <tr>
                                 <th>Referencia</th>
                                 <th>Orden de compra</th>
+                                <th t-if="elige_cliente">Cliente</th>
+                                <th>Cliente final</th>
                                 <th t-if="es_admin">Creada por</th>
                                 <th>Fecha</th>
                                 <th>Persianas</th>
@@ -275,8 +468,18 @@
                         <tbody>
                             <t t-foreach="quotes" t-as="q">
                                 <tr>
-                                    <td><t t-esc="q.name"/></td>
+                                    <td>
+                                        <t t-esc="q.name"/>
+                                        <div t-if="q.origen_id" class="small text-muted">
+                                            Copia de <t t-esc="q.origen_id.name"/>
+                                        </div>
+                                        <div t-if="q.sale_order_id" class="small text-muted">
+                                            Pedido <t t-esc="q.sale_order_id.name"/>
+                                        </div>
+                                    </td>
                                     <td><t t-esc="q.orden_compra or ''"/></td>
+                                    <td t-if="elige_cliente"><t t-esc="q.partner_id.name"/></td>
+                                    <td><t t-esc="q.cliente_final or ''"/></td>
                                     <td t-if="es_admin"><t t-esc="q.user_id.name"/></td>
                                     <td><t t-esc="q.date"/></td>
                                     <td><t t-esc="len(q.line_ids)"/></td>
@@ -289,14 +492,17 @@
                                     </td>
                                     <td class="text-nowrap">
                                         <a t-att-href="'/mis-cotizaciones/%d' % q.id" class="btn btn-sm btn-outline-primary">Ver</a>
-                                        <a t-if="q.editable_portal" t-att-href="'/cotizador?editar=%d' % q.id" class="btn btn-sm btn-outline-secondary">Editar</a>
-                                        <!-- Fila 123: duplicar el pedido completo (en cualquier estado) -->
-                                        <form method="post" t-attf-action="/mis-cotizaciones/#{q.id}/duplicar" class="d-inline"
+                                        <t t-set="propia" t-value="q.id in propias"/>
+                                        <a t-if="(propia or ve_todas) and q.editable_portal" t-att-href="'/cotizador?editar=%d' % q.id" class="btn btn-sm btn-outline-secondary">Editar</a>
+                                        <!-- Fila 123: duplicar el pedido completo (en cualquier estado).
+                                             Safra (14-dic): con «Ver las cotizaciones de todos», también
+                                             las de otros; solo las propias se eliminan. -->
+                                        <form t-if="propia or ve_todas" method="post" t-attf-action="/mis-cotizaciones/#{q.id}/duplicar" class="d-inline"
                                               t-attf-onsubmit="return confirm('¿Crear una copia de la cotización #{q.name}?');">
                                             <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
                                             <button type="submit" class="btn btn-sm btn-outline-secondary" title="Duplicar pedido">Duplicar</button>
                                         </form>
-                                        <form t-if="q.editable_portal" method="post" t-attf-action="/mis-cotizaciones/#{q.id}/eliminar" class="d-inline"
+                                        <form t-if="propia and q.editable_portal" method="post" t-attf-action="/mis-cotizaciones/#{q.id}/eliminar" class="d-inline"
                                               t-attf-onsubmit="return confirm('¿Eliminar la cotización #{q.name}? No se puede deshacer.');">
                                             <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
                                             <button type="submit" class="btn btn-sm btn-outline-danger" title="Eliminar pedido">Eliminar</button>
@@ -306,6 +512,11 @@
                             </t>
                         </tbody>
                     </table>
+                </t>
+                <t t-elif="con_filtros">
+                    <div class="alert alert-info">
+                        Ninguna cotización cumple la búsqueda. <a href="/mis-cotizaciones">Ver todas</a>
+                    </div>
                 </t>
                 <t t-else="">
                     <div class="alert alert-info">
@@ -361,7 +572,11 @@
                     </div>
                 </t>
                 <!-- Reunión 09-oct (fila 2): resultado de confirmar desde el portal -->
-                <div t-if="confirmacion and confirmacion.get('ok')" class="alert alert-success">
+                <div t-if="confirmacion and confirmacion.get('ok') and confirmacion.get('cartera')" class="alert alert-info">
+                    <i class="fa fa-info-circle"/> Pedido enviado: queda <strong>pendiente de la aprobación de cartera</strong>
+                    para pasar a fabricación. La fecha tentativa de despacho se calcula de nuevo desde la aprobación.
+                </div>
+                <div t-elif="confirmacion and confirmacion.get('ok')" class="alert alert-success">
                     <i class="fa fa-check-circle"/> La cotización quedó <strong>confirmada</strong>.
                 </div>
                 <!-- Revisión 27-oct: borrador guardado sin finalizar -->
@@ -396,6 +611,20 @@
                         </a>
                     </div>
                 </div>
+                <!-- Hallazgo R-070 (Safra): al abrir la cotización, los precios que
+                     cambiaron en las listas vigentes se actualizaron solos. -->
+                <div t-if="precios_actualizados" class="alert alert-info safra-precios-actualizados">
+                    <i class="fa fa-refresh"/> <strong>Los precios de su cotización se actualizaron.</strong>
+                    Cambiaron los precios o los descuentos vigentes de estas persianas; ya quedaron con el valor
+                    nuevo (resaltadas abajo, precio por unidad):
+                    <ul class="mb-0 mt-1">
+                        <li t-foreach="precios_actualizados" t-as="cambio">
+                            Persiana <t t-esc="cambio['n']"/> · <t t-esc="cambio['sistema']"/><t t-if="cambio['ubicacion']"> · <t t-esc="cambio['ubicacion']"/></t>:
+                            antes $ <t t-esc="'{:,.0f}'.format(cambio['antes'])"/>,
+                            ahora $ <t t-esc="'{:,.0f}'.format(cambio['ahora'])"/>.
+                        </li>
+                    </ul>
+                </div>
                 <!-- Mejoras Sprint 1.1 (21-oct, fila 2): la bloqueada muestra
                      su motivo cada vez que se consulta y se corrige editándola. -->
                 <div t-if="quote.state == 'blocked'" class="alert alert-danger">
@@ -417,7 +646,7 @@
                     </div>
                     <div class="col-md-4">
                         <strong>Estado:</strong>
-                        <span t-attf-class="badge #{ 'bg-secondary' if quote.state == 'draft' else 'bg-warning text-dark' if quote.state in ('pending_design', 'pending_production', 'blocked') else 'bg-info' if quote.state in ('design_approved', 'production_approved') else 'bg-success' if quote.state == 'confirmed' else 'bg-danger' }">
+                        <span t-attf-class="badge #{ 'bg-secondary' if quote.state == 'draft' else 'bg-warning text-dark' if quote.state in ('pending_design', 'pending_production', 'pending_commercial', 'pending_reexpedicion', 'pending_cartera', 'blocked') else 'bg-info' if quote.state in ('design_approved', 'production_approved') else 'bg-success' if quote.state == 'confirmed' else 'bg-danger' }">
                             <t t-esc="dict(quote._fields['state'].selection).get(quote.state)"/>
                         </span>
                     </div>
@@ -430,7 +659,28 @@
                     </div>
                 </div>
                 <!-- Filas 127 y 182 -->
-                <div class="row mb-3" t-if="quote.orden_compra or quote.embalaje_ids">
+                <div class="row mb-3">
+                    <div class="col-md-4">
+                        <strong>Cliente:</strong> <t t-esc="quote.partner_id.name"/>
+                    </div>
+                    <!-- Safra (14-dic): copia de otra cotización y sus copias. -->
+                    <div class="col-md-4" t-if="quote.origen_id">
+                        <strong>Copia de:</strong>
+                        <a t-if="quote.origen_id.id in abribles" t-attf-href="/mis-cotizaciones/#{quote.origen_id.id}" t-esc="quote.origen_id.name"/>
+                        <t t-else="" t-esc="quote.origen_id.name"/>
+                        <span class="text-muted">(de <t t-esc="quote.origen_id.user_id.name or quote.origen_id.partner_id.name"/>)</span>
+                    </div>
+                    <div class="col-md-8" t-if="quote.copia_ids">
+                        <strong>Copias:</strong>
+                        <t t-foreach="quote.copia_ids.sorted('id')" t-as="copia">
+                            <a t-if="copia.id in abribles" t-attf-href="/mis-cotizaciones/#{copia.id}" t-esc="copia.name"/>
+                            <t t-else="" t-esc="copia.name"/>
+                            <span class="text-muted">(hecha por <t t-esc="copia.user_id.name"/>, <t t-esc="copia.date"/>)</span><t t-if="not copia_last">, </t>
+                        </t>
+                    </div>
+                    <div class="col-md-4" t-if="quote.cliente_final">
+                        <strong>Cliente final:</strong> <t t-esc="quote.cliente_final"/>
+                    </div>
                     <div class="col-md-4" t-if="quote.orden_compra">
                         <strong>Orden de compra:</strong> <t t-esc="quote.orden_compra"/>
                     </div>
@@ -446,7 +696,51 @@
                             <t t-esc="', '.join(x for x in [quote.despacho_direccion, quote.despacho_city_id.name, quote.despacho_country_id.name] if x) or 'Sin dirección'"/>
                             <t t-if="quote.despacho_destinatario"> · Destinatario: <t t-esc="quote.despacho_destinatario"/></t>
                         </t>
-                        <t t-if="quote.despacho_fecha"> · Fecha tentativa: <t t-esc="quote.despacho_fecha"/></t>
+                        <t t-if="quote.tipo_despacho"> · Tipo de despacho:
+                            <t t-esc="dict(quote._fields['tipo_despacho'].selection).get(quote.tipo_despacho)"/></t>
+                    </div>
+                    <!-- Safra (17-dic): fecha tentativa, reexpedición, flete y empaque. -->
+                    <div class="col-12" t-if="quote.despacho_fecha">
+                        <strong>Fecha tentativa de despacho:</strong> <t t-esc="quote.despacho_fecha.strftime('%d-%m-%Y')"/>
+                        <t t-if="quote.despacho_fecha_cliente"> · Fecha solicitada: <t t-esc="quote.despacho_fecha_cliente.strftime('%d-%m-%Y')"/></t>
+                        <span class="safra-help">La fecha de despacho está sujeta a la aprobación del pedido.</span>
+                    </div>
+                    <div class="col-12" t-if="quote.reexpedicion">
+                        <strong>Reexpedición:</strong>
+                        <t t-esc="dict(quote._fields['reexpedicion_estado'].selection).get(quote.reexpedicion_estado) or 'Pendiente autorización'"/>
+                        <t t-if="quote.reexpedicion_estado == 'rechazada' and quote.reexpedicion_comentario"> · <t t-esc="quote.reexpedicion_comentario"/></t>
+                    </div>
+                    <div class="col-12" t-if="quote.flete_aplica">
+                        <strong>Cargos adicionales:</strong>
+                        <t t-if="quote.flete_valor">Flete $ <t t-esc="'{:,.0f}'.format(quote.flete_valor).replace(',', '.')"/> (IVA incluido)</t>
+                        <t t-else="">Flete sujeto a valoración de despachos</t>
+                        · <t t-esc="dict(quote._fields['flete_opcion'].selection).get(quote.flete_opcion)"/>
+                    </div>
+                    <div class="col-12" t-if="quote.express_total">
+                        <strong>Total Safra Express:</strong> $ <t t-esc="'{:,.0f}'.format(quote.express_total)"/>
+                    </div>
+                    <div class="col-12" t-if="quote.destino_fabricacion_id">
+                        <strong>Destino fabricación:</strong> <t t-esc="quote.destino_fabricacion_id.display_name"/>
+                        · Tela: <t t-esc="dict(quote._fields['maquila_tela'].selection).get(quote.maquila_tela)"/>
+                        · Perfilería: <t t-esc="dict(quote._fields['maquila_perfileria'].selection).get(quote.maquila_perfileria)"/>
+                        · Accesorios: <t t-esc="dict(quote._fields['maquila_accesorios'].selection).get(quote.maquila_accesorios)"/>
+                    </div>
+                    <t t-set="lineas_orden" t-value="quote.line_ids.sorted('sequence')"/>
+                    <div class="col-12" t-if="lineas_orden.filtered('empaque_sugerido')">
+                        <strong>Empaque sugerido:</strong>
+                        <t t-esc="'; '.join('Línea %s: %s' % (i + 1, l.empaque_sugerido) for i, l in enumerate(lineas_orden) if l.empaque_sugerido)"/>
+                    </div>
+                    <!-- Safra (17-dic, sección 4): estado del despacho y guía de cada entrega. -->
+                    <t t-set="entregas_portal" t-value="quote._entregas_portal()"/>
+                    <div class="col-12" t-foreach="entregas_portal" t-as="e">
+                        <strong>Entrega<t t-if="len(entregas_portal) &gt; 1"> <t t-esc="e_index + 1"/></t>:</strong>
+                        <t t-esc="e['estado']"/>
+                        <t t-if="e['transportadora']"> · <t t-esc="e['transportadora']"/></t>
+                        <t t-if="e['guia']"> · Guía:
+                            <a t-if="e['enlace']" t-att-href="e['enlace']" target="_blank" rel="noopener"><t t-esc="e['guia']"/></a>
+                            <t t-else="" t-esc="e['guia']"/>
+                        </t>
+                        <t t-if="e['fecha']"> · <t t-esc="e['fecha']"/></t>
                     </div>
                 </div>
 
@@ -467,19 +761,36 @@
                             </tr>
                         </thead>
                         <tbody>
-                            <tr t-foreach="quote.line_ids.sorted('sequence')" t-as="line" class="safra-resumen-linea">
+                            <tr t-foreach="quote.line_ids.sorted('sequence')" t-as="line"
+                                t-attf-class="safra-resumen-linea #{'safra-precio-actualizado' if line.id in cambiadas else ''}">
                                 <t t-set="res" t-value="resumenes.get(line.id, {})"/>
                                 <td class="text-center"><span class="safra-resumen-num"><t t-esc="line_index + 1"/></span></td>
                                 <td class="safra-resumen-nombre">
                                     <div class="fw-bold"><t t-esc="res.get('nombre')"/></div>
                                     <div t-if="line.width or line.height"><strong>Dimensiones:</strong>
-                                        <span class="safra-chip"><t t-esc="'%g' % res.get('ancho', 0)"/> mts</span> x
-                                        <span class="safra-chip"><t t-esc="'%g' % res.get('alto', 0)"/> mts</span></div>
+                                        <span class="safra-chip"><t t-esc="'%g' % res.get('ancho', 0)"/> mts</span>
+                                        <t t-if="line.height">x
+                                        <span class="safra-chip"><t t-esc="'%g' % res.get('alto', 0)"/> mts</span></t></div>
                                     <div><strong>Cantidad:</strong>
                                         <span class="safra-chip"><t t-esc="res.get('cantidad')"/> und</span></div>
+                                    <!-- R-091: telas combinadas o con lamas por tela: cada tela
+                                         con sus lamas/telos y su coordinado, en el Nombre -->
+                                    <div t-if="res.get('telas_detalle')" class="safra-resumen-telas">
+                                        <div t-if="res.get('total_lamas')"><strong><t t-esc="res['total_lamas'][0]"/>:</strong>
+                                            <t t-esc="res['total_lamas'][1]"/></div>
+                                        <div t-foreach="res['telas_detalle']" t-as="tela" class="safra-resumen-tela">
+                                            <strong><t t-esc="tela['tela']"/></strong><t t-if="tela.get('detalle')" t-esc="': ' + tela['detalle']"/></div>
+                                    </div>
+                                    <!-- Safra (14-dic): el corte de la tela, como el portal anterior -->
+                                    <div t-if="res.get('corte')" class="safra-resumen-corte">
+                                        <t t-esc="res['corte'][0]"/><strong><t t-esc="res['corte'][1]"/></strong>
+                                    </div>
                                 </td>
                                 <td>
                                     <ul class="safra-resumen-campos">
+                                        <!-- R-074: el nombre de la secuencia, primero y resaltado -->
+                                        <li t-if="res.get('secuencia')" class="safra-resumen-secuencia">
+                                            <strong>Nombre secuencia</strong>: <span class="safra-seq-chip"><t t-esc="res['secuencia']"/></span></li>
                                         <li t-foreach="res.get('caracteristicas', [])" t-as="fila">
                                             <strong><t t-esc="fila[0]"/></strong>: <t t-esc="fila[1]"/></li>
                                     </ul>
@@ -487,7 +798,11 @@
                                         <li><strong>Mecanismo:</strong> <t t-esc="res['mecanismo']"/></li>
                                     </ul>
                                 </td>
-                                <td class="text-end text-nowrap">$ <t t-esc="'{:,.0f}'.format(res.get('precio', 0))"/></td>
+                                <td class="text-end text-nowrap safra-precio-col">$ <t t-esc="'{:,.0f}'.format(res.get('precio', 0))"/>
+                                    <div t-if="line.id in cambiadas" class="small safra-precio-antes">
+                                        <span class="safra-precio-antes-label">Antes</span><br/>
+                                        <s>$ <t t-esc="'{:,.0f}'.format(cambiadas[line.id] * (line.quantity or 1))"/></s></div>
+                                </td>
                                 <td t-if="con_opciones" class="text-center">
                                     <div class="dropdown">
                                         <button type="button" class="safra-resumen-opciones" data-bs-toggle="dropdown"
@@ -513,6 +828,34 @@
                         </tbody>
                     </table>
                     <div class="text-end fw-bold mt-2">Total estimado: $ <t t-esc="'{:,.0f}'.format(quote.amount_total)"/></div>
+                    <!-- Safra (14-dic): la configuración de cada secuencia, como la
+                         deja el configurador (piezas de izquierda a derecha). -->
+                    <div t-foreach="secuencias" t-as="sec" class="safra-resumen-seq mt-3">
+                        <div class="fw-bold mb-2">Configuración de la secuencia
+                            <span class="safra-seq-chip"><t t-esc="sec['nombre']"/></span></div>
+                        <div class="seq-canvas-wrap">
+                            <div class="seq-canvas-resumen">
+                                <div t-foreach="sec['persianas']" t-as="per" class="seq-unit">
+                                    <div class="seq-sops">
+                                        <div t-foreach="(per['izq'], per['der'])" t-as="pieza" class="seq-sop">
+                                            <img t-if="pieza" t-attf-src="/website_quotes_safra/static/src/img/secuencia/#{pieza}.png"
+                                                 t-att-alt="pieza.upper()"/>
+                                        </div>
+                                    </div>
+                                    <div class="seq-per">
+                                        <img src="/website_quotes_safra/static/src/img/secuencia/persiana.png" alt="Persiana"/><br/>
+                                        <strong>Persiana <t t-esc="per['numero']"/></strong><br/>
+                                        <span><t t-esc="per['nombre']"/></span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <!-- R-074: el configurador de secuencias, desde el resumen -->
+                    <div t-if="con_opciones and quote.line_ids.filtered('same_header')" class="text-end mt-2">
+                        <a t-attf-href="/cotizador?editar=#{quote.id}&amp;secuencia=1" class="btn btn-outline-secondary">
+                            <i class="fa fa-link"/> Configurar Secuencia</a>
+                    </div>
                 </div>
 
                 <!-- Puntos 10-11: diseños personalizados de la cotización -->
@@ -557,12 +900,44 @@
                     </div>
                 </t>
 
+                <!-- Safra (14-dic): quién cambió qué desde el portal. -->
+                <t t-if="quote.cambio_ids">
+                    <h4 class="mt-4">Historial de cambios</h4>
+                    <div class="table-responsive">
+                        <table class="table table-sm safra-historial-cambios">
+                            <thead>
+                                <tr><th>Fecha</th><th>Usuario</th><th>Cambios</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr t-foreach="quote.cambio_ids" t-as="cambio">
+                                    <td class="text-nowrap"><span t-field="cambio.fecha"/></td>
+                                    <td class="text-nowrap">
+                                        <t t-esc="cambio.user_id.name"/>
+                                        <span t-if="cambio.de_otro" class="badge bg-warning text-dark ms-1">No es el dueño</span>
+                                    </td>
+                                    <td>
+                                        <ul class="mb-0 ps-3">
+                                            <li t-foreach="cambio._renglones()" t-as="renglon"><t t-esc="renglon"/></li>
+                                        </ul>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </t>
                 <!-- Fila 191: desde la mesa de ayuda solo se consulta. -->
                 <div t-if="solo_lectura" class="alert alert-info mt-4">
-                    <i class="fa fa-eye"/> Vista de consulta desde la mesa de ayuda: la cotización no se puede modificar desde aquí.
+                    <i class="fa fa-eye"/> Vista de consulta: la cotización no se puede modificar desde aquí.
+                </div>
+                <!-- Safra (14-dic): la de otro usuario se edita y duplica; la
+                     confirma o elimina su dueño. -->
+                <div t-if="ajena" class="alert alert-info mt-4">
+                    <i class="fa fa-user"/> Cotización de
+                    <strong><t t-esc="quote.user_id.name or quote.partner_id.name"/></strong>: puede editarla y duplicarla;
+                    los cambios quedan registrados con su nombre. Solo su dueño la confirma o la elimina.
                 </div>
                 <div t-if="not solo_lectura" class="mt-4 d-flex flex-wrap gap-2 align-items-center">
-                    <form t-if="quote.state in confirmables and not quote.borrador_portal and not quote.es_exportacion and not (quote.requiere_verificacion and not quote.verificacion_aprobada)" method="post"
+                    <form t-if="not ajena and quote.state in confirmables and not quote.borrador_portal and not quote.es_exportacion and not (quote.requiere_verificacion and not quote.verificacion_aprobada)" method="post"
                           t-attf-action="/mis-cotizaciones/#{quote.id}/confirmar" class="m-0"
                           onsubmit="return confirm('¿Confirmar el pedido? Antes de confirmarlo se revisa de nuevo y, si ya no cumple las condiciones (referencias, colores o existencias que cambiaron), la cotización queda bloqueada para que la corrija.');">
                         <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
@@ -572,6 +947,24 @@
                     </form>
                     <span t-if="quote.state == 'pending_design'" class="text-muted small">
                         Podrá confirmar el pedido cuando el área de diseño apruebe los diseños.
+                    </span>
+                    <!-- Sprint 2 de precios (matriz, fila 3) -->
+                    <span t-if="quote.state == 'pending_commercial'" class="text-muted small">
+                        Podrá confirmar el pedido cuando Gerencia comercial apruebe el descuento de exhibición.
+                    </span>
+                    <!-- Safra (17-dic, despacho 3.3 y cartera) -->
+                    <span t-if="quote.state == 'pending_reexpedicion'" class="text-muted small">
+                        Podrá confirmar el pedido cuando despachos autorice la reexpedición a <t t-esc="quote.despacho_city_id.name"/>.
+                    </span>
+                    <span t-if="quote.reexpedicion_estado == 'rechazada'" class="text-danger small">
+                        Despachos rechazó la reexpedición: <t t-esc="quote.reexpedicion_comentario"/>. Edite la cotización para cambiar la ciudad.
+                    </span>
+                    <span t-if="quote.state == 'pending_cartera'" class="text-muted small">
+                        El pedido espera la aprobación de cartera para pasar a fabricación.
+                    </span>
+                    <span t-if="quote.aprobacion_comercial == 'rechazada'" class="text-danger small">
+                        Gerencia comercial rechazó el descuento de exhibición: <t t-esc="quote.aprobacion_comercial_motivo"/>.
+                        Edite la cotización para ajustarlo.
                     </span>
                     <!-- Reunión 15-oct (fila 74) -->
                     <span t-if="quote.state == 'pending_production'" class="text-muted small">
@@ -592,7 +985,7 @@
                         <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
                         <button type="submit" class="btn btn-outline-secondary"><i class="fa fa-copy"/> Duplicar pedido</button>
                     </form>
-                    <form t-if="quote.editable_portal and not solo_lectura" method="post" t-attf-action="/mis-cotizaciones/#{quote.id}/eliminar" class="m-0"
+                    <form t-if="quote.editable_portal and not solo_lectura and not ajena" method="post" t-attf-action="/mis-cotizaciones/#{quote.id}/eliminar" class="m-0"
                           t-attf-onsubmit="return confirm('¿Eliminar la cotización #{quote.name}? No se puede deshacer.');">
                         <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
                         <button type="submit" class="btn btn-outline-danger"><i class="fa fa-trash"/> Eliminar</button>

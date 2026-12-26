@@ -21,7 +21,8 @@ SELECT
     rp.name1 as F,
     rp.name2 as G,
     CASE
-        WHEN rp.lastname1 IS NOT NULL OR rp.lastname2 IS NOT NULL OR rp.name1 IS NOT NULL OR rp.name2 IS NOT NULL THEN
+        WHEN NULLIF(TRIM(rp.lastname1), '') IS NOT NULL OR NULLIF(TRIM(rp.lastname2), '') IS NOT NULL
+            OR NULLIF(TRIM(rp.name1), '') IS NOT NULL OR NULLIF(TRIM(rp.name2), '') IS NOT NULL THEN
             NULL
         ELSE rp.name
     END as H,
@@ -113,13 +114,16 @@ GROUP BY
     mm.smaller_amount
 ),
 totales_asociado AS (
+    -- Od.One: el tope de cuantías menores se evalúa por concepto y por tercero,
+    -- sobre el pago o abono en cuenta (deducible + no deducible). El mismo total
+    -- decide si el tercero va al detalle o a cuantías menores, así ningún tercero
+    -- queda por fuera del reporte.
     SELECT
-        C as vat_asociado,
-        H as nombre_asociado,
-        SUM(COALESCE(M, 0) + COALESCE(N, 0) + COALESCE(O, 0) + COALESCE(P, 0) +
-            COALESCE(Q, 0) + COALESCE(R, 0) + COALESCE(S, 0) + COALESCE(T, 0)) as total_asociado
+        A AS concepto,
+        C AS vat_asociado,
+        ABS(SUM(COALESCE(M, 0) + COALESCE(N, 0))) AS total_asociado
     FROM principal
-    GROUP BY C, H
+    GROUP BY A, C
 )
 SELECT
     A as "Concepto",
@@ -143,22 +147,17 @@ SELECT
     ROUND(ABS(S)/10)*10 as "Retención en la fuente practicada IVA régimen común",
     ROUND(ABS(T)/10)*10 as "Retención en la fuente practicada IVA no domiciliados"
     FROM (
-    SELECT A, B, C, D, E, F, G, H, I, J, K, L, SUM(M) AS M, SUM(N) AS N, SUM(O) AS O, SUM(P) AS P, SUM(Q) AS Q, SUM(R) AS R, SUM(S) AS S, SUM(T) AS T
-    FROM principal
-    GROUP BY A, B, C, D, E, F, G, H, I, J, K, L, Mini
-    HAVING ABS(SUM(M)) &gt;= Mini::float
-        OR ABS(SUM(N)) &gt;= Mini::float
-        OR ABS(SUM(O)) &gt;= Mini::float
-        OR ABS(SUM(P)) &gt;= Mini::float
-        OR ABS(SUM(Q)) &gt;= Mini::float
-        OR ABS(SUM(R)) &gt;= Mini::float
-        OR ABS(SUM(S)) &gt;= Mini::float
-        OR ABS(SUM(T)) &gt;= Mini::float
+    SELECT p.A, p.B, p.C, p.D, p.E, p.F, p.G, p.H, p.I, p.J, p.K, p.L, SUM(p.M) AS M, SUM(p.N) AS N, SUM(p.O) AS O, SUM(p.P) AS P, SUM(p.Q) AS Q, SUM(p.R) AS R, SUM(p.S) AS S, SUM(p.T) AS T
+    FROM principal p
+    INNER JOIN totales_asociado ta
+        ON ta.concepto = p.A AND ta.vat_asociado IS NOT DISTINCT FROM p.C
+    WHERE ta.total_asociado &gt;= p.Mini::float
+    GROUP BY p.A, p.B, p.C, p.D, p.E, p.F, p.G, p.H, p.I, p.J, p.K, p.L
 
-    UNION
+    UNION ALL
 
     SELECT
-        A,
+        p.A,
         '43' as B,
         '222222222' as C,
         '' as D,
@@ -170,17 +169,11 @@ SELECT
         NULL as J,
         NULL as K,
         NULL as L,
-        ROUND(ABS(SUM(p.M))/10)*10 as M,
-        ROUND(ABS(SUM(p.N))/10)*10 as N,
-        ROUND(ABS(SUM(p.O))/10)*10 as O,
-        ROUND(ABS(SUM(p.P))/10)*10 as P,
-        ROUND(ABS(SUM(p.Q))/10)*10 as Q,
-        ROUND(ABS(SUM(p.R))/10)*10 as R,
-        ROUND(ABS(SUM(p.S))/10)*10 as S,
-        ROUND(ABS(SUM(p.T))/10)*10 as T
+        SUM(p.M) AS M, SUM(p.N) AS N, SUM(p.O) AS O, SUM(p.P) AS P, SUM(p.Q) AS Q, SUM(p.R) AS R, SUM(p.S) AS S, SUM(p.T) AS T
     FROM principal p
-    INNER JOIN totales_asociado ta ON p.C = ta.vat_asociado
-    WHERE ta.total_asociado &lt; (SELECT smaller_amount FROM mag_media WHERE id = {id})
+    INNER JOIN totales_asociado ta
+        ON ta.concepto = p.A AND ta.vat_asociado IS NOT DISTINCT FROM p.C
+    WHERE ta.total_asociado &lt; p.Mini::float
     GROUP BY p.A
     HAVING COALESCE(SUM(p.M), 0) != 0
         OR COALESCE(SUM(p.N), 0) != 0

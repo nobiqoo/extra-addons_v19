@@ -1,13 +1,20 @@
 # -*- coding: utf-8 -*-
 import base64
+import datetime
 import json
+import logging
 import re
 from markupsafe import Markup
 from odoo import fields, http, models
 from odoo.http import request
 from odoo.addons.portal.controllers.portal import CustomerPortal
 
+from odoo.addons.website_quotes_safra.models.safra_despacho import MAQUILA_CATEGORIAS, MAQUILA_OPCIONES
+from odoo.addons.website_quotes_safra.models.safra_precio_calculo import DOMINIO_CLIENTES
+
 from .cargue import SafraCargueMixin
+
+_logger = logging.getLogger(__name__)
 
 
 class SafraPortalController(CustomerPortal):
@@ -15,55 +22,15 @@ class SafraPortalController(CustomerPortal):
     def _prepare_home_portal_values(self, counters):
         values = super()._prepare_home_portal_values(counters)
         if 'safra_quote_count' in counters:
-            partner = request.env.user.partner_id
+            user = request.env.user
             values['safra_quote_count'] = request.env['safra.quote'].sudo().search_count([
-                ('partner_id', '=', partner.id),
+                '|', ('partner_id', '=', user.partner_id.id), ('user_id', '=', user.id),
             ])
         return values
 
 
 class SafraQuoterController(SafraCargueMixin, http.Controller):
 
-    # Textos de ayuda por código de campo, tomados del portal de pedidos del
-    # cliente. Se usan como respaldo cuando el campo no define help_text propio.
-    FIELD_HELP = {
-        'coordinado': 'Seleccione el coordinado',
-        'same_header': 'Configura la secuencia cuando varias persianas comparten cabezal',
-        'sequence_name': 'Seleccione la secuencia',
-        'perfil': 'Seleccione el tipo de Perfil para su persiana',
-        'mando_position': 'Seleccione la ubicación del mando',
-        'orientation': 'Seleccione la orientación del Enrollado',
-        'motor': 'Seleccione el tipo de motor',
-        'aligned': 'Cálculo automático que indica si las persianas quedan alineadas',
-        'unificacion_mando': 'Unifica el calibre del tubo; recalcula tubo, soporte y mecanismo',
-        'cabezal_tipo': 'Seleccione el Cabezal',
-        'cabezal_forrado': 'Seleccione si el cabezal es forrado',
-        'cabezal_tela': 'Tela con la que se forra el cabezal',
-        'tipo_plano': 'Seleccione el tipo de plano',
-        'num_segmento': 'Segmento del plano que ocupa este cabezal',
-        'control': 'Seleccione una opción de control',
-        'control_channel': 'Seleccione el canal del control',
-        'motor_support_type': 'Seleccione el tipo de soporte Motor',
-        'interruptor_rf': 'Seleccione un interruptor',
-        'requires_charger': 'Seleccionar si desea el cargador.',
-        'cenefa_type': 'Seleccione la cenefa de su preferencia',
-        'cenefa_lateral': 'Seleccione la configuración de laterales de la cenefa',
-        'cenefa_lined': 'Seleccione si requiere que la cenefa sea forrada',
-        'cover_light_profile': 'Adición a la persiana; solo aplica para telas rígidas',
-        'coverlight_felpa': 'Determina si el perfil CoverLight lleva felpa',
-        'coverlight_45': 'Seleccione si requiere que el perfil lleve corte a 45°',
-        'extra_chain': 'Digite la "altura total" que necesita de la cadena. Cero (0) si no requiere',
-        'design_print': 'Active para elegir el diseño a imprimir',
-        'custom_design': 'Elija un diseño del catálogo con imágenes, o marque «Diseño propio» para subir su imagen',
-        'print_m2': 'Calculado automáticamente: ancho × alto',
-        'escuadras': 'Seleccione la escuadra',
-        'design_exterior': 'El diseño se instalará hacia el Exterior',
-        'location': 'Seleccione la localización física donde ubicará su producto. Cada espacio representa su necesidad. Ejm: "Habitación, Oficina, Sala, Comedor, etc"',
-        'tela_al_reves': 'Instrucción para producción cuando la tela es doblefaz',
-        'atravesar_tela': 'Seleccione esta opción si requiere que se corte la tela atravesada',
-        'enclosed': 'Seleccione esta opción si requiere una persiana con medidas exactas para Encajonar en una ventana',
-        'bolsillo_size': 'Seleccione el tamaño del bolsillo para "Enrollable Toldo"',
-    }
     # Notas resaltadas (amarillas) por código de campo.
     FIELD_NOTE = {
         'bolsillo_size': 'Solo usar este campo, exclusivamente para bolsillo grande',
@@ -122,13 +89,14 @@ class SafraQuoterController(SafraCargueMixin, http.Controller):
         # el flujo; el formulario se llena con sus persianas.
         editar = None
         if kwargs.get('editar'):
-            editar = self._cotizacion_editable(kwargs['editar'])
+            editar = self._cotizacion_modificable(kwargs['editar'])
             if not editar:
                 return request.redirect('/mis-cotizaciones')
             # Filas 123-124: «Editar» de una persiana abre el formulario en
             # ella; «Duplicar» la agrega como copia, abierta para ajustarla.
             editar = editar.with_context(safra_linea=kwargs.get('linea'),
-                                         safra_duplicar=kwargs.get('duplicar'))
+                                         safra_duplicar=kwargs.get('duplicar'),
+                                         safra_secuencia=kwargs.get('secuencia'))
         user = request.env.user
         # Sin sistema preseleccionado (F3 de la matriz): el formulario se
         # pinta cuando el cliente elige el sistema.
@@ -137,10 +105,15 @@ class SafraQuoterController(SafraCargueMixin, http.Controller):
             'default_config_json': self._json_for_script({}),
             'default_system_id': 0,
             'editar': editar,
+            # Safra (14-dic): la cotización de otro usuario (grupo «Ver las
+            # cotizaciones de todos»): se avisa que los cambios quedan registrados.
+            'editar_ajena': editar if editar and editar.user_id != user else None,
             'editar_json': self._json_for_script(self._datos_edicion(editar) if editar else {}),
             'puede_exportar': user.has_group('website_quotes_safra.group_safra_exportacion'),
             'puede_verificar': user.has_group('website_quotes_safra.group_safra_verificacion'),
             'puede_proyectos': user.has_group('website_quotes_safra.group_safra_proyectos_especiales'),
+            'puede_elegir_cliente': self._puede_elegir_cliente(),
+            'cliente_actual': editar.partner_id if editar and self._puede_elegir_cliente() else None,
             'embalajes': self._opciones_embalaje(),
             **self._contexto_despacho(),
             'express_pct': request.env['safra.quote.line'].sudo()._parametro('safra.express_pct', 15),
@@ -169,9 +142,16 @@ class SafraQuoterController(SafraCargueMixin, http.Controller):
             for sop in ('soporte_izq', 'soporte_der'):
                 if line[sop]:
                     values[sop] = line[sop]
+            # Reunión 02-dic: el código 123RF y el comentario del diseño
+            # vuelven al formulario al editar.
+            for campo in ('design_code_123rf', 'design_comment'):
+                if line[campo]:
+                    values[campo] = line[campo]
             lineas.append(values)
         linea = str(quote.env.context.get('safra_linea') or '')
         duplicar = str(quote.env.context.get('safra_duplicar') or '')
+        # R-074: «Configurar Secuencia» desde el resumen abre el configurador.
+        secuencia = bool(quote.env.context.get('safra_secuencia'))
         # Reunión 09-nov (fila 2): lo elegido que ya no está disponible se
         # avisa en cada persiana (el portal no lo cambia por su cuenta).
         user = quote.user_id or request.env.user
@@ -179,20 +159,36 @@ class SafraQuoterController(SafraCargueMixin, http.Controller):
                             'nombre': d['nombre']} for d in line._items_no_disponibles(user)]
                           for line in quote.line_ids.sorted('sequence')]
         return {'id': quote.id, 'name': quote.name, 'lineas': lineas,
-                'no_disponibles': no_disponibles,
+                'no_disponibles': no_disponibles, 'secuencia': secuencia,
+                # 20-nov (Safra): de qué persiana guardada viene cada una.
+                'guardadas': quote.line_ids.sorted('sequence').ids,
+                # El archivo del diseño propio que ya
+                # tiene cada persiana; al editar se conserva sin adjuntarlo otra vez.
+                'disenos': [l.design_filename or '' if l.design_image else ''
+                            for l in quote.line_ids.sorted('sequence')],
                 'safra_express': quote.safra_express, 'es_exportacion': quote.es_exportacion,
                 'es_proyecto_especial': quote.es_proyecto_especial,
                 'requiere_verificacion': quote.requiere_verificacion,
                 'verificacion_observaciones': quote.verificacion_observaciones or '',
                 'embalaje_ids': quote.embalaje_ids.ids, 'orden_compra': quote.orden_compra or '',
+                'cliente_final': quote.cliente_final or '',
                 'despacho': {
                     'recoge_fabrica': quote.recoge_fabrica,
                     'country_id': quote.despacho_country_id.id or 0,
                     'city_id': quote.despacho_city_id.id or 0,
                     'direccion': quote.despacho_direccion or '',
                     'destinatario': quote.despacho_destinatario or '',
-                    'fecha': fields.Date.to_string(quote.despacho_fecha) if quote.despacho_fecha else '',
+                    # Safra (17-dic): la fecha tentativa se calcula; el cliente
+                    # solo puede pedir una posterior (hasta el máximo).
+                    'fecha_cliente': fields.Date.to_string(quote.despacho_fecha_cliente)
+                    if quote.despacho_fecha_cliente else '',
+                    'flete_opcion': quote.flete_opcion or 'facturar',
                 } if quote.despacho_registrado else {},
+                # Safra (17-dic): destino de fabricación (maquila).
+                'destino_fabricacion_id': quote.destino_fabricacion_id.id or 0,
+                'maquila_tela': quote.maquila_tela or 'safra',
+                'maquila_perfileria': quote.maquila_perfileria or 'safra',
+                'maquila_accesorios': quote.maquila_accesorios or 'safra',
                 'linea': int(linea) if linea.isdigit() else 0,
                 'duplicar': int(duplicar) if duplicar.isdigit() else 0}
 
@@ -255,6 +251,7 @@ class SafraQuoterController(SafraCargueMixin, http.Controller):
                     # dependencias «eti:» (atributos que comparten producto).
                     'eti': name,
                     '_id': color.id,
+                    '_seq': color.sequence,
                     # La opción «Sin …» (línea sin producto) se lee sola.
                     'label': ('%s %s' % (fabric.name, name)) if multi and product else name,
                     'img': img,
@@ -282,6 +279,9 @@ class SafraQuoterController(SafraCargueMixin, http.Controller):
                     'telas': color.fabric_id.tela_ids.ids,
                     'sin_telas': color._telas_excluidas().ids,
                     'tubos': [t.name for t in product.safra_tubo_ids],
+                    # Hallazgo R-034: la línea solo con lo elegido en otros
+                    # campos (se cumplen todos), p. ej. la felpa según el Perfil.
+                    'conds': [[campo.code, valores or ''] for campo, valores in color._condiciones()],
                 })
                 if category.es_riel:
                     # Sprint 1.5 (fila 99): vías del riel y Riel Velcrado,
@@ -302,15 +302,21 @@ class SafraQuoterController(SafraCargueMixin, http.Controller):
             linea = o.pop('_id')
             if repetidos[o['value']] > 1 and not o['value'].startswith('ref-'):
                 o['value'] = 'ref-%d' % linea
-        options.sort(key=lambda o: o['label'])
+        # 24-nov (hallazgos R-032/R-033): el orden de las líneas en Referencias
+        # (se arrastran en Atributos / Variables); a igual orden, alfabético.
+        options.sort(key=lambda o: (o.get('_seq') or 0, o['label']))
+        for o in options:
+            o.pop('_seq', None)
         # Revisión 17-sep (cruce perfil x coordinado, min 00:10 de la
         # sesión): los insumos que existen en el maestro uno por color (ej.
         # perfil cuadrado blanco/ivory/...) comparten etiqueta — en el
         # portal la etiqueta repetida se muestra UNA sola vez; el artículo
         # exacto se resuelve después con el coordinado elegido (U_color).
+        # Hallazgo R-034: las líneas con la misma etiqueta y distintas
+        # condiciones («Se activa con») van aparte; el portal muestra la que cumple.
         seen, dedup = {}, []
         for o in options:
-            key = o['label'].strip().lower()
+            key = (o['label'].strip().lower(), str(o['conds']))
             if key in seen:
                 # La etiqueta agrupa varias líneas: la restricción de telas
                 # y tubos es la suma de las de todas (si una no restringe,
@@ -318,9 +324,11 @@ class SafraQuoterController(SafraCargueMixin, http.Controller):
                 first = seen[key]
                 for k in ('telas', 'tubos'):
                     first[k] = sorted(set(first[k]) | set(o[k])) if first[k] and o[k] else []
-                # Reunión 28-oct (fila 50): basta que una de sus líneas no
-                # sirva con la tela.
-                first['sin_telas'] = sorted(set(first['sin_telas']) | set(o['sin_telas']))
+                # 24-nov (hallazgo R-036): la opción se oculta con una tela
+                # solo si NINGUNA de sus líneas sirve con ella (p. ej. «Perfil
+                # Sheer Elegance Deluxe»: unas líneas no sirven con Sheer
+                # Screen y otras sí, y debe ofrecerse). Antes bastaba una.
+                first['sin_telas'] = sorted(set(first['sin_telas']) & set(o['sin_telas']))
                 # Hay existencias si alguna de sus líneas las tiene.
                 first['available'] = 1 if (first['available'] or o['available']) else 0
                 continue
@@ -385,6 +393,9 @@ class SafraQuoterController(SafraCargueMixin, http.Controller):
                  'seg': getattr(o, 'segmentos', 0) or 0,
                  'dep': o.depends_field_id.code or '',
                  'depv': o.depends_value or '',
+                 # Tarea 13104 (punto 4): segunda condición de la opción.
+                 'dep2': o.depends2_field_id.code or '',
+                 'depv2': o.depends2_value or '',
                  # Fila 118: la opción tiene fórmula; el portal pregunta si
                  # aplica (/cotizador/ajax/opciones_formula). Ajustes 20 y
                  # 22-oct: también si se elige sola. Las de «Solo aviso» no
@@ -404,12 +415,32 @@ class SafraQuoterController(SafraCargueMixin, http.Controller):
         codes = [f['code'] for f in fields]
         if 'apertura' not in codes or 'quantity_lamas' not in codes:
             return
+        # 24-nov (hallazgo R-014): con una sección propia distinta de la de las
+        # lamas, manda esa; en la misma, va justo antes de «Máximo total lamas».
+        ap_f, lamas_f = fields[codes.index('apertura')], fields[codes.index('quantity_lamas')]
+        if ap_f.get('section_propia') and ap_f['section_code'] != lamas_f['section_code']:
+            return
         apertura = fields.pop(codes.index('apertura'))
         destino = next(i for i, f in enumerate(fields) if f['code'] == 'quantity_lamas')
         lamas = fields[destino]
         apertura.update({k: lamas[k] for k in ('section', 'section_code', 'section_seq', 'zone')})
         apertura['seq'] = lamas['seq']
         fields.insert(destino, apertura)
+
+    @staticmethod
+    def _es_campo_tela(code):
+        """La Referencia de la persiana (fabric_id) y, en los 2 en 1, las de
+        sus otras telas (fabric_id_2…fabric_id_5)."""
+        return code == 'fabric_id' or (code.startswith('fabric_id_') and code[10:].isdigit())
+
+    @staticmethod
+    def _detalle_portal(calculo):
+        """Tarea 13104 (punto 1): en el portal, el cálculo del precio base sin
+        la vigencia de la lista («· lista desde 01/11/2026»); el backoffice la
+        conserva en «Cálculo del precio»."""
+        detalle = calculo.get('detalle') or ''
+        vigencia = calculo.get('vigencia') or ''
+        return detalle.replace(' · lista %s' % vigencia, '') if vigencia else detalle
 
     def _display_mode(self, field, system):
         """Reunión 13-oct (filas 50-52): en un campo «Referencia
@@ -453,6 +484,16 @@ class SafraQuoterController(SafraCargueMixin, http.Controller):
         # "Accesorios". El bloque de Producto/Ficha/Precio se inserta entre ambas.
         ACC_THRESHOLD = 1000
         user_groups = request.env.user.all_group_ids
+        # 24-nov (hallazgos R-004/R-013/R-018): una dependencia de un campo que
+        # el sistema no tiene (p. ej. Motor de «Con motor» en la Onda Moderna)
+        # no se puede cumplir nunca: el campo se muestra sin ella. Así no hay
+        # que marcar «Sin dependencia», que en los sistemas que sí tienen el
+        # campo padre lo dejaba siempre a la vista.
+        codigos_sistema = set(maps.mapped('field_id.code'))
+        # Safra (14-dic): en un sistema sin tela (p. ej. CUADRO LIENZO) la
+        # marca de la referencia («Requiere flag de tela») no se puede
+        # cumplir nunca: el campo se muestra sin ella, como las dependencias.
+        sin_tela = system._sin_tela()
         fields = []
         for m in maps:
             field = m.field_id
@@ -468,34 +509,42 @@ class SafraQuoterController(SafraCargueMixin, http.Controller):
                 dep_field, dep_value = m.depends_field_id, m.depends_value
             else:
                 dep_field, dep_value = field.depends_field_id, field.depends_value
+            if dep_field and dep_field.code not in codigos_sistema:
+                dep_field, dep_value = False, False
             fields.append({
                 'code': field.code,
                 'label': m.label_override or field.name,
                 'type': field.field_type,
                 'col': field.col_size or 4,
                 'required': field.required or m.required,
+                # Solo lectura desde el Catálogo de campos (antes fijo en el
+                # portal para M² de impresión y Ancho del Telo).
+                'readonly': bool(field.solo_lectura),
                 'placeholder': field.placeholder or '',
                 # Reunión 28-oct (fila 89): lista con las telas elegidas.
                 'telas_elegidas': (field.opciones_telas or '') if field.field_type == 'char' else '',
                 # Barrido de la matriz (fila 124): orden en el resumen del pedido.
                 'resumen': field.resumen_sequence or 0,
                 'default': field.default_value or '',
-                'help': m.help_override or field.help_text or self.FIELD_HELP.get(field.code, ''),
+                'help': m.help_override or field.help_text or '',
                 'note': m.note_override or self.FIELD_NOTE.get(field.code, ''),
                 'highlight': m.highlight or field.code in self.FIELD_HIGHLIGHT,
                 # dep_value vacío (False) viaja como '' — en el JS significa
                 # «visible con cualquier valor del campo padre».
                 'depends': ({'field': dep_field.code, 'value': dep_value or ''} if dep_field else None),
-                'flag': field.fabric_flag or None,
+                'flag': (not sin_tela and field.fabric_flag) or None,
                 # Pendientes 24-sep (8.3): modo de presentación de opciones.
                 'display': self._display_mode(field, system),
                 'seq': m.sequence,
                 'zone': 'acc' if m.sequence >= ACC_THRESHOLD else 'top',
                 # Separadores de la hoja «Matriz Unificada»: el portal pinta
                 # el título cada vez que cambia la sección.
-                'section': field.section_id.name or '',
-                'section_code': field.section_id.code or '',
-                'section_seq': field.section_id.sequence or 0,
+                # 24-nov (hallazgo R-014): la sección del campo en este
+                # sistema, si tiene una propia.
+                'section': (m.section_override_id or field.section_id).name or '',
+                'section_code': (m.section_override_id or field.section_id).code or '',
+                'section_seq': (m.section_override_id or field.section_id).sequence or 0,
+                'section_propia': bool(m.section_override_id),
                 # Fase 5.1: mientras la categoría no tenga referencias, el
                 # campo conserva sus opciones de catálogo (respaldo de
                 # transición). Con referencias existentes, la lista puede
@@ -516,6 +565,9 @@ class SafraQuoterController(SafraCargueMixin, http.Controller):
             self._apertura_antes_de_lamas(fields)
         return {
             'fields': fields,
+            # 24-nov (hallazgos R-003/R-005/R-011/R-012/R-020): sin el campo
+            # Referencia la persiana no lleva tela (rieles armados, motores).
+            'sin_tela': system._sin_tela(),
             # Ajustes 22-oct (fila 121): el cuadro de Comentarios de respaldo
             # solo va en sistemas que no tienen el campo del catálogo.
             'comentarios_libres': 'description' not in maps.mapped('field_id.code'),
@@ -604,22 +656,59 @@ class SafraQuoterController(SafraCargueMixin, http.Controller):
         # grupo), embalaje (fila 127) y orden de compra del cliente (fila 182).
         pedido['es_proyecto_especial'] = bool(post.get('es_proyecto_especial')) and user.has_group(
             'website_quotes_safra.group_safra_proyectos_especiales')
+        # Safra (17-dic, despacho 1.4): una sola opción de Embalaje, que se
+        # habilita con «¿Es una Exportación?» (grupo Exportaciones).
         opciones = {o['id'] for o in self._opciones_embalaje()}
-        elegidos = request.httprequest.form.getlist('embalaje') if request.httprequest.form else []
-        pedido['embalaje_ids'] = sorted({int(v) for v in elegidos if str(v).isdigit()} & opciones)
+        elegido = str(post.get('embalaje') or '')
+        pedido['embalaje_ids'] = [int(elegido)] if pedido['es_exportacion'] and elegido.isdigit() \
+            and int(elegido) in opciones else []
+        # Safra (17-dic, despacho 1.5): destino de fabricación (maquila), solo su grupo.
+        pedido.update(self._parse_maquila(post))
         orden = post.get('orden_compra')
         pedido['orden_compra'] = orden.strip()[:60] if isinstance(orden, str) and orden.strip() else False
+        # El cliente final, dato abierto.
+        final = post.get('cliente_final')
+        pedido['cliente_final'] = final.strip()[:120] if isinstance(final, str) and final.strip() else False
         pedido.update(self._parse_despacho(post))
+        # Reunión 13-nov (Safra): el asesor elige primero el cliente; precios,
+        # descuentos y la cotización van a su nombre.
+        pedido['cliente_id'] = self._cliente_elegido(post.get('cliente_id'), quote).id
         if quote:
             for campo, grupo in (('es_exportacion', 'group_safra_exportacion'),
                                  ('es_proyecto_especial', 'group_safra_proyectos_especiales'),
                                  ('requiere_verificacion', 'group_safra_verificacion')):
                 if not user.has_group('website_quotes_safra.%s' % grupo):
                     pedido[campo] = quote[campo]
+            if not user.has_group('website_quotes_safra.group_safra_exportacion'):
+                pedido['embalaje_ids'] = quote.embalaje_ids.ids
+            if not user.has_group('website_quotes_safra.group_safra_destino_fabricacion'):
+                pedido.update({'destino_fabricacion_id': quote.destino_fabricacion_id.id or False,
+                               'maquila_tela': quote.maquila_tela, 'maquila_perfileria': quote.maquila_perfileria,
+                               'maquila_accesorios': quote.maquila_accesorios})
             if not user.has_group('website_quotes_safra.group_safra_verificacion'):
                 pedido['verificacion_observaciones'] = quote.verificacion_observaciones or False
                 pedido['acepta_sin_garantia'] = quote.verificacion_acepta_sin_garantia
         return pedido
+
+    def _parse_maquila(self, post):
+        """Safra (17-dic, despacho 1.5): confeccionista y qué pasa con cada
+        categoría de material. Vacío: planta principal de SAFRA."""
+        datos = {'destino_fabricacion_id': False, 'maquila_tela': 'safra',
+                 'maquila_perfileria': 'safra', 'maquila_accesorios': 'safra'}
+        if not request.env.user.has_group('website_quotes_safra.group_safra_destino_fabricacion'):
+            return datos
+        try:
+            maquilador = request.env['safra.maquilador'].sudo().browse(
+                int(post.get('destino_fabricacion_id') or 0)).exists()
+        except (TypeError, ValueError):
+            maquilador = None
+        if not maquilador:
+            return datos
+        datos['destino_fabricacion_id'] = maquilador.id
+        for categoria in ('tela', 'perfileria', 'accesorios'):
+            valor = post.get('maquila_%s' % categoria)
+            datos['maquila_%s' % categoria] = valor if valor in ('safra', 'envia', 'aporta') else 'safra'
+        return datos
 
     def _parse_despacho(self, post):
         """Matriz, Datos de despacho (filas 184-188). Si recoge en fábrica
@@ -638,11 +727,16 @@ class SafraQuoterController(SafraCargueMixin, http.Controller):
         datos = {'pide_despacho': bool(post.get('despacho_bloque')),
                  'recoge_fabrica': bool(post.get('recoge_fabrica')),
                  'despacho_country_id': False, 'despacho_city_id': False,
-                 'despacho_direccion': '', 'despacho_destinatario': '', 'despacho_fecha': False}
+                 'despacho_direccion': '', 'despacho_destinatario': '', 'despacho_fecha_cliente': False}
+        # Safra (17-dic, despacho 1.11): la fecha tentativa la calcula Odoo; el
+        # cliente puede pedir una posterior (hasta el máximo de Ajustes).
         try:
-            datos['despacho_fecha'] = fields.Date.to_date(_texto('despacho_fecha', 10) or False) or False
+            datos['despacho_fecha_cliente'] = fields.Date.to_date(
+                _texto('despacho_fecha_cliente', 10) or False) or False
         except ValueError:
-            datos['despacho_fecha'] = False
+            datos['despacho_fecha_cliente'] = False
+        opcion = post.get('flete_opcion')
+        datos['flete_opcion'] = opcion if opcion in ('facturar', 'otro_pedido', 'contra_entrega') else 'facturar'
         if datos['recoge_fabrica']:
             return datos
         pais = request.env['res.country'].sudo().browse(_id('despacho_country_id')).exists()
@@ -657,11 +751,72 @@ class SafraQuoterController(SafraCargueMixin, http.Controller):
 
     def _contexto_despacho(self):
         """Países del bloque de despacho; por defecto, el de la empresa."""
+        Despacho = request.env['safra.quote'].sudo()
         return {'paises': request.env['res.country'].sudo().search([]),
                 'pais_defecto': request.env.company.country_id,
+                # Safra (17-dic): opciones de flete y destino de fabricación (maquila).
+                'flete_opciones': Despacho._fields['flete_opcion'].selection,
+                'puede_maquila': request.env.user.has_group(
+                    'website_quotes_safra.group_safra_destino_fabricacion'),
+                'maquiladores': request.env['safra.maquilador'].sudo().search([]),
+                'maquila_categorias': MAQUILA_CATEGORIAS,
+                'maquila_opciones': MAQUILA_OPCIONES,
                 # Revisión 05-nov: el calendario no deja elegir días pasados
                 # (hoy en Colombia; el aviso es el del navegador).
                 'hoy_despacho': fields.Date.to_string(request.env['safra.quote']._hoy_colombia())}
+
+    @http.route('/cotizador/ajax/despacho', type='jsonrpc', auth='user')
+    def ajax_despacho(self, subtotal=0.0, **params):
+        """Safra (17-dic, campos de despacho): tipo de despacho, fecha
+        tentativa (desde ahora), fecha máxima que puede pedir el cliente y
+        flete, con lo que lleva el formulario (mismos names de Finalizar).
+        Solo informa: al finalizar, las reglas de Validaciones revisan."""
+        editada = self._cotizacion_modificable(params.get('quote_id')) if params.get('quote_id') else None
+        pedido = self._parse_pedido(params, editada)
+        lines = self._parse_lines(params)
+        Line = request.env['safra.quote.line'].sudo()
+        info = Line._despacho_info(lines, pedido)
+        res = dict(info, fecha=False, maxima=False)
+        if lines:
+            try:
+                res = Line._despacho_calcular(lines, pedido, info=info)
+            except Exception:  # noqa: BLE001 — el aviso no impide seguir cotizando
+                _logger.warning('Fecha tentativa de despacho (portal): error en el cálculo', exc_info=True)
+        try:
+            total = float(subtotal or 0.0)
+        except (TypeError, ValueError):
+            total = 0.0
+        autorizada = editada and editada.reexpedicion_estado == 'autorizada' \
+            and editada.reexpedicion_city_id.id == pedido.get('despacho_city_id')
+        flete = Line._despacho_flete(info, pedido, total, editada.reexpedicion_flete if autorizada else None)
+
+        def fecha(valor):
+            return {'iso': fields.Date.to_string(valor), 'texto': valor.strftime('%d-%m-%Y')} if valor else False
+
+        # Safra (21-dic): días no hábiles (domingos, festivos y el sábado si
+        # Ajustes lo dice) entre la fecha tentativa y la máxima, para que el
+        # portal avise al elegir uno como fecha solicitada.
+        no_habiles = []
+        if res.get('fecha') and res.get('maxima'):
+            habil, _sumar = Line._despacho_calendario()
+            dia = res['fecha']
+            while dia <= res['maxima'] and len(no_habiles) < 60:
+                if not habil(dia):
+                    no_habiles.append(fields.Date.to_string(dia))
+                dia += datetime.timedelta(days=1)
+
+        return {
+            'tipo': info['tipo'], 'tipo_nombre': info['tipo_nombre'],
+            'modo': info['modo'], 'modo_nombre': info['modo_nombre'],
+            'reexpedicion': info['reexpedicion'],
+            'reexpedicion_estado': editada.reexpedicion_estado if autorizada else False,
+            'fecha': fecha(res.get('fecha')), 'maxima': fecha(res.get('maxima')),
+            'dias_cliente': int(res.get('dias_cliente') or Line._parametro('safra.despacho_dias_cliente', 3)),
+            'no_habiles': no_habiles,
+            'flete': {'aplica': flete['aplica'], 'texto': flete['texto'],
+                      'valor': flete['valor'], 'sujeto': flete['aplica'] and flete['valor'] is None,
+                      'minimo': Line._parametro('safra.flete_minimo', 200000)},
+        }
 
     @http.route('/cotizador/ajax/ciudades', type='jsonrpc', auth='user')
     def ajax_ciudades(self, country_id=None):
@@ -709,11 +864,13 @@ class SafraQuoterController(SafraCargueMixin, http.Controller):
         omiten las reglas cruzadas del pedido (alineado, secuencias, canal
         compartido): con una sola línea siempre fallarían — p. ej. E20010
         exige la pareja, que sí existe en el pedido completo."""
-        pedido = self._parse_pedido(params, self._cotizacion_editable(params.get('quote_id'))
+        pedido = self._parse_pedido(params, self._cotizacion_modificable(params.get('quote_id'))
                                     if params.get('quote_id') else None)
-        issues = self._validate_lines(self._parse_lines(params),
-                                      cross=not single, pedido=pedido)
-        return issues if single else issues + self._errores_pedido(pedido)
+        lines = self._parse_lines(params)
+        issues = self._validate_lines(lines, cross=not single, pedido=pedido)
+        # La persiana con sistema y sin referencia se
+        # avisa antes de enviar (no se guardaría).
+        return issues if single else issues + self._persianas_omitidas(params, lines) + self._errores_pedido(pedido)
 
     @http.route('/cotizador/ajax/validar_campo', type='jsonrpc', auth='user')
     def ajax_validar_campo(self, campo=None, **params):
@@ -760,15 +917,29 @@ class SafraQuoterController(SafraCargueMixin, http.Controller):
         # Sprint 1.6 (fila 123): editar una cotización guardada.
         quote = None
         if post.get('quote_id'):
-            quote = self._cotizacion_editable(post.get('quote_id'))
+            quote = self._cotizacion_modificable(post.get('quote_id'))
             if not quote:
                 return request.not_found()
         lines = self._parse_lines(post)
+        origenes = self._lineas_de_origen(post)
         pedido = self._parse_pedido(post, quote)
+        # Una persiana con sistema que no se puede
+        # guardar (sin referencia) ya no se pierde en silencio.
+        omitidas = self._persianas_omitidas(post, lines)
         # Respaldo servidor del motor de validaciones: los errores bloquean
         # el pedido aunque el JS no haya corrido la prevalidación.
         issues = self._validate_lines(lines, pedido=pedido) + self._errores_pedido(pedido)
         errors = [i for i in issues if i['severity'] == 'error']
+        # Reunión 13-nov: sin cliente no se guarda, ni como borrador (quedaría a
+        # nombre del asesor).
+        # «Guardar avance»
+        # guarda el borrador sin salir del formulario (responde JSON).
+        quedarse = bool(post.get('guardar_borrador') and post.get('quedarse'))
+        if self._puede_elegir_cliente() and not post.get('cliente_id'):
+            if quedarse:
+                return request.make_json_response({'ok': False, 'mensaje': self._error_sin_cliente()['message']})
+            return request.render('website_quotes_safra.portal_quoter_errors', {
+                'errors': [self._error_sin_cliente()]})
         # Reunión 15-oct (fila 74): las persianas sin restricciones exigen
         # aceptar que no tienen garantía.
         if any(v.get('sin_restricciones') for v in lines) and not post.get('acepta_sin_garantia'):
@@ -786,41 +957,107 @@ class SafraQuoterController(SafraCargueMixin, http.Controller):
         # solo es obligatorio para «Diseño propio» (OTROS) — los diseños del
         # catálogo ya tienen su imagen.
         files = request.httprequest.files
+        errors += omitidas
+        disenos = self._disenos_guardados(quote, post, lines)
         for n, line_vals in enumerate(lines, start=1):
             if line_vals.get('custom_design') == 'OTROS':
                 post_idx = line_vals['sequence'] // 10 - 1
                 upload = files.get('design_file_%d' % post_idx)
-                if not (upload and upload.filename):
+                if not (upload and upload.filename) and line_vals['sequence'] not in disenos:
                     errors.append({
                         'line': n, 'code': 'V_DISENO_ARCHIVO', 'severity': 'error',
+                        'campo': 'design_upload',
                         'message': 'Diseño propio: adjunte el archivo '
                                    'del diseño a imprimir (JPG, PNG o PDF).',
                     })
         # Revisión 27-oct (pruebas de Safra): «Guardar borrador» guarda aunque
         # haya errores; el pedido no se finaliza hasta corregirlos.
         if post.get('guardar_borrador'):
-            completas = [v for v in lines if v.get('system_id') and v.get('color_id')]
+            # 24-nov (hallazgos R-005/R-011): en los sistemas sin tela basta el
+            # sistema.
+            Sistema = request.env['safra.system'].sudo()
+            completas = [v for v in lines if v.get('system_id') and (
+                v.get('color_id') or Sistema.browse(v['system_id'])._sin_tela())]
             for n, v in enumerate(lines, start=1):
                 if v not in completas:
                     errors.append({'line': n, 'code': 'V_BORRADOR_INCOMPLETA', 'severity': 'error',
+                                   'campo': 'fabric_id',
                                    'message': 'Sin referencia y color: no se guardó en el borrador.'})
             if not completas:
+                mensaje = 'Para guardar el borrador elija al menos sistema, referencia y color en una persiana.'
+                if quedarse:
+                    return request.make_json_response({'ok': False, 'mensaje': mensaje})
                 return request.render('website_quotes_safra.portal_quoter_errors', {
-                    'errors': [{'line': False, 'message': 'Para guardar el borrador elija al menos '
-                                'sistema, referencia y color en una persiana.'}],
+                    'errors': [{'line': False, 'message': mensaje}],
                 })
             quote = self._guardar_cotizacion(completas, issues, pedido, files=files, quote=quote,
-                                             borrador_errores=errors)
+                                             borrador_errores=errors, disenos=disenos, origenes=origenes)
+            if quedarse:
+                return request.make_json_response(self._respuesta_avance(quote, completas))
             return request.redirect('/mis-cotizaciones/%d' % quote.id)
         if errors:
             return request.render('website_quotes_safra.portal_quoter_errors', {
                 'errors': errors,
             })
-        quote = self._guardar_cotizacion(lines, issues, pedido, files=files, quote=quote)
+        quote = self._guardar_cotizacion(lines, issues, pedido, files=files, quote=quote, disenos=disenos,
+                                         origenes=origenes)
         return request.redirect('/mis-cotizaciones/%d' % quote.id)
 
+    def _lineas_de_origen(self, post):
+        """{secuencia: id de la persiana guardada} de las tarjetas que vienen
+        de una persiana ya guardada («linea_guardada_N» del formulario), para
+        el historial de cambios."""
+        origenes = {}
+        for clave, valor in post.items():
+            m = re.match(r'^linea_guardada_(\d+)$', str(clave))
+            if m and str(valor).isdigit():
+                origenes[(int(m.group(1)) + 1) * 10] = int(valor)
+        return origenes
+
+    def _respuesta_avance(self, quote, lines):
+        """Lo que el portal necesita para seguir
+        editando la cotización recién guardada: su id y, por cada persiana
+        del formulario (su índice), la línea guardada y su diseño propio."""
+        por_secuencia = {l.sequence: l for l in quote.sudo().line_ids}
+        persianas = {}
+        for v in lines:
+            linea = por_secuencia.get(v['sequence'])
+            if linea:
+                persianas[str(v['sequence'] // 10 - 1)] = {
+                    'linea': linea.id, 'diseno': (linea.design_filename or '') if linea.design_image else ''}
+        return {'ok': True, 'quote_id': quote.id, 'nombre': quote.name, 'persianas': persianas}
+
+    def _persianas_omitidas(self, post, lines):
+        """Las persianas del formulario con sistema que
+        no quedaron en `lines` (sin referencia en un sistema con tela), como
+        errores con su número en el formulario."""
+        guardadas = {v['sequence'] // 10 - 1 for v in lines}
+        tarjetas = sorted({int(m.group(1)) for k in post
+                           for m in [re.match(r'^system_id_(\d+)$', str(k))] if m and post.get(k)})
+        return [{'line': pos, 'code': 'V_PERSIANA_SIN_REFERENCIA', 'severity': 'error', 'campo': 'fabric_id',
+                 'message': 'Sin referencia (tela): esta persiana no se puede guardar. Elija la '
+                            'referencia y el color, o quítela del pedido.'}
+                for pos, idx in enumerate(tarjetas, start=1) if idx not in guardadas]
+
+    def _disenos_guardados(self, quote, post, lines):
+        """{secuencia de la persiana: (imagen, nombre,
+        análisis)} del diseño propio que ya tenía la persiana guardada de la
+        que viene (al editar la cotización o duplicar desde su resumen; el
+        portal la manda en «diseno_de_N»), para conservarlo sin adjuntarlo
+        otra vez. Solo persianas de la cotización que se edita."""
+        if not quote:
+            return {}
+        guardadas = {l.id: l for l in quote.sudo().line_ids if l.design_image}
+        res = {}
+        for v in lines:
+            origen = str(post.get('diseno_de_%d' % (v['sequence'] // 10 - 1)) or '')
+            linea = guardadas.get(int(origen)) if origen.isdigit() else None
+            if linea:
+                res[v['sequence']] = (linea.design_image, linea.design_filename, linea.design_analysis)
+        return res
+
     def _guardar_cotizacion(self, lines, issues, pedido, files=None, quote=None,
-                            borrador_errores=None):
+                            borrador_errores=None, disenos=None, origenes=None):
         """Crea la cotización (o reemplaza las persianas de la que se edita)
         y arranca sus flujos: diseño, producción, verificación y
         exportación. También la usa el cargue masivo. Con
@@ -842,23 +1079,38 @@ class SafraQuoterController(SafraCargueMixin, http.Controller):
             'es_proyecto_especial': pedido.get('es_proyecto_especial', False),
             'embalaje_ids': [(6, 0, pedido.get('embalaje_ids') or [])],
             'orden_compra': pedido.get('orden_compra') or False,
+            'cliente_final': pedido.get('cliente_final') or False,
             # Datos de despacho (filas 184-188).
             'recoge_fabrica': pedido.get('recoge_fabrica', False),
             'despacho_country_id': pedido.get('despacho_country_id') or False,
             'despacho_city_id': pedido.get('despacho_city_id') or False,
             'despacho_direccion': pedido.get('despacho_direccion') or False,
             'despacho_destinatario': pedido.get('despacho_destinatario') or False,
-            'despacho_fecha': pedido.get('despacho_fecha') or False,
             'despacho_registrado': bool(pedido.get('pide_despacho')),
+            # Safra (17-dic): campos de despacho.
+            'despacho_fecha_cliente': pedido.get('despacho_fecha_cliente') or False,
+            'flete_opcion': pedido.get('flete_opcion') or 'facturar',
+            'destino_fabricacion_id': pedido.get('destino_fabricacion_id') or False,
+            'maquila_tela': pedido.get('maquila_tela') or 'safra',
+            'maquila_perfileria': pedido.get('maquila_perfileria') or 'safra',
+            'maquila_accesorios': pedido.get('maquila_accesorios') or 'safra',
             'verificacion_detalle': '\n'.join(
                 i['message'] for i in issues if i.get('line') and i.get('saltada')
                 and i['message'].startswith('Verificación')) or False,
             'borrador_portal': borrador,
             'borrador_errores': errores_txt or False,
         }
+        # Reunión 13-nov: a nombre del cliente que eligió el asesor (o del
+        # usuario, si no elige cliente).
+        cliente = pedido.get('cliente_id') or request.env.user.partner_id.id
+        if not quote or self._puede_elegir_cliente():
+            vals['partner_id'] = cliente
         nueva = not quote
         # Revisión 27-oct: al finalizar un borrador arranca todo como si fuera nueva.
         era_borrador = bool(quote and quote.borrador_portal)
+        errores_previos = quote.borrador_errores if era_borrador else False
+        # Safra (14-dic): lo que tenía, para registrar quién cambió qué.
+        foto = quote._foto_cambios() if quote else None
         if quote:
             bloqueada = quote.state == 'blocked'
             quote.line_ids.unlink()
@@ -869,12 +1121,13 @@ class SafraQuoterController(SafraCargueMixin, http.Controller):
                              'verificacion_aprobada': False, 'verificacion_garantia': False,
                              'verificacion_garantia_motivo': False})
             quote.write(vals)
-            quote.message_post(body='Cotización editada por el cliente desde el portal.')
+            if era_borrador and not borrador:
+                quote.message_post(body='Pedido finalizado desde el portal.')
         else:
             quote = request.env['safra.quote'].sudo().create(dict(vals, **{
-                'partner_id': request.env.user.partner_id.id,
                 'user_id': request.env.user.id,
             }))
+        disenos = disenos or {}
         for n, line_vals in enumerate(lines, start=1):
             line_vals['quote_id'] = quote.id
             if line_vals.get('sin_restricciones'):
@@ -884,6 +1137,9 @@ class SafraQuoterController(SafraCargueMixin, http.Controller):
             # Sprint 1.5 (fila 99): con Tipo de Riel «Auto» queda guardado
             # el riel de la combinación.
             line._guardar_riel_auto()
+            # Sprint 2.1: precio con la lista de precio base vigente (hoy,
+            # también al editar una cotización anterior: hallazgo R-070).
+            line.with_context(safra_fecha_precio=quote._hoy_colombia())._guardar_precio_base()
             # Diseño personalizado: guardar el archivo, analizar sus
             # dimensiones y abrir el ticket para el área de diseño.
             if line.custom_design:
@@ -897,17 +1153,35 @@ class SafraQuoterController(SafraCargueMixin, http.Controller):
                         'design_filename': upload.filename,
                         'design_analysis': analysis,
                     })
+                elif line_vals['sequence'] in disenos:
+                    # Sin archivo nuevo, el que ya tenía.
+                    imagen, nombre, analisis = disenos[line_vals['sequence']]
+                    line.write({'design_image': imagen, 'design_filename': nombre,
+                                'design_analysis': analisis})
                 if not borrador:
                     line._create_design_ticket()
+
+        # Safra (17-dic): tipo de despacho, fecha tentativa, empaque y flete.
+        quote._actualizar_despacho()
+
+        # El avance de un borrador propio no se anuncia en cada guardado; la
+        # cotización finalizada, o la de otro usuario, deja quién cambió qué.
+        if foto is not None and (not era_borrador or quote.user_id != request.env.user):
+            quote._registrar_cambios(quote._cambios_desde(foto, origenes))
 
         if borrador:
             if quote.state == 'blocked':
                 quote.write({'state': 'draft', 'bloqueo_motivos': False})
-            quote.message_post(body=Markup(
-                '<p>Guardada como borrador desde el portal, sin finalizar.</p>%s') % (
-                Markup('<ul>%s</ul>') % Markup('').join(
-                    Markup('<li>%s</li>') % e for e in errores_txt.split('\n'))
-                if errores_txt else ''))
+            lista = Markup('<ul>%s</ul>') % Markup('').join(
+                Markup('<li>%s</li>') % e for e in errores_txt.split('\n')) if errores_txt else ''
+            # Guardar el avance de un borrador que ya existe solo deja mensaje
+            # si cambian los errores pendientes.
+            if not era_borrador:
+                quote.message_post(body=Markup(
+                    '<p>Guardada como borrador desde el portal, sin finalizar.</p>%s') % lista)
+            elif errores_txt and errores_txt != errores_previos:
+                quote.message_post(body=Markup(
+                    '<p>Avance guardado desde el portal, sin finalizar. Errores pendientes:</p>%s') % lista)
             return quote
 
         # Mejoras Sprint 1.1 (21-oct, fila 2): la bloqueada que el cliente
@@ -923,6 +1197,10 @@ class SafraQuoterController(SafraCargueMixin, http.Controller):
         quote._create_verification_ticket()
         # Fase 5.3: con diseños personalizados el pedido queda pendiente de
         # la aprobación del área de diseño (y antes, de producción).
+        # Matriz, fila 3: descuento de exhibición → Gerencia comercial.
+        quote._pedir_aprobacion_comercial()
+        # Safra (17-dic, despacho 3.3): reexpedición → despachos.
+        quote._pedir_reexpedicion()
         quote._update_design_state()
         if nueva or era_borrador:
             # Sprint 1.6 (fila 126): aviso al área de exportaciones.
@@ -934,9 +1212,15 @@ class SafraQuoterController(SafraCargueMixin, http.Controller):
         pedidos ve los de todos los usuarios de su empresa; los demás, los
         suyos."""
         user = request.env.user
+        # Reunión 13-nov: también las que el usuario hizo a nombre de un cliente.
         if user.has_group('website_quotes_safra.group_safra_portal_admin'):
-            return [('partner_id', 'child_of', user.commercial_partner_id.id)]
-        return [('partner_id', '=', user.partner_id.id)]
+            return ['|', ('partner_id', 'child_of', user.commercial_partner_id.id), ('user_id', '=', user.id)]
+        return ['|', ('partner_id', '=', user.partner_id.id), ('user_id', '=', user.id)]
+
+    def _ve_todas(self):
+        """Grupo «Ver las cotizaciones de todos»: consulta (sin modificar)
+        las cotizaciones de todos los usuarios en el portal."""
+        return request.env.user.has_group('website_quotes_safra.group_safra_ver_todas')
 
     def _cotizacion_visible(self, quote_id):
         try:
@@ -950,19 +1234,82 @@ class SafraQuoterController(SafraCargueMixin, http.Controller):
         """Matriz, fila 191 (reunión 28-oct): un usuario interno de la mesa de
         ayuda ve la cotización de un ticket que puede leer, sin editarla
         (las rutas de editar, duplicar, eliminar y confirmar siguen usando
-        _cotizacion_visible)."""
+        _cotizacion_visible). Con el grupo «Ver las cotizaciones de todos»,
+        cualquier cotización."""
         user = request.env.user
-        if user.share or not user.has_group('helpdesk.group_helpdesk_user'):
-            return None
         try:
             quote_id = int(quote_id)
         except (TypeError, ValueError):
             return None
+        if self._ve_todas():
+            return request.env['safra.quote'].sudo().browse(quote_id).exists() or None
+        if user.share or not user.has_group('helpdesk.group_helpdesk_user'):
+            return None
         tickets = request.env['helpdesk.ticket'].search([('safra_quote_id', '=', quote_id)], limit=1)
         return tickets.sudo().safra_quote_id or None
 
+    # Reunión 13-nov (Safra): no todos los clientes tendrán usuario del
+    # portal; el asesor cotiza a su nombre y los precios y descuentos son los
+    # del cliente que elige antes que nada.
+    def _puede_elegir_cliente(self):
+        return request.env.user.has_group('website_quotes_safra.group_safra_elegir_cliente')
+
+    def _dominio_clientes(self):
+        """Clientes que el asesor puede elegir: los mismos de «Clientes» en
+        la lista del cliente (descuentos)."""
+        return list(DOMINIO_CLIENTES)
+
+    def _cliente_elegido(self, raw, quote=None):
+        """El cliente que eligió el asesor; sin grupo o sin cliente válido,
+        el de la cotización que se edita (Safra, 14-dic: la de otro usuario
+        se cotiza con los precios de su cliente) o el usuario del portal."""
+        user = request.env.user
+        try:
+            cliente_id = int(raw or 0)
+        except (TypeError, ValueError):
+            cliente_id = 0
+        if cliente_id and self._puede_elegir_cliente():
+            cliente = request.env['res.partner'].sudo().search(
+                self._dominio_clientes() + [('id', '=', cliente_id)], limit=1)
+            if cliente:
+                return cliente
+        if quote and quote.partner_id:
+            return quote.partner_id
+        return user.partner_id
+
+    def _error_sin_cliente(self):
+        return {'line': False, 'code': 'V_SIN_CLIENTE', 'severity': 'error',
+                'message': 'Elija el cliente de la cotización: los precios y descuentos son los de ese cliente.'}
+
+    @http.route('/cotizador/ajax/clientes', type='jsonrpc', auth='user')
+    def ajax_clientes(self, term=''):
+        """Clientes para el selector del portal (nombre, NIT o referencia)."""
+        if not self._puede_elegir_cliente():
+            return []
+        term = (term or '').strip()
+        dominio = self._dominio_clientes()
+        if term:
+            dominio += ['|', '|', ('name', 'ilike', term), ('vat', 'ilike', term), ('ref', 'ilike', term)]
+        clientes = request.env['res.partner'].sudo().search(dominio, limit=20, order='name')
+        return [{'id': c.id, 'name': c.name, 'vat': c.vat or '', 'city': c.city or ''} for c in clientes]
+
     def _cotizacion_editable(self, quote_id):
+        """Las propias que se pueden modificar: las elimina su dueño."""
         quote = self._cotizacion_visible(quote_id)
+        if not quote or not quote.editable_portal:
+            return None
+        return quote
+
+    def _cotizacion_ajena(self, quote_id):
+        """Safra (14-dic): con el grupo «Ver las cotizaciones de todos», la
+        cotización de cualquier usuario, que se edita y duplica (no se
+        elimina ni se confirma)."""
+        return self._cotizacion_consulta(quote_id) if self._ve_todas() else None
+
+    def _cotizacion_modificable(self, quote_id):
+        """La que se puede editar desde el portal: la propia o, con el grupo
+        «Ver las cotizaciones de todos», la de otro usuario."""
+        quote = self._cotizacion_visible(quote_id) or self._cotizacion_ajena(quote_id)
         if not quote or not quote.editable_portal:
             return None
         return quote
@@ -981,35 +1328,123 @@ class SafraQuoterController(SafraCargueMixin, http.Controller):
     def cargue_subir(self, **post):
         return self._subir_cargue(post)
 
+    # Filtros de «Mis Cotizaciones» como el portal anterior de Safra.
+    _FILTROS_TEXTO = (('codigo', 'name'), ('referencia', 'sale_order_id.name'),
+                      ('orden_compra', 'orden_compra'), ('cliente_final', 'cliente_final'))
+    _TIPOS_PEDIDO = (('cotizacion', 'Cotización'), ('pedido', 'Pedido'))
+
+    def _filtros_mis_cotizaciones(self, kwargs):
+        """(dominio, valores) de la búsqueda avanzada de «Mis Cotizaciones»:
+        cliente, vendedor (el usuario que creó la cotización), referencia (pedido de venta, antes la
+        orden SAP), código del portal, orden de compra, cliente final, tipo (cotización o pedido),
+        fechas y producto (el sistema de alguna de sus persianas). El perfil
+        (tarea 10524) lo filtra `my_quotes`: se lee de cada persiana."""
+        valores = {k: (kwargs.get(k) or '').strip() for k in (
+            'cliente_id', 'vendedor_id', 'referencia', 'codigo', 'orden_compra', 'cliente_final',
+            'tipo', 'fecha_desde', 'fecha_hasta', 'sistema_id', 'perfil')}
+        dominio = []
+        for clave, campo in self._FILTROS_TEXTO:
+            if valores[clave]:
+                dominio.append((campo, 'ilike', valores[clave]))
+        for clave, campo in (('cliente_id', 'partner_id'), ('vendedor_id', 'user_id'),
+                             ('sistema_id', 'line_ids.system_id')):
+            if valores[clave].isdigit():
+                dominio.append((campo, '=', int(valores[clave])))
+            else:
+                valores[clave] = ''
+        if valores['tipo'] == 'pedido':
+            dominio.append(('state', '=', 'confirmed'))
+        elif valores['tipo'] == 'cotizacion':
+            dominio.append(('state', '!=', 'confirmed'))
+        for clave, operador in (('fecha_desde', '>='), ('fecha_hasta', '<=')):
+            try:
+                fecha = fields.Date.to_date(valores[clave]) if valores[clave] else None
+            except ValueError:
+                fecha = None
+            if fecha:
+                dominio.append(('date', operador, fecha))
+            else:
+                valores[clave] = ''
+        return dominio, valores
+
     @http.route('/mis-cotizaciones', type='http', auth='user', website=True)
     def my_quotes(self, **kwargs):
-        quotes = request.env['safra.quote'].sudo().search(
-            self._dominio_mis_cotizaciones(), order='date desc, id desc')
+        Quote = request.env['safra.quote'].sudo()
+        propias = self._dominio_mis_cotizaciones()
+        ve_todas = self._ve_todas()
+        visibles = [] if ve_todas else propias
+        dominio, filtros = self._filtros_mis_cotizaciones(kwargs)
+        quotes = Quote.search(visibles + dominio, order='date desc, id desc')
+        # Las listas de los filtros salen de las cotizaciones que el usuario ve.
+        todas = Quote.search(visibles)
+        # Tarea 10524 (hallazgo R-053): perfiles de sus persianas.
+        perfiles_de = {}
+        for line in todas.line_ids:
+            for nombre in line._perfileria_portal():
+                perfiles_de.setdefault(nombre, set()).add(line.quote_id.id)
+        if filtros['perfil']:
+            quotes = quotes.filtered(lambda q: q.id in perfiles_de.get(filtros['perfil'], ()))
+        systems = request.env['safra.system'].sudo().search([
+            ('active', '=', True), ('product_tmpl_id.safra_is_system', '=', True)], order='name')
         return request.render('website_quotes_safra.portal_my_quotes', {
             'quotes': quotes,
-            'es_admin': request.env.user.has_group('website_quotes_safra.group_safra_portal_admin'),
+            'es_admin': ve_todas or request.env.user.has_group('website_quotes_safra.group_safra_portal_admin'),
+            'elige_cliente': ve_todas or self._puede_elegir_cliente(),
             'aviso': request.session.pop('safra_aviso', None),
+            # Las de otros (grupo «Ver las cotizaciones de todos») se editan y
+            # duplican; solo las propias se eliminan.
+            've_todas': ve_todas,
+            'propias': set(Quote.search(propias + [('id', 'in', quotes.ids)]).ids) if ve_todas else set(quotes.ids),
+            'filtros': filtros,
+            'con_filtros': bool(dominio or filtros['perfil']),
+            'perfiles': sorted(perfiles_de, key=str.lower),
+            'clientes': todas.mapped('partner_id').sorted(lambda p: (p.name or '').lower()),
+            # Safra (14-dic): el vendedor es el usuario que creó la cotización.
+            'vendedores': todas.mapped('user_id').sorted(lambda u: (u.name or '').lower()),
+            'tipos_pedido': self._TIPOS_PEDIDO,
+            'sistemas': systems.filtered(lambda s: s._visible_for_user(request.env.user)),
         })
 
     @http.route('/mis-cotizaciones/<int:quote_id>', type='http', auth='user', website=True)
     def quote_detail(self, quote_id, **kwargs):
         quote = self._cotizacion_visible(quote_id)
-        solo_lectura = False
+        solo_lectura = ajena = False
+        if not quote:
+            # Safra (14-dic): con «Ver las cotizaciones de todos» la de otro se
+            # edita y duplica; desde la mesa de ayuda solo se consulta.
+            quote = self._cotizacion_ajena(quote_id)
+            ajena = bool(quote)
         if not quote:
             quote = self._cotizacion_consulta(quote_id)
             solo_lectura = bool(quote)
         if not quote:
             return request.not_found()
+        # Hallazgo R-070 (Safra): al abrirla, los precios que cambiaron en las
+        # listas vigentes se actualizan solos; se avisa y se resaltan. La de
+        # otro usuario no cambia solo por abrirla.
+        precios_actualizados = [] if solo_lectura or ajena else quote._actualizar_precios_portal()
+        # Safra (14-dic): de qué cotización es copia y sus copias; se enlazan
+        # las que el usuario puede abrir.
+        relacionadas = quote.origen_id | quote.copia_ids
+        abribles = set(relacionadas.ids) if self._ve_todas() else set(
+            request.env['safra.quote'].sudo().search(
+                self._dominio_mis_cotizaciones() + [('id', 'in', relacionadas.ids)]).ids)
         return request.render('website_quotes_safra.portal_quote_detail', {
             'quote': quote,
             # Fila 191: desde la mesa de ayuda solo se consulta.
             'solo_lectura': solo_lectura,
+            'ajena': ajena,
+            'abribles': abribles,
+            'precios_actualizados': precios_actualizados,
+            'cambiadas': {c['line_id']: c['antes'] for c in precios_actualizados},
             'confirmacion': request.session.pop('safra_confirmacion', None),
             'aviso': request.session.pop('safra_aviso', None),
             'confirmables': self.PORTAL_CONFIRMABLES,
             # Fila 124: el resumen del pedido con todo lo elegido por persiana,
             # como el portal actual de Safra (barrido de la matriz).
             'resumenes': {line.id: line._resumen_portal() for line in quote.line_ids},
+            # Safra (14-dic): el dibujo de cada secuencia, como en el configurador.
+            'secuencias': quote._secuencias_resumen(),
         })
 
     # Ajustes Sprint 1.6 (26-oct, filas 123 y 124): duplicar o eliminar el
@@ -1017,7 +1452,7 @@ class SafraQuoterController(SafraCargueMixin, http.Controller):
     @http.route('/mis-cotizaciones/<int:quote_id>/duplicar', type='http', auth='user',
                 website=True, methods=['POST'])
     def quote_duplicate(self, quote_id, **kwargs):
-        quote = self._cotizacion_visible(quote_id)
+        quote = self._cotizacion_visible(quote_id) or self._cotizacion_ajena(quote_id)
         if not quote:
             return request.not_found()
         nueva = quote._duplicar_portal(request.env.user)
@@ -1040,7 +1475,7 @@ class SafraQuoterController(SafraCargueMixin, http.Controller):
     @http.route('/mis-cotizaciones/<int:quote_id>/linea/<int:line_id>/eliminar',
                 type='http', auth='user', website=True, methods=['POST'])
     def quote_line_delete(self, quote_id, line_id, **kwargs):
-        quote = self._cotizacion_editable(quote_id)
+        quote = self._cotizacion_modificable(quote_id)
         line = quote and quote.line_ids.filtered(lambda l: l.id == line_id)
         if not line:
             return request.not_found()
@@ -1060,7 +1495,7 @@ class SafraQuoterController(SafraCargueMixin, http.Controller):
         aprobado por el diseñador) para verlo desde el portal."""
         line = request.env['safra.quote.line'].sudo().browse(line_id)
         if not line.exists() or line.quote_id.id != quote_id \
-                or line.quote_id.partner_id != request.env.user.partner_id:
+                or not (self._cotizacion_visible(quote_id) or self._cotizacion_consulta(quote_id)):
             return request.not_found()
         final = cual == 'final' and line.design_approved
         data = line.design_final_file if final else line.design_image
@@ -1094,6 +1529,13 @@ class SafraQuoterController(SafraCargueMixin, http.Controller):
         # Revisión 27-oct: el borrador sin finalizar no se confirma.
         if quote.state in self.PORTAL_CONFIRMABLES and not quote.borrador_portal \
                 and not quote.es_exportacion and not sin_verificar:
+            # Safra (17-dic, despacho 3.3): la reexpedición sin autorizar
+            # (o rechazada) no se confirma.
+            bloqueo = quote._bloqueo_despacho()
+            if bloqueo:
+                request.session['safra_confirmacion'] = {
+                    'ok': False, 'errores': [{'line': 0, 'message': bloqueo}]}
+                return request.redirect('/mis-cotizaciones/%d' % quote.id)
             # Mejoras Sprint 1.1 (21-oct, fila 2): si ya no cumple queda
             # Bloqueada con el motivo y se puede editar.
             bloqueadas = quote._bloquear_si_invalida()
@@ -1103,9 +1545,14 @@ class SafraQuoterController(SafraCargueMixin, http.Controller):
                     'errores': [{'line': e['line'], 'message': e['message']}
                                 for e in bloqueadas.get(quote, [])],
                 }
+            elif quote._requiere_cartera():
+                # Safra (17-dic): espera la aprobación de cartera.
+                quote._pedir_cartera()
+                request.session['safra_confirmacion'] = {'ok': True, 'cartera': True}
             else:
                 quote.write({'state': 'confirmed', 'bloqueo_motivos': False})
                 quote.message_post(body='Cotización confirmada por el cliente desde el portal.')
+                quote._confirmar_despacho()
                 quote._generar_pedido_venta()
                 request.session['safra_confirmacion'] = {'ok': True}
         return request.redirect('/mis-cotizaciones/%d' % quote.id)
@@ -1131,10 +1578,30 @@ class SafraQuoterController(SafraCargueMixin, http.Controller):
         # → nombre del producto.
         # Ajustes Sprint 1.6 (26-oct, fila 160): U_Observación del producto
         # del color, que el portal muestra junto al corte atravesable.
-        result = [{'id': c.id, 'name': c._portal_label(), 'code': c.code,
-                   'available': c._is_available_for_portal(),
-                   'obs': (c.product_tmpl_id.safra_u_observacion or '').strip()} for c in colors]
-        result.sort(key=lambda r: r['name'])
+        # Hallazgo R-024 (regla de Safra del 02-dic): los colores con el mismo
+        # nombre (la misma tela en rollos de distinto ancho) salen como UNO; al
+        # guardar y al calcular el precio se escoge el rollo más cercano al
+        # ancho de la persiana que tenga existencias (`_resolver_colores`).
+        grupos = {}
+        for c in colors:
+            grupos.setdefault((c._portal_label() or '').strip().lower(), []).append(c)
+        result = []
+        for cs in grupos.values():
+            libres = [c for c in cs if c._is_available_for_portal()]
+            rep = (libres or cs)[0]
+            result.append({'id': rep.id, 'name': rep._portal_label(), 'code': rep.code,
+                           'available': bool(libres), 'ids': [c.id for c in cs],
+                           'obs': (rep.product_tmpl_id.safra_u_observacion or '').strip(),
+                           # Safra (15-dic): color que no se estampa en una tela Estampable.
+                           'no_estampable': any(c.no_estampable for c in cs),
+                           # Safra (21-dic): color que no se texturiza en una tela Texturizable.
+                           'no_texturizable': any(c.no_texturizable for c in cs),
+                           '_seq': min(c.sequence or 0 for c in cs)})
+        # 24-nov (hallazgos R-032/R-033): el orden de Referencias; a igual
+        # orden, alfabético.
+        result.sort(key=lambda r: (r['_seq'] or 0, r['name']))
+        for r in result:
+            r.pop('_seq')
         return result
 
     @http.route('/cotizador/ajax/motor_extras', type='jsonrpc', auth='user')
@@ -1175,11 +1642,16 @@ class SafraQuoterController(SafraCargueMixin, http.Controller):
             'available': 1 if (not l.product_tmpl_id or l._is_available_for_portal()) else 0,
         } for l in lineas] if lineas is not None else []
         de_linea = color.fabric_id.es_motor
+        # El control por defecto del motor, si se ofrece.
+        defecto = color.control_defecto_id._valor_control() if de_linea and color.control_defecto_id else ''
+        if defecto and not any(c['value'] == defecto and c['available'] for c in controls):
+            defecto = ''
         return {
             'interruptor': bool(color.requiere_rf if de_linea else product.safra_u_requiere_interruptor_rf),
             'cargador': bool(color.requiere_cargador if de_linea else product.safra_u_requiere_cargador),
             'controls': controls,
             'desde_referencias': lineas is not None,
+            'control_defecto': defecto,
         }
 
     @http.route('/cotizador/ajax/max_lamas', type='jsonrpc', auth='user')
@@ -1234,8 +1706,8 @@ class SafraQuoterController(SafraCargueMixin, http.Controller):
     def ajax_unificar(self, lineas=None):
         """Revisión cálculo de tubo (27-oct, errores 2, 3 y 6): Unificación
         Mando de las persianas con Mismo cabezal, calculada como al guardar
-        (tubo mayor de la secuencia, tramos con soportes dependientes como
-        una sola persiana, tubo motorizado si hay motor). `lineas` =
+        (cada persiana con su tubo y la secuencia con el mayor, R-087; tubo
+        motorizado si hay motor). `lineas` =
         [{idx, system_id, campos, unificacion}]; devuelve {idx: {tubo, motor}}
         (motor = la mueve el motor de su tramo: tabla motorizada)."""
         def _num(raw):
@@ -1308,16 +1780,36 @@ class SafraQuoterController(SafraCargueMixin, http.Controller):
     def ajax_precio(self, fabric_id=None, color_id=None, width=0.0, height=0.0,
                     system_id=None, has_motor=False, cabezal=None, perfil=None,
                     motor=None, unificacion=None, motor_secuencia=False, **kwargs):
-        # Placeholder: precio base por m². La lógica real se implementará
-        # cuando se carguen las listas de precio de Safra.
         try:
             w = float(width)
             h = float(height)
         except (TypeError, ValueError):
             return {'price': 0}
-        base = round(w * h * 1000, 0)  # valor provisional
-        discount_pct = 0
-        price = round(base * (1 - discount_pct / 100.0), 0)
+        # Sprint 2 de precios: precio de lista, variables, descuento y su
+        # desglose, con la persiana completa (`linea`, los mismos nombres de
+        # «Guardar línea»). Safra Express lo suma el portal aparte.
+        calculo = {'precio': 0, 'precio_lista': 0, 'descuento': 0, 'descuento_origen': '',
+                   'detalle': '', 'faltan': [], 'conceptos': [], 'avisos': []}
+        sistema = request.env['safra.system'].sudo().browse(int(system_id)).exists() if system_id else None
+        cambios = {}
+        if sistema:
+            telas = self._telas_ajax(fabric_id, color_id, kwargs.get('telas'))
+            # Hallazgo R-070 (Safra): también editando una cotización, con las
+            # listas vigentes hoy (antes, 20-nov, con la fecha de la cotización).
+            editada = self._cotizacion_modificable(kwargs.get('quote_id')) if kwargs.get('quote_id') else None
+            calculo = self._precio_linea(kwargs.get('linea'), sistema,
+                                         self._cliente_elegido(kwargs.get('cliente_id'), editada),
+                                         kwargs.get('previas'), telas=telas) or dict(
+                calculo, **request.env['safra.precio.base'].sudo().calcular(sistema, w, h, telas))
+            # 20-nov (Safra): la persiana que viene de la cotización guardada
+            # marca los precios que cambiaron desde que se guardó.
+            guardada = editada and str(kwargs.get('linea_guardada') or '').isdigit() and \
+                editada.line_ids.sudo().filtered(lambda l: l.id == int(kwargs['linea_guardada']))
+            if guardada and not calculo['faltan']:
+                cambios = guardada._cambios_desde_guardado(calculo)
+        price = calculo['precio']
+        base = calculo.get('precio_lista') or price
+        discount_pct = calculo.get('descuento') or 0
         # Estructura por ancho (hojas 3/4/5 de la matriz): tubo, mecanismo,
         # soporte, terminal y cabezal según sistema, accionamiento y ancho,
         # más las fórmulas de alto/peso máximo cuando la tela está
@@ -1413,10 +1905,61 @@ class SafraQuoterController(SafraCargueMixin, http.Controller):
             color = request.env['safra.fabric.color'].sudo().browse(int(color_id))
             if color.exists() and color.image:
                 image_url = '/web/image/safra.fabric.color/%d/image' % color.id
+        # Sprint 2 de precios: el detalle del cálculo (cantidad × precio y
+        # desglose) solo para el grupo «Ver cómo se calculó el precio»; el
+        # cliente ve el precio base, el % y el precio con descuento. El aviso
+        # de tela sin precio sí lo ve todo el mundo (explica el $0).
+        ver_detalle = request.env.user.has_group('website_quotes_safra.group_safra_ver_detalle_precio')
+        sin_precio = bool(calculo['faltan'])
+        # 13-nov (Safra): como el portal actual, el valor de cada campo que
+        # cobra se ve junto al campo (todos los usuarios); el desglose sigue
+        # siendo del grupo.
+        # 19-nov (Safra): junto a cada campo, su valor con descuento, sin la
+        # fórmula (está en el desglose). En la Referencia, además, la tela a
+        # precio de lista tachada cuando tiene descuento.
+        campos = calculo.get('por_campo') or {}
+        por_campo = {k: v['valor'] for k, v in campos.items()}
+        # También en los accesorios con descuento.
+        por_campo_lista = {k: v['lista'] for k, v in campos.items() if round(v['lista']) > round(v['valor'])}
+        # El % de descuento junto al campo, en las
+        # variables marcadas «Mostrar % de descuento en el portal».
+        con_pct = set(request.env['safra.precio.variable'].sudo().search(
+            [('mostrar_descuento', '=', True)]).mapped('code'))
+        # Tarea 13104: la Referencia (cada tela) siempre lleva su %; los
+        # accesorios, solo si su variable lo pide.
+        por_campo_pct = {k: round((1 - v['valor'] / v['lista']) * 100, 2) for k, v in campos.items()
+                         if k in por_campo_lista and v['lista']
+                         and (self._es_campo_tela(k) or con_pct & set(v.get('variables') or []))}
+        # Hallazgo R-085 (Safra): el motor dice qué descuentos extra lleva
+        # (persiana alineada, exhibición, sin control).
+        por_campo_nota = {k: v['nota'] for k, v in campos.items() if v.get('nota')}
+        sin_campo = [dict(c, calculo='') for c in calculo.get('sin_campo') or []]
         return {
             'base': base,
             'discount_pct': discount_pct,
             'price': price,
+            'precio_detalle': self._detalle_portal(calculo) if (ver_detalle or sin_precio) else '',
+            'sin_precio': sin_precio,
+            'ver_detalle': ver_detalle,
+            'desglose': (calculo.get('conceptos') or []) if ver_detalle else [],
+            'descuento_origen': (calculo.get('descuento_origen') or '') if ver_detalle else '',
+            'avisos_precio': (calculo.get('avisos') or []) if ver_detalle else [],
+            'por_campo': por_campo,
+            'por_campo_lista': por_campo_lista,
+            'por_campo_pct': por_campo_pct,
+            'por_campo_nota': por_campo_nota,
+            'sin_campo': sin_campo,
+            'campos_precio': calculo.get('campos_precio') or [],
+            # Encabezado: la tela a precio de lista, su descuento y la tela
+            # con descuento; el total de la persiana es «price».
+            'tela_lista': calculo.get('tela_lista') or 0,
+            'tela_neto': calculo.get('tela_neto') or 0,
+            'tela_pct': calculo.get('tela_pct') or 0,
+            # 20-nov (Safra): lo que costaba cuando se guardó la cotización
+            # (solo lo que cambió), para marcarlo en el portal.
+            'por_campo_antes': cambios.get('por_campo') or {},
+            'sin_campo_antes': cambios.get('sin_campo') or {},
+            'precio_antes': cambios.get('precio'),
             'image_url': image_url,
             'mechanism': mechanism,
             'limits': limits,
@@ -1424,6 +1967,87 @@ class SafraQuoterController(SafraCargueMixin, http.Controller):
             'kit': kit_data,
             'tubo': tubo_data,
         }
+
+    def _precio_linea(self, linea, sistema, cliente=None, previas=None, telas=None, fecha=None):
+        """Sprint 2 de precios: cálculo completo de la persiana que se está
+        editando (None si el portal no mandó sus datos), con los descuentos
+        del cliente elegido. `telas`: [(tela, color)] que mandó el portal (la
+        tela y las de los demás espacios, que no vienen en `linea`)."""
+        if not isinstance(linea, dict):
+            return None
+        linea = self._con_indice_tela(linea, telas[0][0].id if telas else '')
+        vals = (self._parse_lines(linea, sin_tela=True) or [None])[0]
+        if not vals:
+            return None
+        Line = request.env['safra.quote.line'].sudo()
+        vals = {k: v for k, v in vals.items() if k in Line._fields}
+        # Reunión 13-nov (2 en 1, varias telas): cada espacio con su tela.
+        if telas:
+            vals.setdefault('fabric_id', telas[0][0].id)
+            if not vals.get('color_id') and telas[0][1]:
+                vals['color_id'] = telas[0][1].id
+            attrs = dict(vals.get('attribute_values') or {})
+            for n, (tela, color) in enumerate(telas[1:5], start=2):
+                if n <= 3:
+                    vals.setdefault('fabric_id_%d' % n, tela.id)
+                    if color:
+                        vals.setdefault('color_id_%d' % n, color.id)
+                else:
+                    attrs.setdefault('fabric_id_%d' % n, tela.id)
+                    if color:
+                        attrs.setdefault('color_id_%d' % n, color.id)
+            if attrs:
+                vals['attribute_values'] = attrs
+        line = Line.new(dict(vals, system_id=sistema.id))
+        pedido = dict(self._parse_pedido(linea), safra_express=False)
+        # Tarea 13416, punto 6: las persianas anteriores del formulario
+        # (motor en persianas alineadas).
+        if previas is not None:
+            pedido['lineas_previas'] = self._lineas_previas_portal(previas)
+        if fecha:
+            line = line.with_context(safra_fecha_precio=fecha)
+        return line._precio_calculo(pedido=pedido, partner=cliente or request.env.user.partner_id)
+
+    @staticmethod
+    def _con_indice_tela(linea, tela_id=''):
+        """Los datos de una persiana del portal pueden llegar sin su tela
+        (p. ej. en sistemas que la eligen con otro campo): _parse_lines
+        reconoce la persiana por «fabric_id_N», así que se agrega con el
+        índice de su sistema."""
+        linea = dict(linea)
+        if not any(re.match(r'^fabric_id_\d+$', str(k)) for k in linea):
+            idx = next((m.group(1) for k in linea for m in [re.match(r'^system_id_(\d+)$', str(k))] if m), '0')
+            linea['fabric_id_%s' % idx] = tela_id
+        return linea
+
+    def _lineas_previas_portal(self, previas):
+        res = []
+        for datos in previas if isinstance(previas, list) else []:
+            if isinstance(datos, dict):
+                datos = self._con_indice_tela(datos)
+            vals = (self._parse_lines(datos, sin_tela=True) or [None])[0] if isinstance(datos, dict) else None
+            if not vals:
+                continue
+            motor = vals.get('motor')
+            res.append({'alineado': bool(vals.get('aligned')), 'localizacion': vals.get('location') or '',
+                        'con_motor': bool(vals.get('has_motor')) or bool(motor and motor not in ('0', 'sin'))})
+        return res
+
+    def _telas_ajax(self, fabric_id, color_id, telas=None):
+        """[(tela, color)] que manda el portal: la primera y las demás
+        (`telas`: [[tela, color], …])."""
+        Fabric = request.env['safra.fabric'].sudo()
+        Color = request.env['safra.fabric.color'].sudo()
+        res = []
+        for par in [[fabric_id, color_id]] + list(telas or []):
+            try:
+                fid, cid = int((par or [0])[0] or 0), int((list(par) + [0, 0])[1] or 0)
+            except (TypeError, ValueError):
+                continue
+            fabric = Fabric.browse(fid).exists() if fid else Fabric
+            if fabric:
+                res.append((fabric, Color.browse(cid).exists() if cid else Color))
+        return res
 
     def _puede_comentar(self):
         campo = request.env['safra.field'].sudo().search([('code', '=', 'description')], limit=1)
@@ -1466,8 +2090,11 @@ class SafraQuoterController(SafraCargueMixin, http.Controller):
         # el recorrido secuencial se detenía en el primero — las líneas
         # posteriores al hueco no llegaban al servidor. Se recorren los
         # índices que realmente existan en el formulario.
+        # 24-nov (hallazgos R-003/R-005/R-011): también por el sistema; las
+        # persianas de los sistemas sin tela no traen «fabric_id_N».
         idxs = sorted({int(m.group(1)) for k in post
-                       for m in [re.match(r'^fabric_id_(\d+)$', str(k))] if m})
+                       for m in [re.match(r'^(?:fabric_id|system_id)_(\d+)$', str(k))] if m})
+        Sistema = request.env['safra.system'].sudo()
         for idx in idxs:
             system_raw = post.get('system_id_%d' % idx)
             try:
@@ -1477,7 +2104,12 @@ class SafraQuoterController(SafraCargueMixin, http.Controller):
             # Sprint 1.7: las reglas «Al digitar un campo» se revisan aunque
             # todavía no se haya elegido la tela.
             if not fabric_id and not sin_tela:
-                continue
+                try:
+                    sistema_linea = Sistema.browse(int(system_raw)).exists() if system_raw else Sistema
+                except (TypeError, ValueError):
+                    sistema_linea = Sistema
+                if not sistema_linea or not sistema_linea._sin_tela():
+                    continue
 
             vals = {'sequence': (idx + 1) * 10}
             try:
@@ -1513,11 +2145,20 @@ class SafraQuoterController(SafraCargueMixin, http.Controller):
             comment = post.get('design_comment_%d' % idx)
             if isinstance(comment, str) and comment.strip():
                 vals['design_comment'] = comment.strip()
+            # Reunión 02-dic: imagen del banco 123RF por su código.
+            codigo_123rf = post.get('design_code_123rf_%d' % idx)
+            if vals.get('custom_design') == '123RF' and isinstance(codigo_123rf, str) and codigo_123rf.strip():
+                vals['design_code_123rf'] = codigo_123rf.strip()[:40]
             # Fase 5.4c: piezas asignadas en el configurador de secuencia.
             for sop in ('soporte_izq', 'soporte_der'):
                 value = post.get('%s_%d' % (sop, idx))
                 if value in ('MANDO', 'MOTOR', 'DEP', 'INDEP', 'TERMINAL'):
                     vals[sop] = value
+            # Al quitar «Mismo cabezal» la persiana sale de la secuencia: sus
+            # soportes se borran para que no sigan saliendo las restricciones
+            # de la secuencia (p. ej. E13035 del soporte dependiente).
+            if not vals.get('same_header'):
+                vals['soporte_izq'] = vals['soporte_der'] = False
 
             # Sprint 1.5 (fila 104): con motor no hay cadena ni cordón extra.
             motor = vals.get('motor')
@@ -1536,5 +2177,31 @@ class SafraQuoterController(SafraCargueMixin, http.Controller):
             if vals.get('sin_restricciones') and not request.env.user.has_group(
                     'website_quotes_safra.group_safra_sin_restricciones'):
                 vals['sin_restricciones'] = False
+            # R-057: en una secuencia el mando lo define el configurador; sin
+            # esto la persiana guardaba «derecha» por defecto aunque su mando
+            # estuviera a la izquierda del cabezal.
+            # 03-dic (COT-SAF-00270): con Mismo cabezal el portal bloquea el
+            # campo y no lo manda; si la secuencia aún no tiene soportes, la
+            # persiana quedaba con el «derecha» por defecto, que nadie eligió,
+            # y las dependencias de las opciones lo rechazaban (E20033).
+            if vals.get('same_header') and vals.get('system_id'):
+                system = request.env['safra.system'].sudo().browse(vals['system_id'])
+                if 'mando_position' in system.mapping_ids.mapped('field_id.code'):
+                    opciones = {o.value for m in system.mapping_ids.filtered(
+                        lambda m: m.field_id.code == 'mando_position')
+                        for o in (m.option_ids or m.field_id.option_ids)}
+                    if (vals.get('soporte_izq') or vals.get('soporte_der')) \
+                            and {'izquierda', 'derecha'} <= opciones:
+                        vals['mando_position'] = ('izquierda' if vals.get('soporte_izq') == 'MANDO'
+                                                  else 'derecha' if vals.get('soporte_der') == 'MANDO'
+                                                  else '')
+                    elif not vals.get('mando_position'):
+                        vals['mando_position'] = ''
+            # Hallazgo R-024: el rollo de cada color lo escoge el servidor
+            # según las medidas y las existencias.
+            request.env['safra.quote.line'].sudo()._resolver_colores(vals)
+            # Hallazgo R-034: de las líneas de Referencias con la misma
+            # etiqueta, la que cumple su condición (p. ej. la felpa del Perfil).
+            request.env['safra.quote.line'].sudo()._resolver_referencias(vals)
             lines.append(vals)
         return lines

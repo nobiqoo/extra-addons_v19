@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_safety_emergency_team_list" model="ir.ui.view">
+        <field name="name">safety.emergency.team.list</field>
+        <field name="model">safety.emergency.team</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="specialty"/>
+                <field name="leader_id"/>
+                <field name="member_count"/>
+                <field name="contact_number"/>
+                <field name="expired_certification_count" string="Certificaciones vencidas"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_safety_emergency_team_form" model="ir.ui.view">
+        <field name="name">safety.emergency.team.form</field>
+        <field name="model">safety.emergency.team</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="specialty"/>
+                            <field name="leader_id"/>
+                            <field name="contact_number"/>
+                            <field name="available_24_7"/>
+                        </group>
+                        <group>
+                            <field name="dispatch_count"/>
+                            <field name="response_time_avg"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Integrantes" name="members">
+                            <field name="member_ids" widget="many2many_tags_avatar"/>
+                        </page>
+                        <page string="Certificaciones" name="certifications">
+                            <field name="certification_ids">
+                                <list editable="bottom" decoration-danger="status == 'expired'"
+                                      decoration-warning="status == 'expiring_soon'">
+                                    <field name="name"/>
+                                    <field name="issue_date"/>
+                                    <field name="expiry_date"/>
+                                    <field name="attachment" filename="attachment_name"/>
+                                    <field name="attachment_name" column_invisible="1"/>
+                                    <field name="status"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Dotación" name="equipment">
+                            <field name="equipment"/>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_emergency_dispatch_list" model="ir.ui.view">
+        <field name="name">emergency.dispatch.list</field>
+        <field name="model">emergency.dispatch</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="date"/>
+                <field name="is_drill"/>
+                <field name="emergency_type"/>
+                <field name="level"/>
+                <field name="team_id"/>
+                <field name="response_time"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_emergency_dispatch_form" model="ir.ui.view">
+        <field name="name">emergency.dispatch.form</field>
+        <field name="model">emergency.dispatch</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_dispatch" string="Activar brigada" type="object" class="btn-primary"
+                            invisible="state != 'draft'"/>
+                    <button name="action_arrive" string="Brigada en el sitio" type="object" class="btn-primary"
+                            invisible="state != 'dispatched'"/>
+                    <button name="action_resolve" string="Emergencia controlada" type="object" class="btn-primary"
+                            invisible="state != 'on_site'"/>
+                    <button name="action_close" string="Cerrar" type="object" invisible="state != 'resolved'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <widget name="web_ribbon" title="Simulacro" bg_color="text-bg-info" invisible="not is_drill"/>
+                    <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="date"/>
+                            <field name="is_drill"/>
+                            <field name="emergency_type"/>
+                            <field name="level"/>
+                            <field name="location_id"/>
+                        </group>
+                        <group>
+                            <field name="team_id"/>
+                            <field name="team_leader_id"/>
+                            <field name="incident_id"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <group>
+                        <group string="Tiempos">
+                            <field name="dispatch_time"/>
+                            <field name="arrival_time"/>
+                            <field name="resolution_time"/>
+                            <field name="response_time"/>
+                            <field name="total_time"/>
+                        </group>
+                        <group string="Evacuación">
+                            <field name="evacuated_people"/>
+                            <field name="evacuation_minutes"/>
+                            <field name="responder_ids" widget="many2many_tags"/>
+                        </group>
+                    </group>
+                    <group>
+                        <field name="description"/>
+                        <field name="lessons_learned"/>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_safety_emergency_team" model="ir.actions.act_window">
+        <field name="name">Brigadas</field>
+        <field name="res_model">safety.emergency.team</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <record id="action_emergency_dispatch" model="ir.actions.act_window">
+        <field name="name">Emergencias y simulacros</field>
+        <field name="res_model">emergency.dispatch</field>
+        <field name="view_mode">list,form</field>
+    </record>
+</odoo>

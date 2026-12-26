@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<odoo>
+    <record id="project_project_gap_form_view" model="ir.ui.view">
+        <field name="name">project.project.gap.form.view</field>
+        <field name="model">project.project</field>
+        <field name="inherit_id" ref="project.edit_project"/>
+        <field name="arch" type="xml">
+            <header position="inside">
+                <button
+                    name="action_generate_phases"
+                    type="object"
+                    string="Generar fases"
+                    class="btn-secondary"
+                    groups="project.group_project_manager"
+                    confirm="Se crearán las fases que le falten al proyecto y su etapa avanzará con ellas. ¿Desea continuar?"
+                />
+                <button
+                    name="action_open_resource_availability"
+                    type="object"
+                    string="Disponibilidad de recursos"
+                    class="btn-secondary"
+                    groups="planning.group_planning_manager,project.group_project_manager"
+                />
+            </header>
+            <div name="button_box" position="inside">
+                <button
+                    name="action_view_phases"
+                    type="object"
+                    class="oe_stat_button"
+                    icon="fa-flag"
+                    invisible="phase_count == 0"
+                >
+                    <div class="o_stat_info">
+                        <span class="o_stat_value">
+                            <field name="phase_count"/>
+                            <span class="text-danger" invisible="delayed_phase_count == 0">
+                                (<field name="delayed_phase_count"/> retrasadas)
+                            </span>
+                        </span>
+                        <span class="o_stat_text">Fases</span>
+                    </div>
+                </button>
+                <button
+                    name="action_view_gap_tasks"
+                    type="object"
+                    class="oe_stat_button"
+                    icon="fa-code"
+                    invisible="gap_task_count == 0"
+                >
+                    <field name="gap_task_count" widget="statinfo" string="GAP Desarrollo"/>
+                </button>
+            </div>
+            <field name="user_id" position="after">
+                <field name="implementation_version"/>
+                <field name="phase_tracking"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="project_project_gap_kanban_view" model="ir.ui.view">
+        <field name="name">project.project.gap.kanban.view</field>
+        <field name="model">project.project</field>
+        <field name="inherit_id" ref="project.view_project_kanban"/>
+        <field name="arch" type="xml">
+            <xpath expr="//a[@name='action_view_tasks']/.." position="after">
+                <div role="menuitem">
+                    <a name="action_view_gap_tasks" type="object">GAP Desarrollo</a>
+                </div>
+            </xpath>
+            <xpath expr="//div[@name='project_burndown_menu']" position="after">
+                <div role="menuitem" groups="project.group_project_user">
+                    <a name="%(project_odone.action_report_gap_matrix_xlsx)d" type="action">Matriz de Brechas (GAP)</a>
+                </div>
+            </xpath>
+        </field>
+    </record>
+</odoo>

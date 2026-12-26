@@ -13,8 +13,176 @@ MENSAJE_REQUIERE_MOTOR = (
     'E13095: Por la medida y el peso de la persiana no se puede fabricar manual, pero sí con '
     'motor ({tubo_motor}): marque «Con motor» para fabricarla.')
 
+# Reunión 02-dic: el máximo de persianas alineadas no es un 4 fijo; las de una
+# misma tela y color en la localización deben salir de un solo rollo (30 m,
+# 25 m útiles). La condición anterior se reemplaza solo si nadie la cambió.
+ALINEADO_MAXIMO_CONDICION_ANTERIOR = (
+    'maximo = 4\n'
+    "misma_loc = [l for l in lineas if l['alineado'] and l['sistema'] in ('01', '02', '06', '32', '61')\n"
+    "             and l['localizacion'].strip().lower() == localizacion.strip().lower()]\n"
+    "unidades = sum(l['cantidad'] for l in misma_loc)\n"
+    'result = alineado and unidades > maximo')
+ALINEADO_MAXIMO_MENSAJE_ANTERIOR = (
+    'E13095: No se permite alinear más de {maximo} persianas en el mismo espacio. Localización: '
+    '[{localizacion}]. Desmarque la opción Alineado en las persianas que sobran.')
+ALINEADO_ROLLO_CONDICION = (
+    'largo_rollo = 25.0\n'
+    "alineadas = [l for l in lineas if l['alineado'] and l['sistema'] in ('01', '02', '06', '32', '61')\n"
+    "             and l['localizacion'].strip().lower() == localizacion.strip().lower()\n"
+    "             and l['tela'] == tela and l['color'] == color]\n"
+    "metros = sum(l['largo_corte'] * (l['cantidad'] or 1) for l in alineadas)\n"
+    'result = alineado and metros > largo_rollo')
+ALINEADO_ROLLO_MENSAJE = (
+    'E13095: Las persianas alineadas de «{tela.name}» en la Localización [{localizacion}] necesitan '
+    '{metros:.2f} m de un mismo rollo y un rollo alcanza para {largo_rollo:.2f} m. Desmarque la opción '
+    'Alineado en las persianas que sobran.')
+
 # Reglas nuevas: código, función del archivo de Safra, severidad, momento,
 # campo que la dispara, sistemas, condición y mensaje.
+# Hallazgo R-045 (paneles juntos, Panel Japonés y Riel Armado Panel): la
+# apertura se revisa al guardar cada persiana (junto al siguiente = Izquierda,
+# junto al anterior = Derecha) y, si falta la persiana que la complementa en la
+# misma Localización (el espacio), se pide crearla: al elegir «Riel Junto a» y
+# al finalizar.
+PANEL_JUNTO_ANTERIORES = {
+    'V_PANEL_JUNTO_SIGUIENTE': (
+        "siguiente = [l for l in lineas if l['numero'] == numero + 1]\n"
+        "result = riel_junto == '1' and not (siguiente and siguiente[0]['atributos'].get('riel_junto') == '2')",
+        'E13030: Si la configuración del panel es Junto al panel Siguiente, El panel Siguiente debe tener '
+        'la configuración Junto al Panel Anterior.'),
+    'V_PANEL_JUNTO_ANTERIOR': (
+        "anterior = [l for l in lineas if l['numero'] == numero - 1]\n"
+        "result = riel_junto == '2' and not (anterior and anterior[0]['atributos'].get('riel_junto') == '1')",
+        'E13031: Si la configuración requerida es para dos Paneles Juntos, debe especificar parejas con el '
+        'campo Panel siguiente y Panel Anterior Respectivamente en el campo [Panel junto a:].'),
+    'V_PANEL_JUNTO_APERTURA': (
+        'pareja = numero + 1\n'
+        "siguiente = [l for l in lineas if l['numero'] == pareja and l['atributos'].get('riel_junto') == '2']\n"
+        "result = riel_junto == '1' and bool(siguiente) and not (apertura == '2' and "
+        "str(siguiente[0]['atributos'].get('apertura') or '') == '1')",
+        'E13033: La línea [{numero}] debe tener apertura Izquierda y línea [{pareja}] debe tener apertura '
+        'Derecha.'),
+}
+# Primera versión del ajuste R-045 (sin la Localización), por si ya se aplicó.
+PANEL_JUNTO_R045_V1 = {
+    'V_PANEL_JUNTO_SIGUIENTE': (
+        "siguiente = [l for l in lineas if l['numero'] == numero + 1]\nmensaje = ('La línea %d va junto al panel siguiente: cree otra línea a continuación con '\n           '«Riel Junto a: Item Anterior» para complementarla.' % numero if not siguiente\n           else 'Si la configuración del panel es Junto al panel Siguiente, la línea %d debe tener '\n                '«Riel Junto a: Item Anterior».' % (numero + 1))\nresult = riel_junto == '1' and not (siguiente and siguiente[0]['atributos'].get('riel_junto') == '2')",
+        'E13030: {mensaje}'),
+    'V_PANEL_JUNTO_ANTERIOR': (
+        "anterior = [l for l in lineas if l['numero'] == numero - 1]\nmensaje = ('La línea %d va junto al panel anterior: cree antes otra línea con '\n           '«Riel Junto a: Item Siguiente» para complementarla.' % numero if not anterior\n           else 'Si la configuración es para dos paneles juntos, la línea %d debe tener '\n                '«Riel Junto a: Item Siguiente».' % (numero - 1))\nresult = riel_junto == '2' and not (anterior and anterior[0]['atributos'].get('riel_junto') == '1')",
+        'E13031: {mensaje}'),
+    'V_PANEL_JUNTO_APERTURA': (
+        "mensaje = ('Si el panel va junto al siguiente, el Tipo de Apertura debe ser Izquierda.' if riel_junto == '1'\n           else 'Si el panel va junto al anterior, el Tipo de Apertura debe ser Derecha.')\nresult = (riel_junto == '1' and apertura != '2') or (riel_junto == '2' and apertura != '1')",
+        'E13033: {mensaje}'),
+    'V_PANEL_JUNTO_COMPLEMENTO': (
+        "otras = [l for l in lineas if l['numero'] != numero]\nmensaje = ('I13030: Este panel va junto al siguiente: cree otra línea a continuación con '\n           '«Riel Junto a: Item Anterior» para complementarlo.' if riel_junto == '1'\n           else 'I13031: Este panel va junto al anterior: la línea que va antes debe tener '\n                '«Riel Junto a: Item Siguiente»; si no existe, créela para complementarlo.')\nresult = riel_junto in ('1', '2') and not otras",
+        '{mensaje}'),
+}
+PANEL_JUNTO_SIGUIENTE = {
+    'code': 'V_PANEL_JUNTO_SIGUIENTE',
+    'name': 'Panel junto al siguiente: el siguiente debe ir junto al anterior',
+    'funcion_safra': 'ValidaPanelJunto',
+    'severity': 'error', 'momento': 'pedido', 'trigger_field': None,
+    'systems': ('11', '15', '54'), 'active': True,
+    'condition': (
+        "espacio = (localizacion or '').strip()\n"
+        "donde = ' («%s»)' % espacio if espacio else ''\n"
+        "siguiente = [l for l in lineas if l['numero'] == numero + 1]\n"
+        "pareja = bool(siguiente) and siguiente[0]['atributos'].get('riel_junto') == '2'\n"
+        "otro = (siguiente[0]['localizacion'] or '').strip() if siguiente else ''\n"
+        "misma = bool(siguiente) and otro.lower() == espacio.lower()\n"
+        "aqui = '«%s»' % espacio if espacio else 'sin Localización'\n"
+        "alla = '«%s»' % otro if otro else 'sin Localización'\n"
+        "mensaje = ('La línea %d complementa este panel y las dos deben estar en la misma Localización '\n"
+        "           '(esta línea: %s; línea %d: %s).' % (numero + 1, aqui, numero + 1, alla)\n"
+        "           if pareja and not misma else\n"
+        "           'Si la configuración del panel es Junto al panel Siguiente, la línea %d debe tener '\n"
+        "           '«Riel Junto a: Item Anterior».' % (numero + 1) if misma else\n"
+        "           'La línea %d va junto al panel siguiente: cree otra línea a continuación, en la misma '\n"
+        "           'Localización%s, con «Riel Junto a: Item Anterior» para complementarla.' % (numero, donde))\n"
+        "result = riel_junto == '1' and not (pareja and misma)"),
+    'message': 'E13030: {mensaje}',
+    'description': (
+        'Fila [48] #22 y hallazgo R-045. La pareja es la línea que sigue en el pedido, en la misma '
+        'Localización (el espacio); si no hay, se pide crearla.'),
+}
+PANEL_JUNTO_ANTERIOR = {
+    'code': 'V_PANEL_JUNTO_ANTERIOR',
+    'name': 'Panel junto al anterior: el anterior debe ir junto al siguiente',
+    'funcion_safra': 'ValidaPanelJunto',
+    'severity': 'error', 'momento': 'pedido', 'trigger_field': None,
+    'systems': ('11', '15', '54'), 'active': True,
+    'condition': (
+        "espacio = (localizacion or '').strip()\n"
+        "donde = ' («%s»)' % espacio if espacio else ''\n"
+        "anterior = [l for l in lineas if l['numero'] == numero - 1]\n"
+        "pareja = bool(anterior) and anterior[0]['atributos'].get('riel_junto') == '1'\n"
+        "otro = (anterior[0]['localizacion'] or '').strip() if anterior else ''\n"
+        "misma = bool(anterior) and otro.lower() == espacio.lower()\n"
+        "aqui = '«%s»' % espacio if espacio else 'sin Localización'\n"
+        "alla = '«%s»' % otro if otro else 'sin Localización'\n"
+        "mensaje = ('La línea %d complementa este panel y las dos deben estar en la misma Localización '\n"
+        "           '(esta línea: %s; línea %d: %s).' % (numero - 1, aqui, numero - 1, alla)\n"
+        "           if pareja and not misma else\n"
+        "           'Si la configuración es para dos paneles juntos, la línea %d debe tener '\n"
+        "           '«Riel Junto a: Item Siguiente».' % (numero - 1) if misma else\n"
+        "           'La línea %d va junto al panel anterior: cree antes otra línea, en la misma '\n"
+        "           'Localización%s, con «Riel Junto a: Item Siguiente» para complementarla.' % (numero, donde))\n"
+        "result = riel_junto == '2' and not (pareja and misma)"),
+    'message': 'E13031: {mensaje}',
+    'description': (
+        'Fila [48] #22 y hallazgo R-045. La pareja es la línea que va antes en el pedido, en la misma '
+        'Localización (el espacio); si no hay, se pide crearla.'),
+}
+PANEL_JUNTO_COMPLEMENTO = {
+    'code': 'V_PANEL_JUNTO_COMPLEMENTO',
+    'name': 'Panel junto: crear la otra línea que lo complementa',
+    'funcion_safra': 'ValidaPanelJunto',
+    'severity': 'info', 'momento': 'campo', 'trigger_field': 'riel_junto',
+    'systems': ('11', '15', '54'), 'active': True,
+    'condition': (
+        "otras = [l for l in lineas if l['numero'] != numero]\n"
+        "mensaje = ('I13030: Este panel va junto al siguiente: cree otra línea a continuación, en la misma '\n"
+        "           'Localización, con «Riel Junto a: Item Anterior» para complementarlo.' if riel_junto == '1'\n"
+        "           else 'I13031: Este panel va junto al anterior: la línea que va antes, en la misma '\n"
+        "                'Localización, debe tener «Riel Junto a: Item Siguiente»; si no existe, créela para '\n"
+        "                'complementarlo.')\n"
+        "result = riel_junto in ('1', '2') and not otras"),
+    'message': '{mensaje}',
+    'description': (
+        'Hallazgo R-045. Al elegir «Riel Junto a» distinto de No en una persiana sola (sin otras '
+        'líneas en el pedido), avisa que hay que crear la que la complementa en la misma '
+        'Localización. Al finalizar lo exigen V_PANEL_JUNTO_SIGUIENTE y V_PANEL_JUNTO_ANTERIOR.'),
+}
+PANEL_JUNTO_APERTURA = {
+    'code': 'V_PANEL_JUNTO_APERTURA',
+    'name': 'Paneles juntos: aperturas izquierda y derecha',
+    'funcion_safra': 'ValidaCaracteristicasPanelesJuntos',
+    'severity': 'error', 'momento': 'linea', 'trigger_field': None,
+    'systems': ('11', '15'), 'active': True,
+    'condition': (
+        "mensaje = ('Si el panel va junto al siguiente, el Tipo de Apertura debe ser Izquierda.' if riel_junto == '1'\n"
+        "           else 'Si el panel va junto al anterior, el Tipo de Apertura debe ser Derecha.')\n"
+        "result = (riel_junto == '1' and apertura != '2') or (riel_junto == '2' and apertura != '1')"),
+    'message': 'E13033: {mensaje}',
+    'description': (
+        'Fila [49] #23 y hallazgo R-045: se revisa en cada persiana al guardarla. Apertura en 11 y 15: '
+        '1 Derecha, 2 Izquierda. No aplica a Panel Duo (54), que solo tiene apertura 6 Doble función.'),
+}
+
+
+# 16-dic (Safra): la cenefa metálica son varias líneas de Referencias con la
+# misma etiqueta (una por color); la condición pregunta por la etiqueta.
+CENEFA_METALICA_COLOR_CONDICION_ANTERIOR = "cenefa_panel == '2815' and not color_cenefa"
+CENEFA_METALICA_COLOR_CONDICION = "eti('cenefa_panel', 'Cenefa Metálica') and not color_cenefa"
+_COORDINADOS = ('coordinados = [c for c in (coordinado, coordinado_tela_2, coordinado_tela_3, '
+                'coordinado_tela_4, coordinado_tela_5) if c]\n')
+CENEFA_METALICA_COORDINADO_CONDICION_ANTERIOR = _COORDINADOS + (
+    "result = cenefa_panel == '2815' and bool(color_cenefa) and bool(coordinados) and color_cenefa not in coordinados")
+CENEFA_METALICA_COORDINADO_CONDICION = _COORDINADOS + (
+    "result = eti('cenefa_panel', 'Cenefa Metálica') and bool(color_cenefa) and bool(coordinados) "
+    "and color_cenefa not in coordinados")
+
 REGLAS = [
     {
         'code': 'V_ESTAMPADO_FUERA_SERVICIO',
@@ -100,16 +268,12 @@ REGLAS = [
         'funcion_safra': 'ValidaAlineadoImplements',
         'severity': 'error', 'momento': 'pedido', 'trigger_field': None,
         'systems': ('01', '02', '06', '32', '61'), 'active': True,
-        'condition': (
-            'maximo = 4\n'
-            "misma_loc = [l for l in lineas if l['alineado'] and l['sistema'] in ('01', '02', '06', '32', '61')\n"
-            "             and l['localizacion'].strip().lower() == localizacion.strip().lower()]\n"
-            "unidades = sum(l['cantidad'] for l in misma_loc)\n"
-            'result = alineado and unidades > maximo'),
-        'message': (
-            'E13095: No se permite alinear más de {maximo} persianas en el mismo espacio. Localización: [{localizacion}]. Desmarque la opción Alineado en las persianas que sobran.'),
+        'condition': ALINEADO_ROLLO_CONDICION,
+        'message': ALINEADO_ROLLO_MENSAJE,
         'description': (
-            'Fila [3] #4, regla 5 de la simplificación de Safra: máximo 4 persianas enrollables alineadas por localización. Cuenta unidades (suma de cantidades).'),
+            'Fila [3] #4, regla 5 de la simplificación de Safra; reunión 02-dic: las persianas alineadas de una '
+            'misma tela y color en la localización deben salir de un solo rollo. Suma los metros de rollo de '
+            'cada una (largo_corte por cantidad) contra el largo útil del rollo (largo_rollo).'),
     },
     {
         'code': 'V_PERFIL_TELA',
@@ -486,32 +650,9 @@ REGLAS = [
             'W13044: El ancho solicitado para cada telo supera los 90 centímetros. Se fabricará sin garantía.'),
         'description': 'Fila [47] #21: producto Telos (16), el ancho digitado es el del telo.',
     },
-    {
-        'code': 'V_PANEL_JUNTO_SIGUIENTE',
-        'name': 'Panel junto al siguiente: el siguiente debe ir junto al anterior',
-        'funcion_safra': 'ValidaPanelJunto',
-        'severity': 'error', 'momento': 'pedido', 'trigger_field': None,
-        'systems': ('11', '15', '54'), 'active': True,
-        'condition': (
-            "siguiente = [l for l in lineas if l['numero'] == numero + 1]\n"
-            "result = riel_junto == '1' and not (siguiente and siguiente[0]['atributos'].get('riel_junto') == '2')"),
-        'message': (
-            'E13030: Si la configuración del panel es Junto al panel Siguiente, El panel Siguiente debe tener la configuración Junto al Panel Anterior.'),
-        'description': 'Fila [48] #22. «Siguiente» = la línea que sigue en el pedido.',
-    },
-    {
-        'code': 'V_PANEL_JUNTO_ANTERIOR',
-        'name': 'Panel junto al anterior: el anterior debe ir junto al siguiente',
-        'funcion_safra': 'ValidaPanelJunto',
-        'severity': 'error', 'momento': 'pedido', 'trigger_field': None,
-        'systems': ('11', '15', '54'), 'active': True,
-        'condition': (
-            "anterior = [l for l in lineas if l['numero'] == numero - 1]\n"
-            "result = riel_junto == '2' and not (anterior and anterior[0]['atributos'].get('riel_junto') == '1')"),
-        'message': (
-            'E13031: Si la configuración requerida es para dos Paneles Juntos, debe especificar parejas con el campo Panel siguiente y Panel Anterior Respectivamente en el campo [Panel junto a:].'),
-        'description': 'Fila [48] #22.',
-    },
+    PANEL_JUNTO_SIGUIENTE,
+    PANEL_JUNTO_ANTERIOR,
+    PANEL_JUNTO_COMPLEMENTO,
     {
         'code': 'V_PANEL_JUNTO_DIVIDIDO',
         'name': 'Panel junto: sin riel dividido',
@@ -538,21 +679,7 @@ REGLAS = [
         'description': (
             'Fila [49] #23. Se revisa en la primera línea de la pareja (Junto al siguiente).'),
     },
-    {
-        'code': 'V_PANEL_JUNTO_APERTURA',
-        'name': 'Paneles juntos: aperturas izquierda y derecha',
-        'funcion_safra': 'ValidaCaracteristicasPanelesJuntos',
-        'severity': 'error', 'momento': 'pedido', 'trigger_field': None,
-        'systems': ('11', '15'), 'active': True,
-        'condition': (
-            'pareja = numero + 1\n'
-            "siguiente = [l for l in lineas if l['numero'] == pareja and l['atributos'].get('riel_junto') == '2']\n"
-            "result = riel_junto == '1' and bool(siguiente) and not (apertura == '2' and str(siguiente[0]['atributos'].get('apertura') or '') == '1')"),
-        'message': (
-            'E13033: La línea [{numero}] debe tener apertura Izquierda y línea [{pareja}] debe tener apertura Derecha.'),
-        'description': (
-            'Fila [49] #23. Apertura en 11 y 15: 1 Derecha, 2 Izquierda. No aplica a Panel Duo (54), que solo tiene apertura 6 Doble función.'),
-    },
+    PANEL_JUNTO_APERTURA,
     {
         'code': 'V_PANEL_JUNTO_TELOS',
         'name': 'Paneles juntos: misma cantidad de telos',
@@ -687,9 +814,10 @@ REGLAS = [
         'funcion_safra': 'ValidaCenefa',
         'severity': 'error', 'momento': 'linea', 'trigger_field': None,
         'systems': ('11', '54'), 'active': True,
-        'condition': "cenefa_panel == '2815' and not color_cenefa",
+        'condition': CENEFA_METALICA_COLOR_CONDICION,
         'message': "E13085: No ha especificado un color para la 'Cenefa Metálica'.",
-        'description': 'Fila [54] #28. 2815 = línea METALICA de la referencia Cenefas.',
+        'description': ('Fila [54] #28. Por la etiqueta «Cenefa Metálica» de las líneas de la '
+                        'referencia Cenefas (todas sus colores), no por el código de un producto.'),
     },
     {
         'code': 'V_CENEFA_METALICA_COORDINADO',
@@ -697,9 +825,7 @@ REGLAS = [
         'funcion_safra': 'ValidaCenefa',
         'severity': 'error', 'momento': 'linea', 'trigger_field': None,
         'systems': ('11', '54'), 'active': True,
-        'condition': (
-            'coordinados = [c for c in (coordinado, coordinado_tela_2, coordinado_tela_3, coordinado_tela_4, coordinado_tela_5) if c]\n'
-            "result = cenefa_panel == '2815' and bool(color_cenefa) and bool(coordinados) and color_cenefa not in coordinados"),
+        'condition': CENEFA_METALICA_COORDINADO_CONDICION,
         'message': (
             "E13086: El Color de la 'Cenefa Metálica' no coincide con los coordinados del producto. Por favor cambie el color de la Cenefa."),
         'description': (
@@ -1520,7 +1646,10 @@ ANADIDO_MAXIMO = {
 
 # Archivos de Safra «Tipos de corte tela» (26-oct): las reglas del corte de
 # la tela miran el tipo de corte que calcula la línea (tipo_corte).
-SISTEMAS_PERSIANA = ('01', '06', '08', '10', '39', '32', '61')
+# 23-nov (reunión 20-nov, ajuste 14): Sheer Elegance (02) también es persiana
+# y había quedado por fuera de las reglas del corte de la tela.
+SISTEMAS_PERSIANA_ANTES = ('01', '06', '08', '10', '39', '32', '61')
+SISTEMAS_PERSIANA = ('01', '02', '06', '08', '10', '39', '32', '61')
 SISTEMAS_CORTINA = ('49', '57')
 CORTE_TELA = {
     # código: (nombre, condiciones anteriores, condición, mensajes anteriores,
@@ -1608,6 +1737,16 @@ DOBLADILLO_30OCT = (
     "# (alto_maximo_opcion = ancho del rollo + riel − dobladillo superior − consumo).\n"
     "# Con corte por paños el alto sale del largo del rollo y aplican todos.\n"
     "result = tipo_corte in ('', 'panos') or alto <= alto_maximo_opcion")
+# 20-nov (Safra, «Cortinas Cálculo Tipo de Corte Tela»): el corte normal se
+# evalúa con el dobladillo de 15 cm; si no cabe y es bajo falso, solo se
+# ofrece el bajo falso (el ajuste _ajuste_dobladillo_bajo_falso cambia la
+# fórmula del 30-oct donde nadie la tocó).
+DOBLADILLO_20NOV = (
+    "# Con corte normal, el dobladillo aplica si el alto cabe con su consumo\n"
+    "# (alto_maximo_opcion = ancho del rollo + riel − dobladillo superior − consumo).\n"
+    "# Con bajo falso solo va el bajo falso. Con corte por paños el alto sale del\n"
+    "# largo del rollo y aplican todos.\n"
+    "result = tipo_corte in ('', 'panos') or (tipo_corte == 'normal' and alto <= alto_maximo_opcion)")
 
 # Revisión 30-oct: las fórmulas del corte de las cortinas se ven y se cambian
 # en Ajustes › Corte de la tela (parámetro: fórmula por defecto).
@@ -1691,6 +1830,67 @@ CENEFA_EN_TELA_TELA = {
     'description': 'Reunión 28-oct (fila 89): con «Cenefa en tela» (I100002014, línea de la '
                    'referencia Cenefas) hay que elegir cuál de las telas de la persiana lleva la '
                    'cenefa. Solo en los sistemas que tienen el campo «Tela de la cenefa en tela».',
+}
+# Reunión 02-dic: el diseño también puede ser una imagen del banco 123RF; el
+# portal pide su código (texto de hasta 40 caracteres) y va con ticket.
+# Safra (14-dic): con un Tipo de Plano, las persianas de ese plano en la misma
+# Localización deben ser tantas como los segmentos del plano.
+PLANO_CANTIDAD = {
+    'code': 'V_PLANO_CANTIDAD', 'name': 'Tipo de Plano: persianas por Localización',
+    'funcion_safra': 'ValidaPlano', 'severity': 'error', 'momento': 'pedido',
+    'systems': None,
+    'condition': (
+        "plano = (tipo_plano or '').strip().upper()\n"
+        "requeridas = segmentos_plano.get(plano, 0)\n"
+        "espacio = (localizacion or '').strip().lower()\n"
+        "mismas = [l for l in lineas if str(l['atributos'].get('tipo_plano') or '').strip().upper() == plano\n"
+        "          and (l['localizacion'] or '').strip().lower() == espacio]\n"
+        "configuradas = len(mismas)\n"
+        "result = bool(plano) and bool(requeridas) and configuradas != requeridas"),
+    'message': ('E13095: La cantidad de persianas no es la correcta para el tipo de plano [{plano}] '
+                'y Localización [{localizacion}]. Ha configurado un total de {configuradas} y se '
+                'requieren {requeridas} persianas. Verificar la configuración del plano.'),
+    'description': ('Con un Tipo de Plano, las persianas con ese plano en la misma Localización '
+                    'deben ser tantas como los Segmentos del plano (Catálogo de Campos › Tipo de '
+                    'Plano › opciones). Cuenta líneas del pedido.'),
+}
+ESTAMPADO_COLOR = {
+    'code': 'V_ESTAMPADO_COLOR', 'name': 'Estampado: color no estampable',
+    'funcion_safra': 'ValidaEstampado', 'severity': 'error', 'momento': 'linea',
+    'systems': None,
+    'condition': 'design_print and color and color.no_estampable',
+    'message': 'E10034: El color «{color.name}» no se estampa. Elija otro color o quite el diseño de impresión.',
+    'description': ('Safra (15-dic): en una referencia Estampable, los colores marcados «No estampable» '
+                    '(Cotizador Safra › Referencias / Telas › la referencia › Atributos / Variables) no '
+                    'se estampan. El portal oculta «Diseño de impresión» con ellos; esta regla es el '
+                    'respaldo para un valor que quede pegado al editar el pedido o cambiar el color.'),
+}
+# Safra (21-dic): Texturizable se maneja como Estampable: la referencia se
+# marca y sus colores que no se texturizan, «No texturizable».
+TEXTURA_COLOR = {
+    'code': 'V_TEXTURA_COLOR', 'name': 'Textura: color no texturizable',
+    'funcion_safra': False, 'severity': 'error', 'momento': 'linea',
+    'systems': None,
+    'condition': "atributos.get('textura_design') and color and color.no_texturizable",
+    'message': 'E20006: El color «{color.name}» no se texturiza. Elija otro color o quite el diseño de textura.',
+    'description': ('Safra (21-dic): en una referencia Texturizable, los colores marcados «No texturizable» '
+                    '(Cotizador Safra › Referencias / Telas › la referencia › Atributos / Variables) no '
+                    'se texturizan. El portal oculta «Diseño de Textura» con ellos; esta regla es el '
+                    'respaldo para un valor que quede pegado al editar el pedido o cambiar el color.'),
+}
+TEXTURA_SELECCION_ANTERIOR = (
+    "tela and tela.is_texturable and 'textura_design' in campos and not atributos.get('textura_design')")
+TEXTURA_SELECCION_CONDICION = (
+    "tela and tela.is_texturable and not (color and color.no_texturizable) "
+    "and 'textura_design' in campos and not atributos.get('textura_design')")
+DISENO_123RF = {
+    'code': 'V_DISENO_123RF', 'name': 'Diseño 123RF: digitar el código de la imagen',
+    'funcion_safra': 'ValidaEstampado', 'severity': 'error', 'momento': 'linea',
+    'systems': None,
+    'condition': "linea.custom_design == '123RF' and not linea.design_code_123rf",
+    'message': 'E13095: Digite el código de la imagen de 123RF que eligió para el diseño.',
+    'description': 'Reunión 02-dic: con «Imagen de 123RF» en el diseño de impresión hay que digitar '
+                   'el código de la imagen; el área de diseño la busca con él desde el ticket.',
 }
 # Revisión 10-nov: reglas con la condición escrita en Validaciones (no en el
 # código); el cálculo interno solo deja las variables.
@@ -1781,7 +1981,7 @@ CORTE_PANOS_AYUDA = ('Marque Sí para confirmar que acepta que su cortina se fab
 VARIABLES_CORTE_CORTINA = {
     'alto': 2.5, 'ancho': 2.0, 'ancho_rollo': 2.8, 'riel': 0.035, 'dobladillo_superior': 0.06,
     'dobladillo_inferior_max': 0.21, 'tolerancia_bajo_falso': 0.12, 'consumo': 0.06,
-    'alto_maximo_dobladillo': 2.715, 'tela_con_diseno': False, 'tela_permite_panos': False,
+    'alto_maximo_dobladillo': 2.565, 'tela_con_diseno': False, 'tela_permite_panos': False,
 }
 
 # Revisión 30-oct: fórmulas de alto y peso máximo del tubo (hojas 3/4 del Excel
@@ -1813,7 +2013,7 @@ FORMULAS_TUBO = {
         "    result = torque * 100 / diametro_tubo * 1000"),
 }
 VARIABLES_TUBO = {
-    'ancho': 1.5, 'alto': 1.8, 'peso_tela': 300.0, 'grosor_tela': 0.5, 'peso_perfil': 136.0,
+    'ancho': 1.5, 'alto': 1.8, 'peso_tela': 300.0, 'grosor_tela': 0.5, 'espacio_util': 1.0, 'peso_perfil': 136.0,
     'factor': 1.0, 'espacio_eje_techo': 40.0, 'diametro_tubo': 32.0, 'carga_maxima': 3500.0,
     'torque': 6.0, 'pi': 3.141592653589793,
 }
@@ -1845,3 +2045,39 @@ CENEFA_ENTERA_28OCT = (
     "result = corte_cenefa == '2' and tipo_corte_cenefa == 'anadida'",
     "E13079: La referencia [{tela.name}] no se puede atravesar y la cenefa (ancho con laterales "
     "{ancho_cenefa:.2f} m) supera el rollo ({ancho_rollo} m). Establezca el corte en 'Cenefa añadida'.")
+
+# Sprint 2 de precios (matriz, fila 3): descuentos de exhibición.
+# Reunión 13-nov: la condición anterior comparaba solo el adicional.
+EXHIBICION_CONDICION_ANTES = 'exhibicion and descuento_exhibicion > descuento_exhibicion_max'
+EXHIBICION_CONDICION = 'exhibicion and descuento_tela + descuento_exhibicion > descuento_exhibicion_max'
+EXHIBICION_MENSAJE = ('El descuento de exhibición ({descuento_exhibicion:.0f} %) más el que ya tiene la '
+                      'tela ({descuento_tela:.0f} %) supera el máximo permitido '
+                      '({descuento_exhibicion_max:.0f} %).')
+
+REGLAS_EXHIBICION = [{
+    'code': 'V_EXHIBICION_DESCUENTO_MAX', 'name': 'Exhibición: descuento máximo',
+    'funcion_safra': 'ValidaExhibicion', 'severity': 'error', 'momento': 'linea', 'systems': (),
+    'condition': EXHIBICION_CONDICION,
+    'message': EXHIBICION_MENSAJE,
+    'description': 'Matriz, fila 3 (guía 2.3) y reunión 13-nov: el descuento que digita el asesor en '
+                   'una persiana de exhibición se suma al que ya tiene la tela (el mayor entre el del '
+                   'mes, el del cliente y la lista base); la suma no puede pasar del tope de Ajustes › '
+                   'Cotizador Safra › Precios y descuentos (70 %).',
+}, {
+    'code': 'V_EXHIBICION_MOTOR_MAX', 'name': 'Exhibición: descuento adicional del motor',
+    'funcion_safra': 'ValidaExhibicion', 'severity': 'error', 'momento': 'linea', 'systems': (),
+    'condition': 'exhibicion and descuento_motor_exhibicion > descuento_motor_exhibicion_max',
+    'message': 'El descuento adicional del motor ({descuento_motor_exhibicion:.0f} %) supera el '
+               'máximo permitido ({descuento_motor_exhibicion_max:.0f} %).',
+    'description': 'Matriz, fila 3 y reunión 13-nov: en exhibición el motor puede llevar un '
+                   'descuento adicional al de su modelo, hasta el «Máx. adicional en exhibición» de '
+                   'su opción en Variables por sistema o, si no lo tiene, el tope de Ajustes (15 %).',
+}, {
+    'code': 'V_EXHIBICION_APROBACION', 'name': 'Exhibición: requiere aprobación comercial',
+    'funcion_safra': 'ValidaExhibicion', 'severity': 'info', 'momento': 'linea', 'systems': (),
+    'condition': 'exhibicion and (descuento_exhibicion or descuento_motor_exhibicion)',
+    'message': 'El descuento de exhibición requiere la aprobación de Gerencia comercial antes de '
+               'confirmar el pedido.',
+    'description': 'Matriz, fila 3: al guardar, la cotización queda «Pendiente aprobación comercial» '
+                   'y Gerencia comercial la aprueba o rechaza desde la cotización.',
+}]

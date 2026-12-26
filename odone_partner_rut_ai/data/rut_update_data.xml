@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="ir_cron_rut_update" model="ir.cron">
+        <field name="name">Terceros: actualizar con los RUT cargados</field>
+        <field name="model_id" ref="model_rut_update_batch"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_process()</field>
+        <field name="interval_number">30</field>
+        <field name="interval_type">minutes</field>
+        <field name="active" eval="True"/>
+    </record>
+
+    <!-- In the Actions of Documents (it can be pinned on the RUT folder) and in the action menu -->
+    <record id="action_documents_rut_update" model="ir.actions.server">
+        <field name="name">Actualizar terceros con RUT</field>
+        <field name="model_id" ref="documents.model_documents_document"/>
+        <field name="binding_model_id" ref="documents.model_documents_document"/>
+        <field name="binding_view_types">list,kanban</field>
+        <field name="group_ids" eval="[(4, ref('group_partner_rut'))]"/>
+        <field name="state">code</field>
+        <field name="code">action = records.action_rut_update_partners()</field>
+    </record>
+</odoo>

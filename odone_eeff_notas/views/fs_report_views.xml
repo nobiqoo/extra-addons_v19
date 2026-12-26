@@ -1,0 +1,285 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="view_fs_report_list" model="ir.ui.view">
+        <field name="name">odone.fs.report.list</field>
+        <field name="model">odone.fs.report</field>
+        <field name="arch" type="xml">
+            <list decoration-muted="state == 'draft'" decoration-success="state == 'approved'">
+                <field name="name"/>
+                <field name="company_id" groups="base.group_multi_company"/>
+                <field name="template_id"/>
+                <field name="date_to"/>
+                <field name="source"/>
+                <field name="error_count" decoration-danger="error_count"/>
+                <field name="state" widget="badge" decoration-info="state == 'calculated'" decoration-success="state == 'approved'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_fs_report_form" model="ir.ui.view">
+        <field name="name">odone.fs.report.form</field>
+        <field name="model">odone.fs.report</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_calculate" type="object" string="Calcular" class="btn-primary"
+                            invisible="state != 'draft'" groups="account.group_account_user,account.group_account_manager"/>
+                    <button name="action_calculate" type="object" string="Recalcular"
+                            invisible="state != 'calculated'" groups="account.group_account_user,account.group_account_manager"/>
+                    <button name="action_open_import_balance" type="object" string="Cargar balance"
+                            invisible="source != 'excel' or state == 'approved'" groups="account.group_account_user,account.group_account_manager"/>
+                    <button name="action_ai_write_notes" type="object" string="Redactar notas con IA"
+                            invisible="state != 'calculated'" groups="account.group_account_user,account.group_account_manager"
+                            confirm="Se redactan con IA las notas visibles, con IA activa y sin bloquear. ¿Continuar?"/>
+                    <button name="action_print_pdf" type="object" string="PDF" invisible="state == 'draft'"/>
+                    <button name="action_export_xlsx" type="object" string="Excel" invisible="state == 'draft'"
+                            groups="account.group_account_user,account.group_account_manager"/>
+                    <button name="action_approve" type="object" string="Aprobar" class="btn-primary"
+                            invisible="state != 'calculated'" groups="account.group_account_manager"/>
+                    <button name="action_draft" type="object" string="Volver a borrador"
+                            invisible="state == 'draft'" groups="account.group_account_manager"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="alert alert-danger" role="alert" invisible="not error_count">
+                        Hay <field name="error_count" class="oe_inline"/> error(es) de validación: el juego no se puede aprobar.
+                        Revise la pestaña Validaciones.
+                    </div>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1><field name="name" placeholder="p. ej. EEFF a 31 de diciembre de 2025" readonly="state == 'approved'"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="template_id" readonly="state != 'draft'"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="date_to" readonly="state != 'draft'"/>
+                            <field name="comparative_count" readonly="state != 'draft'"/>
+                        </group>
+                        <group>
+                            <field name="source" readonly="state != 'draft'"/>
+                            <field name="excluded_journal_ids" widget="many2many_tags"
+                                   invisible="source != 'odoo'" readonly="state != 'draft'"/>
+                            <field name="calculation_date" invisible="not calculation_date"/>
+                            <field name="approval_date" invisible="not approval_date"/>
+                            <field name="approved_by_id" invisible="not approved_by_id"/>
+                            <field name="warning_count" invisible="1"/>
+                            <field name="period_count" invisible="1"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Períodos" name="periods">
+                            <field name="period_ids" readonly="state == 'approved'">
+                                <list editable="bottom">
+                                    <field name="sequence"/>
+                                    <field name="name"/>
+                                    <field name="date_from"/>
+                                    <field name="date_to"/>
+                                    <field name="trial_count" column_invisible="parent.source != 'excel'"/>
+                                    <field name="trial_file_name" column_invisible="parent.source != 'excel'"/>
+                                </list>
+                            </field>
+                            <button name="action_generate_periods" type="object" string="Regenerar períodos"
+                                    class="btn-link" invisible="state == 'approved'"
+                                    confirm="Se vuelven a generar los períodos restando años a la fecha de corte; se pierden los balances cargados. ¿Continuar?"/>
+                        </page>
+                        <page string="Estados" name="lines" invisible="state == 'draft'">
+                            <div class="text-muted mb-2">
+                                Período 1: <field name="period_1_label" class="oe_inline"/>
+                                <span invisible="period_count &lt; 2"> · Período 2: <field name="period_2_label" class="oe_inline"/></span>
+                                <span invisible="period_count &lt; 3"> · Período 3: <field name="period_3_label" class="oe_inline"/></span>
+                                · Cifras en la unidad de presentación del formato. Clic en una línea para ver sus cuentas.
+                            </div>
+                            <field name="line_ids" readonly="state == 'approved'">
+                                <list editable="bottom" create="0" delete="0" limit="500"
+                                      decoration-bf="style in ('bold', 'total')" decoration-muted="not visible">
+                                    <field name="statement_code" readonly="1"/>
+                                    <field name="statement_id" readonly="1" optional="hide"/>
+                                    <field name="name"/>
+                                    <field name="style" column_invisible="1"/>
+                                    <field name="line_type" column_invisible="1"/>
+                                    <field name="note_numbers" readonly="1"/>
+                                    <field name="display_1" readonly="1" invisible="line_type in ('title', 'blank')"/>
+                                    <field name="display_2" readonly="1" invisible="line_type in ('title', 'blank')" column_invisible="parent.period_count &lt; 2"/>
+                                    <field name="display_3" readonly="1" invisible="line_type in ('title', 'blank')" column_invisible="parent.period_count &lt; 3"/>
+                                    <field name="variation" readonly="1" optional="show" invisible="line_type in ('title', 'blank')" column_invisible="parent.period_count &lt; 2"/>
+                                    <field name="variation_pct" readonly="1" optional="show" invisible="line_type in ('title', 'blank')" column_invisible="parent.period_count &lt; 2"/>
+                                    <field name="visible" widget="boolean_toggle"/>
+                                    <button name="action_open_detail" type="object" icon="fa-search-plus" title="Ver cuentas"
+                                            invisible="line_type in ('title', 'blank', 'formula')"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Cambios en el patrimonio" name="equity" invisible="not equity_ids">
+                            <field name="equity_ids" readonly="1">
+                                <list limit="500">
+                                    <field name="period_label"/>
+                                    <field name="row_type"/>
+                                    <field name="column_label"/>
+                                    <field name="display"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Notas" name="notes" invisible="state == 'draft'">
+                            <field name="note_result_ids" readonly="state == 'approved'">
+                                <list create="0" delete="0" limit="200" decoration-muted="not visible">
+                                    <field name="display_number"/>
+                                    <field name="title"/>
+                                    <field name="note_type"/>
+                                    <field name="display_1"/>
+                                    <field name="display_2" column_invisible="parent.period_count &lt; 2"/>
+                                    <field name="variation_pct" column_invisible="parent.period_count &lt; 2" optional="show"/>
+                                    <field name="text_source" widget="badge"/>
+                                    <field name="locked" widget="boolean_toggle" readonly="1"/>
+                                    <field name="ai_outdated" optional="show"/>
+                                    <field name="visible"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Validaciones" name="issues" invisible="state == 'draft'">
+                            <field name="issue_ids" readonly="1">
+                                <list limit="200" decoration-danger="severity == 'error'" decoration-warning="severity == 'warning'"
+                                      decoration-success="severity == 'ok'">
+                                    <field name="severity" widget="badge" decoration-danger="severity == 'error'"
+                                           decoration-warning="severity == 'warning'" decoration-success="severity == 'ok'"/>
+                                    <field name="category"/>
+                                    <field name="name"/>
+                                    <field name="period_label"/>
+                                    <field name="account_code" optional="show"/>
+                                    <field name="amount" optional="show"/>
+                                    <field name="left_value" optional="hide"/>
+                                    <field name="right_value" optional="hide"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Balance homologado" name="balance" invisible="state == 'draft'">
+                            <field name="balance_ids" readonly="1">
+                                <list limit="500">
+                                    <field name="account_code"/>
+                                    <field name="account_name"/>
+                                    <field name="classification_id"/>
+                                    <field name="note_id"/>
+                                    <field name="detail" optional="show"/>
+                                    <field name="balance_1"/>
+                                    <field name="balance_2" column_invisible="parent.period_count &lt; 2"/>
+                                    <field name="balance_3" column_invisible="parent.period_count &lt; 3"/>
+                                    <field name="account_id" column_invisible="1"/>
+                                    <button name="action_open_move_lines" type="object" icon="fa-list" title="Ver apuntes"
+                                            invisible="not account_id"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_fs_report_search" model="ir.ui.view">
+        <field name="name">odone.fs.report.search</field>
+        <field name="model">odone.fs.report</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="template_id"/>
+                <field name="company_id"/>
+                <filter name="draft" string="Borrador" domain="[('state', '=', 'draft')]"/>
+                <filter name="calculated" string="Calculado" domain="[('state', '=', 'calculated')]"/>
+                <filter name="approved" string="Aprobado" domain="[('state', '=', 'approved')]"/>
+                <group>
+                    <filter name="group_template" string="Formato" context="{'group_by': 'template_id'}"/>
+                    <filter name="group_state" string="Estado" context="{'group_by': 'state'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_fs_report" model="ir.actions.act_window">
+        <field name="name">Estados financieros y notas</field>
+        <field name="res_model">odone.fs.report</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Genere su primer juego de estados financieros</p>
+            <p>Elija el formato, la fecha de corte y los comparativos, y pulse Calcular.</p>
+        </field>
+    </record>
+
+    <!-- Nota calculada -->
+
+    <record id="view_fs_report_note_form" model="ir.ui.view">
+        <field name="name">odone.fs.report.note.form</field>
+        <field name="model">odone.fs.report.note</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_ai_write" type="object" string="Redactar con IA" class="btn-primary"
+                            invisible="locked or not visible" groups="account.group_account_user,account.group_account_manager"/>
+                    <button name="action_ai_preview" type="object" string="Ver prompt" groups="account.group_account_user,account.group_account_manager"/>
+                    <button name="action_lock" type="object" string="Bloquear texto" invisible="locked"
+                            groups="account.group_account_user,account.group_account_manager"/>
+                    <button name="action_unlock" type="object" string="Desbloquear y volver al texto base"
+                            invisible="not locked" groups="account.group_account_user,account.group_account_manager"
+                            confirm="Se reemplaza el texto por el texto base. ¿Continuar?"/>
+                </header>
+                <sheet>
+                    <div class="alert alert-warning" role="alert" invisible="not ai_outdated">
+                        Las cifras de la nota cambiaron después de redactarla con IA: revise el texto o vuelva a redactarla.
+                    </div>
+                    <div class="oe_title">
+                        <h2>Nota <field name="display_number" readonly="1" class="oe_inline"/>. <field name="title" readonly="1" class="oe_inline"/></h2>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="note_type" readonly="1"/>
+                            <field name="referenced_in" readonly="1"/>
+                            <field name="visible" readonly="1"/>
+                        </group>
+                        <group>
+                            <field name="text_source" readonly="1"/>
+                            <field name="locked" readonly="1"/>
+                            <field name="ai_model" readonly="1" invisible="not ai_model"/>
+                            <field name="ai_outdated" invisible="1"/>
+                        </group>
+                    </group>
+                    <field name="text" placeholder="Texto de la nota. Al editarlo a mano queda bloqueado."/>
+                    <field name="detail_ids" readonly="1" invisible="note_type == 'narrative'">
+                        <list>
+                            <field name="name"/>
+                            <field name="display_1"/>
+                            <field name="display_2"/>
+                            <field name="display_3" optional="hide"/>
+                            <field name="variation"/>
+                            <field name="variation_pct"/>
+                        </list>
+                    </field>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <!-- Balance homologado (detalle de una línea) -->
+
+    <record id="view_fs_report_balance_list" model="ir.ui.view">
+        <field name="name">odone.fs.report.balance.list</field>
+        <field name="model">odone.fs.report.balance</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" delete="0">
+                <field name="account_code"/>
+                <field name="account_name"/>
+                <field name="classification_id"/>
+                <field name="note_id"/>
+                <field name="detail" optional="show"/>
+                <field name="balance_1" sum="Total"/>
+                <field name="balance_2" sum="Total"/>
+                <field name="balance_3" sum="Total" optional="hide"/>
+                <field name="natural_1" sum="Total" optional="hide"/>
+                <field name="natural_2" sum="Total" optional="hide"/>
+                <field name="account_id" column_invisible="1"/>
+                <button name="action_open_move_lines" type="object" icon="fa-list" title="Ver apuntes" invisible="not account_id"/>
+            </list>
+        </field>
+    </record>
+
+</odoo>

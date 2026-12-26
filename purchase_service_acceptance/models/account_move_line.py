@@ -9,11 +9,19 @@ class AccountMoveLine(models.Model):
     _inherit = 'account.move.line'
 
     @api.constrains('quantity', 'purchase_line_id')
+    def _constrains_service_acceptance_over_invoicing(self):
+        """Draft bills are NOT blocked here: a bill created from an uploaded
+        vendor PDF carries the quantities written on that PDF (e.g. the full
+        ordered quantity) and must be saved so the user can adjust it to what
+        has actually been accepted. The real gate is `account.move._post()`,
+        which calls `_check_service_acceptance_over_invoicing()` before the
+        bill can be validated. Only lines of already non-draft moves are
+        checked on save."""
+        self.filtered(lambda line: line.move_id.state != 'draft')._check_service_acceptance_over_invoicing()
+
     def _check_service_acceptance_over_invoicing(self):
         """Block a vendor bill/refund line for more Service quantity than has
-        actually been received through its Service Acceptance(s) so far —
-        checked as soon as the line is saved, even while the bill is still a
-        draft, not only when it gets posted.
+        actually been received through its Service Acceptance(s) so far.
 
         `purchase.order.line.qty_invoiced` already counts every non-cancelled
         invoice line (draft included, per native `_prepare_qty_invoiced`), so

@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <t t-name="agente_financiero.GfTabCash">
+        <div class="o_gf_tab o_gf_tab_cash">
+            <div t-if="!cash" class="alert alert-info">
+                <i class="fa fa-info-circle me-2" aria-hidden="true"/>
+                El flujo de caja se proyecta para la empresa completa: quita el filtro analítico para verlo.
+            </div>
+            <t t-else="">
+                <!-- Headline figures -->
+                <div class="o_gf_grid o_gf_grid_tiles mb-3">
+                    <div class="o_gf_tile o_gf_card card p-3">
+                        <div class="small text-muted">Saldo inicial (hoy)</div>
+                        <div class="o_gf_kpi_value" t-esc="short(cash.opening)" t-att-title="cash.opening_fmt"/>
+                    </div>
+                    <div class="o_gf_tile o_gf_card card p-3">
+                        <div class="small text-muted">Saldo al final de la semana 13</div>
+                        <div class="o_gf_kpi_value" t-esc="short(cash.weeks[cash.weeks.length - 1].closing)" t-att-title="cash.closing_fmt"/>
+                    </div>
+                    <div class="o_gf_tile o_gf_card card p-3" t-att-class="cash.first_below_min ? 'o_gf_zone_riesgo' : 'o_gf_zone_sana'">
+                        <div class="small text-muted">Semana más baja</div>
+                        <div class="o_gf_kpi_value" t-esc="cash.lowest and short(cash.lowest.closing)" t-att-title="cash.lowest and cash.lowest.closing_fmt"/>
+                        <div class="small" t-esc="cash.lowest and cash.lowest.label"/>
+                    </div>
+                    <div class="o_gf_tile o_gf_card card p-3" t-att-class="cash.doubtful ? 'o_gf_zone_atencion' : ''">
+                        <div class="small text-muted">Cartera dudosa (no se cuenta)</div>
+                        <div class="o_gf_kpi_value" t-esc="short(cash.doubtful)" t-att-title="cash.doubtful_fmt"/>
+                    </div>
+                </div>
+
+                <div t-if="cash.first_below_min" class="alert alert-danger d-flex gap-2 align-items-start">
+                    <i class="fa fa-exclamation-triangle mt-1" aria-hidden="true"/>
+                    <span>
+                        La caja baja del mínimo (<t t-esc="cash.min_cash_fmt"/>) desde la
+                        <b t-esc="cash.first_below_min"/>. Revisa cobros, pagos o una línea de crédito.
+                    </span>
+                </div>
+
+                <div class="o_gf_card card mb-3">
+                    <div class="card-body">
+                        <h2 class="o_gf_section_title">Entradas, salidas y saldo de caja por semana</h2>
+                        <p class="small text-muted mb-2">
+                            Las barras hacia arriba son dinero que entra y hacia abajo dinero que sale; la línea es el saldo al final de cada semana.
+                            <t t-if="hasEstimated">Las barras rayadas son estimadas.</t>
+                        </p>
+                        <GfChart option="option" height="400" symbol="symbol" ariaLabel="cash.closing_fmt"/>
+                    </div>
+                </div>
+
+                <div class="o_gf_card card">
+                    <div class="card-body">
+                        <h2 class="o_gf_section_title">Detalle semanal</h2>
+                        <div class="table-responsive o_gf_cash_table_wrapper">
+                            <table class="table table-sm table-hover o_gf_cash_table mb-1">
+                                <thead>
+                                    <tr>
+                                        <th scope="col" class="o_gf_sticky_col">Concepto</th>
+                                        <t t-foreach="weeks" t-as="week" t-key="week_index">
+                                            <th scope="col" class="text-end text-nowrap" t-att-class="{'text-danger': week.below_min}" t-esc="week.label"/>
+                                        </t>
+                                        <th scope="col" class="text-end">Total</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr class="o_gf_pl_subtotal">
+                                        <th scope="row" class="o_gf_sticky_col">Saldo inicial</th>
+                                        <t t-foreach="weeks" t-as="week" t-key="week_index">
+                                            <td class="text-end text-nowrap" t-esc="moneyAlways(week.opening)"/>
+                                        </t>
+                                        <td/>
+                                    </tr>
+                                    <t t-foreach="rows" t-as="row" t-key="row.code">
+                                        <tr t-att-class="{'o_gf_estimated': row.estimated}">
+                                            <th scope="row" class="o_gf_sticky_col fw-normal text-nowrap">
+                                                <span class="o_gf_legend_dot me-1" t-att-style="colorStyle(row.code)" aria-hidden="true"/>
+                                                <t t-esc="row.name"/><t t-if="row.estimated"> *</t>
+                                            </th>
+                                            <t t-foreach="row.values" t-as="value" t-key="value_index">
+                                                <td class="text-end text-nowrap" t-att-class="{'text-danger': value &lt; 0}" t-esc="money(value)"/>
+                                            </t>
+                                            <td class="text-end text-nowrap fw-semibold" t-esc="money(row.total)"/>
+                                        </tr>
+                                    </t>
+                                    <tr class="o_gf_pl_subtotal">
+                                        <th scope="row" class="o_gf_sticky_col">Total entradas</th>
+                                        <t t-foreach="weeks" t-as="week" t-key="week_index">
+                                            <td class="text-end text-nowrap" t-esc="money(week.inflows)"/>
+                                        </t>
+                                        <td class="text-end text-nowrap" t-esc="money(sum('inflows'))"/>
+                                    </tr>
+                                    <tr class="o_gf_pl_subtotal">
+                                        <th scope="row" class="o_gf_sticky_col">Total salidas</th>
+                                        <t t-foreach="weeks" t-as="week" t-key="week_index">
+                                            <td class="text-end text-nowrap text-danger" t-esc="money(week.outflows)"/>
+                                        </t>
+                                        <td class="text-end text-nowrap text-danger" t-esc="money(sum('outflows'))"/>
+                                    </tr>
+                                    <tr class="o_gf_pl_total">
+                                        <th scope="row" class="o_gf_sticky_col">Saldo final</th>
+                                        <t t-foreach="weeks" t-as="week" t-key="week_index">
+                                            <td class="text-end text-nowrap" t-att-class="{'o_gf_below_min': week.below_min}">
+                                                <i t-if="week.below_min" class="fa fa-exclamation-triangle me-1" title="Por debajo de la caja mínima" role="img" aria-label="Por debajo de la caja mínima"/>
+                                                <t t-esc="moneyAlways(week.closing)"/>
+                                            </td>
+                                        </t>
+                                        <td/>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <p t-if="hasEstimated" class="small text-muted fst-italic mb-1">
+                            * Línea estimada con el promedio de los últimos 3 meses (no viene de documentos registrados).
+                        </p>
+                        <p t-if="cash.note" class="small text-muted mb-0" t-esc="cash.note"/>
+                        <p t-if="props.expert and (cash.dso or cash.dpo)" class="small text-muted mb-0">
+                            Días de cobro usados: <t t-esc="cash.dso"/> · días de pago: <t t-esc="cash.dpo"/>.
+                        </p>
+                    </div>
+                </div>
+            </t>
+        </div>
+    </t>
+
+</templates>

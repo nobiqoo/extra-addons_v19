@@ -1,0 +1,198 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="odone_ai_offer.OfferStudio">
+        <div class="o_offer_studio d-flex flex-column h-100">
+            <div class="o_os_top d-flex align-items-center gap-2 px-3 py-2 border-bottom bg-view">
+                <div class="me-auto">
+                    <div class="fw-bold fs-5" t-esc="data.name"/>
+                    <div class="text-muted small">
+                        <t t-esc="data.partner"/>
+                        <t t-if="data.version"> · <t t-esc="data.version.name"/></t>
+                        <t t-if="data.totals"> · Subtotal <b t-esc="data.totals.subtotal"/> · Total con IVA <b t-esc="data.totals.total"/></t>
+                        <t t-if="data.sale_order"> · <a href="#" t-on-click.prevent="openOrder" t-esc="data.sale_order.name"/></t>
+                        <t t-if="data.lead"> · <a href="#" t-on-click.prevent="openLead"><i class="fa fa-star-o me-1"/><t t-esc="data.lead.stage"/> <t t-esc="data.lead.probability"/>%</a></t>
+                    </div>
+                </div>
+                <div class="input-group input-group-sm w-auto">
+                    <select class="form-select form-select-sm" t-on-change="setDesign" title="Diseño base: cambia colores, letra y estilo al instante">
+                        <t t-foreach="data.designs" t-as="ds" t-key="ds.id">
+                            <option t-att-value="ds.id" t-att-selected="ds.id === data.design_id" t-esc="ds.name"/>
+                        </t>
+                    </select>
+                    <button class="btn btn-secondary" title="Rearmar la propuesta con este diseño (orden, tipos de página y tono)"
+                            t-on-click="rebuildWithDesign" t-att-disabled="state.busy"><i class="fa fa-magic"/></button>
+                </div>
+                <div class="position-relative">
+                    <button t-attf-class="btn btn-sm #{reviewCount ? 'btn-warning' : 'btn-secondary'}" title="Qué le falta a la propuesta"
+                            t-on-click="() => { this.state.showReview = !this.state.showReview; this.state.showVersions = false; }">
+                        <i t-attf-class="fa #{reviewCount ? 'fa-exclamation-triangle' : 'fa-check-circle'} me-1"/>Revisión<t t-if="reviewCount"> (<t t-esc="reviewCount"/>)</t>
+                    </button>
+                    <div t-if="state.showReview" class="o_os_versions shadow border bg-view">
+                        <div t-if="!data.review.length" class="px-3 py-2 text-success"><i class="fa fa-check me-1"/>La propuesta está completa.</div>
+                        <t t-foreach="data.review" t-as="r" t-key="r_index">
+                            <div class="o_os_version px-3 py-2 border-bottom d-flex gap-2">
+                                <i t-attf-class="fa mt-1 #{r.level === 'danger' ? 'fa-times-circle text-danger' : r.level === 'warning' ? 'fa-exclamation-triangle text-warning' : 'fa-info-circle text-info'}"/>
+                                <div class="me-auto small" t-esc="r.text"/>
+                                <a t-if="r.page" href="#" class="small text-nowrap" t-on-click.prevent="() => this.jumpToPage(r.page)">Pág. <t t-esc="r.page"/></a>
+                            </div>
+                        </t>
+                    </div>
+                </div>
+                <div class="position-relative">
+                    <button class="btn btn-sm btn-secondary" t-on-click="() => { this.state.showVersions = !this.state.showVersions; this.state.showReview = false; }">
+                        <i class="fa fa-history me-1"/>Versiones (<t t-esc="data.versions.length"/>)
+                    </button>
+                    <div t-if="state.showVersions" class="o_os_versions shadow border bg-view">
+                        <t t-foreach="data.versions" t-as="v" t-key="v.id">
+                            <div class="o_os_version px-3 py-2 border-bottom" t-att-class="{'bg-100': data.version and v.id === data.version.id}">
+                                <div class="d-flex">
+                                    <b class="me-auto" t-esc="v.name"/>
+                                    <a t-if="!(data.version and v.id === data.version.id)" href="#" t-on-click.prevent="() => this.restore(v.id)">Restaurar</a>
+                                    <span t-else="" class="badge text-bg-primary">Actual</span>
+                                </div>
+                                <div class="small text-muted" t-esc="v.summary"/>
+                            </div>
+                        </t>
+                    </div>
+                </div>
+                <button class="btn btn-sm btn-secondary" title="Deshacer el último cambio" t-on-click="undo" t-att-disabled="state.busy or data.versions.length &lt; 2"><i class="fa fa-undo"/></button>
+                <button class="btn btn-sm btn-secondary" t-on-click="downloadPdf"><i class="fa fa-file-pdf-o me-1"/>PDF</button>
+                <button class="btn btn-sm btn-secondary" t-on-click="openForm"><i class="fa fa-list me-1"/>Ficha</button>
+                <button t-if="data.state !== 'sold'" class="btn btn-sm btn-primary" t-on-click="applyToOrder" t-att-disabled="state.busy">
+                    <i class="fa fa-cart-plus me-1"/>Agregar a la oferta
+                </button>
+                <button t-else="" class="btn btn-sm btn-success" t-on-click="openOrder">
+                    <i class="fa fa-check me-1"/>Venta <t t-esc="data.sale_order.name"/>
+                </button>
+            </div>
+            <div class="o_os_body d-flex flex-grow-1 overflow-hidden">
+                <div class="o_os_chat d-flex flex-column border-end bg-view">
+                    <div class="o_os_messages flex-grow-1 overflow-auto p-3" t-ref="chat">
+                        <div t-if="!data.messages.length" class="text-muted small mb-3">
+                            Cuéntale al agente qué necesita el cliente, carga el RFP o las notas del levantamiento (📎) o háblale (🎙 Modo voz).
+                            Puedes pedirle cambios por número de página («en la página 9…») o tocar un elemento del PDF y decir «cambia esto».
+                        </div>
+                        <t t-foreach="data.messages" t-as="m" t-key="m.id">
+                            <div t-attf-class="o_os_msg o_os_msg_#{m.role} mb-2">
+                                <div class="o_os_bubble" t-esc="m.body"/>
+                                <div t-if="m.changes" class="o_os_changes small mt-1">
+                                    <t t-foreach="m.changes.split('\n')" t-as="ln" t-key="ln_index">
+                                        <div t-if="!ln.startsWith('Página')"><i class="fa fa-pencil me-1 text-muted"/><t t-esc="ln"/></div>
+                                    </t>
+                                </div>
+                                <div t-if="m.version" class="small text-muted mt-1">
+                                    <i class="fa fa-code-fork me-1"/>Generó la <t t-esc="m.version"/>
+                                    <a t-if="m.focus_page" href="#" class="ms-2" t-on-click.prevent="() => this.jumpToPage(m.focus_page)"><i class="fa fa-eye me-1"/>Ver página <t t-esc="m.focus_page"/></a>
+                                </div>
+                                <div t-if="m.pending" class="d-flex gap-1 mt-1">
+                                    <button class="btn btn-sm btn-warning" t-on-click="() => this.applyPending(m.id)" t-att-disabled="state.busy"><i class="fa fa-check me-1"/>Sí, aplícalo</button>
+                                    <button class="btn btn-sm btn-light border" t-on-click="() => this.discardPending(m.id)">Descartar</button>
+                                </div>
+                                <div t-if="m.followup and ['pending', 'scheduled', 'failed'].includes(m.followup.state)" class="d-flex gap-1 mt-1">
+                                    <button class="btn btn-sm btn-success" t-on-click="() => this.followupOp(m.followup.id, 'send')"><i class="fa fa-whatsapp me-1"/>Aprobar y enviar</button>
+                                    <button class="btn btn-sm btn-light border" t-on-click="() => this.followupOp(m.followup.id, 'redraft')"><i class="fa fa-magic me-1"/>Otra redacción</button>
+                                    <button class="btn btn-sm btn-light border" t-on-click="() => this.followupOp(m.followup.id, 'cancel')">Cancelar</button>
+                                </div>
+                                <button t-if="m.email" class="btn btn-sm btn-primary mt-1 align-self-start" t-on-click="() => this.openEmail(m.id)">
+                                    <i class="fa fa-envelope me-1"/>Revisar y enviar correo
+                                </button>
+                            </div>
+                        </t>
+                        <div t-if="state.busy" class="o_os_msg o_os_msg_assistant mb-2">
+                            <div class="o_os_bubble text-muted"><i class="fa fa-circle-o-notch fa-spin me-2"/>El agente está trabajando en la oferta…</div>
+                        </div>
+                    </div>
+                    <div t-if="data.inputs.length" class="px-3 pt-2 d-flex flex-wrap gap-1">
+                        <t t-foreach="data.inputs" t-as="att" t-key="att.id">
+                            <span class="badge text-bg-light border"><i class="fa fa-paperclip me-1"/><t t-esc="att.name"/>
+                                <a href="#" class="ms-1" t-on-click.prevent="() => this.removeInput(att.id)">×</a></span>
+                        </t>
+                    </div>
+                    <div t-if="state.selection" class="px-3 pt-2">
+                        <span class="badge text-bg-warning o_os_sel">
+                            <i class="fa fa-hand-pointer-o me-1"/>Seleccionado (pág. <t t-esc="state.selection.page"/>): <t t-esc="state.selection.label"/>
+                            <a href="#" class="ms-1 text-dark" title="Quitar selección" t-on-click.prevent="clearSelection">×</a>
+                        </span>
+                    </div>
+
+                    <!-- MODO VOZ: conversación continua para cambiar el PDF hablando -->
+                    <div t-if="state.voiceMode" class="o_os_voice p-3 border-top">
+                        <div class="d-flex align-items-center gap-3">
+                            <button t-attf-class="o_os_mic btn rounded-circle #{state.phase}" t-on-click="micClick"
+                                    t-att-title="state.listening ? 'Terminar la frase' : 'Hablar'">
+                                <i t-attf-class="fa fa-2x #{state.phase === 'thinking' or state.phase === 'transcribing' ? 'fa-circle-o-notch fa-spin' : state.phase === 'speaking' ? 'fa-volume-up' : 'fa-microphone'}"/>
+                            </button>
+                            <div class="flex-grow-1 overflow-hidden">
+                                <div class="fw-bold" t-esc="phaseLabel"/>
+                                <div t-if="state.listening and useServerVoice" class="o_os_level mt-1"><div t-attf-style="width:#{Math.round(state.level * 100)}%;"/></div>
+                                <div class="small text-muted text-truncate">
+                                    <t t-if="state.heard or state.interim"><t t-esc="state.heard"/> <i t-esc="state.interim"/></t>
+                                    <t t-elif="state.lastHeard">Dijiste: «<t t-esc="state.lastHeard"/>»</t>
+                                    <t t-else="">Viendo la página <t t-esc="state.currentPage"/> de <t t-esc="data.page_count"/></t>
+                                </div>
+                            </div>
+                            <button t-if="state.speaking" class="btn btn-sm btn-light border" title="Callar" t-on-click="() => this.runCommand({type: 'stop'})"><i class="fa fa-stop"/></button>
+                            <button class="btn btn-sm btn-light border" title="Salir del modo voz" t-on-click="toggleVoiceMode"><i class="fa fa-times"/></button>
+                        </div>
+                        <div class="d-flex flex-wrap gap-1 mt-2">
+                            <span t-foreach="voiceHints" t-as="h" t-key="h_index" class="badge text-bg-light border fw-normal" t-esc="h"/>
+                        </div>
+                    </div>
+
+                    <t t-else="">
+                        <div class="px-3 pt-2 d-flex flex-wrap gap-1" t-if="!state.input and (state.showIdeas or !data.messages.length)">
+                            <t t-foreach="suggestions" t-as="sg" t-key="sg_index">
+                                <button class="btn btn-sm btn-light border o_os_chip" t-on-click="() => this.useSuggestion(sg)" t-esc="sg"/>
+                            </t>
+                        </div>
+                        <div class="p-3">
+                            <div class="o_os_composer border rounded p-2" t-att-class="{'o_os_listening': state.listening}">
+                                <textarea t-ref="input" class="form-control border-0 shadow-none" rows="3"
+                                          t-model="state.input" t-on-keydown="onKeydown"
+                                          placeholder="Pídele algo al agente… (Enter para enviar, Shift+Enter nueva línea)"/>
+                                <div t-if="state.interim" class="small text-muted px-2" t-esc="state.interim"/>
+                                <div class="d-flex align-items-center gap-2 mt-1">
+                                    <input type="file" class="d-none" t-ref="file" multiple="multiple" t-on-change="onFile"
+                                           accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.md,.csv,.json"/>
+                                    <button class="btn btn-sm btn-light" title="Cargar insumos (RFP, notas, imágenes)" t-on-click="openFile"><i class="fa fa-paperclip"/></button>
+                                    <button class="btn btn-sm btn-light" title="Ideas de instrucciones" t-on-click="() => this.state.showIdeas = !this.state.showIdeas"><i class="fa fa-lightbulb-o"/></button>
+                                    <button t-if="voiceSupported" t-attf-class="btn btn-sm #{state.listening ? 'btn-danger' : 'btn-light'}"
+                                            title="Dictar por voz" t-on-click="toggleVoice">
+                                        <i t-attf-class="fa #{state.listening ? 'fa-stop' : 'fa-microphone'}"/>
+                                        <span t-if="state.listening" class="ms-1">Escuchando…</span>
+                                    </button>
+                                    <button t-if="ttsSupported or data.voice.tts" t-attf-class="btn btn-sm #{state.speakReplies ? 'btn-secondary' : 'btn-light'}"
+                                            title="El agente responde en voz alta" t-on-click="toggleSpeak">
+                                        <i t-attf-class="fa #{state.speakReplies ? 'fa-volume-up' : 'fa-volume-off'}"/>
+                                    </button>
+                                    <button t-if="voiceSupported" class="btn btn-sm btn-success"
+                                            title="Modo voz: hablas, el agente cambia el PDF, te responde y vuelve a escuchar" t-on-click="toggleVoiceMode">
+                                        <i class="fa fa-headphones me-1"/>Modo voz
+                                    </button>
+                                    <span class="ms-auto small text-muted" t-if="!voiceSupported">Voz: use Chrome o Edge, o configure la voz en el servidor</span>
+                                    <span class="ms-auto" t-if="voiceSupported"/>
+                                    <button class="btn btn-sm btn-primary" t-on-click="() => this.send()" t-att-disabled="state.busy or !state.input.trim()">
+                                        <i class="fa fa-paper-plane me-1"/>Enviar
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </t>
+                </div>
+                <div class="o_os_preview flex-grow-1 d-flex flex-column">
+                    <div class="d-flex align-items-center gap-2 px-3 py-1 small text-muted border-bottom">
+                        <span class="me-auto text-truncate">Vista previa <t t-if="data.version">— <t t-esc="data.version.name"/>: <t t-esc="data.version.summary"/></t></span>
+                        <span class="text-nowrap">
+                            <a href="#" t-on-click.prevent="prevPage" title="Página anterior"><i class="fa fa-chevron-left"/></a>
+                            <span class="mx-1">Página <b t-esc="state.currentPage"/> de <t t-esc="data.page_count"/></span>
+                            <a href="#" t-on-click.prevent="nextPage" title="Página siguiente"><i class="fa fa-chevron-right"/></a>
+                        </span>
+                        <span class="text-nowrap d-none d-xl-inline">· Toca un elemento para seleccionarlo</span>
+                        <a href="#" class="text-nowrap" t-on-click.prevent="refreshPreview"><i class="fa fa-refresh me-1"/>Actualizar</a>
+                    </div>
+                    <iframe t-ref="frame" class="flex-grow-1 border-0 w-100" t-att-src="previewUrl" t-key="state.previewKey" t-on-load="onPreviewLoad"/>
+                </div>
+            </div>
+        </div>
+    </t>
+</templates>

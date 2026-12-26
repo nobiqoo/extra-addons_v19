@@ -115,16 +115,33 @@ class ClassListReport(models.AbstractModel):
         consolidated = self.env['wk.school.colombo.grade.consolidated'].browse(docids)
         variant = data.get('variant', 'all')
         cut = data.get('cut') or 'final'
-        lines = consolidated.line_ids
-        if variant == 'pass':
-            lines = lines.filtered(lambda l: l.result == 'pass')
-        elif variant == 'fail':
-            lines = lines.filtered(lambda l: l.result == 'fail')
+        # Sesión 3 Colombo, punto 2: el PDF puede traer varias clases, cada
+        # una en su propia página con sus estudiantes, su corte y las
+        # observaciones que se hicieron en esa clase.
+        lines_by_doc, cut_by_doc, obs_by_doc = {}, {}, {}
+        Observation = self.env['wk.school.colombo.observation']
+        for doc in consolidated:
+            lines = doc.line_ids
+            if variant == 'pass':
+                lines = lines.filtered(lambda l: l.result == 'pass')
+            elif variant == 'fail':
+                lines = lines.filtered(lambda l: l.result == 'fail')
+            lines_by_doc[doc.id] = lines.sorted(key=lambda l: l.student_id.name or '')
+            cut_by_doc[doc.id] = cut if doc.cuts_count == '2' else 'final'
+            texts = {}
+            for obs in Observation.search(
+                    [('school_class_id', '=', doc.populate_class_id.id),
+                     ('student_id', 'in', lines.student_id.ids)],
+                    order='create_date asc'):
+                texts.setdefault(obs.student_id.id, []).append(obs.comment)
+            obs_by_doc[doc.id] = {k: ' | '.join(v) for k, v in texts.items()}
         return {
             'doc_ids': docids,
             'doc_model': 'wk.school.colombo.grade.consolidated',
             'docs': consolidated,
-            'wk_lines': lines.sorted(key=lambda l: l.student_id.name or ''),
+            'wk_lines_by_doc': lines_by_doc,
+            'wk_cut_by_doc': cut_by_doc,
+            'wk_obs_by_doc': obs_by_doc,
             'wk_variant': variant,
             'wk_cut': cut,
             'wk_show_grades': bool(data.get('show_grades')),

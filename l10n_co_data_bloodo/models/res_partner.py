@@ -184,7 +184,12 @@ class ResPartner(models.Model):
             return super(ResPartner, self)._check_vat(validation=validation)
         else:
             return True
-    
+
+    def format_vat_co(self, vat):
+        """The NIT is kept without its DV, which has its own field: base_vat takes the last digit
+        as the DV and leaves 860014918 as 86001491-8."""
+        return vat
+
     @api.model
     def find_or_create(self, email, assert_valid_email=False):
         """ Override to use the email_normalized field. """

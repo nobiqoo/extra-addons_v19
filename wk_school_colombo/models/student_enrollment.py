@@ -43,6 +43,30 @@ class StudentEnrollment(models.Model):
     # en vez de company_id.
     sede_id = fields.Many2one('wk.school.colombo.sede', string="Sede")
 
+    # Sesión 12-nov-2026: "Programa" es la Modalidad (catálogo
+    # models/class_modality.py) con otra etiqueta. Sirve para filtrar el Nivel:
+    # el formulario solo ofrece los niveles ligados al programa elegido
+    # (wk.school.grade.modality_ids). Al elegir un Nivel que tiene un único
+    # programa, este se completa solo.
+    modality_id = fields.Many2one(
+        'wk.school.colombo.class.modality', string="Programa",
+        compute='_compute_modality_id', store=True, readonly=False,
+        index='btree_not_null')
+
+    @api.depends('grade_id')
+    def _compute_modality_id(self):
+        for rec in self:
+            modalities = rec.grade_id.modality_ids
+            if rec.grade_id and rec.modality_id not in modalities:
+                rec.modality_id = modalities if len(modalities) == 1 else False
+
+    @api.onchange('modality_id')
+    def _onchange_modality_id_clear_grade(self):
+        """Al cambiar de Programa se limpia un Nivel que ya no corresponde."""
+        if (self.modality_id and self.grade_id
+                and self.modality_id not in self.grade_id.modality_ids):
+            self.grade_id = False
+
     # Tarea 12451 (Certificados académicos): igual que Sede, es un campo
     # propio de la inscripción (no se copia automáticamente desde la
     # solicitud): el usuario autorizado lo diligencia aquí.
@@ -100,7 +124,52 @@ class StudentEnrollment(models.Model):
     # lógica original (no se repite código), solo se amplía de qué depende.
     @api.depends('fee_slip_ids.total_amount')
     def _compute_fee_amount(self):
-        return super()._compute_fee_amount()
+        res = super()._compute_fee_amount()
+        self._wk_schedule_auto_complete()
+        return res
+
+    # Ajustes nov-2026: la Inscripción pasa sola a "Completed" cuando ya
+    # tiene resultado académico (Aprobado / No aprobado) y el pago está
+    # completo. Solo cambia la Inscripción: la Clase ofertada no se cierra
+    # (la institución no cierra sus clases). Ambos valores son campos
+    # calculados almacenados, así que no se escribe el estado desde dentro del
+    # cálculo: se difiere a la fase previa al commit de la transacción.
+    def _wk_schedule_auto_complete(self):
+        ids = self.env.cr.precommit.data.setdefault(
+            'wk_enrollment_auto_complete', set())
+        pending_registration = not ids
+        ids.update(i for i in self.ids if isinstance(i, int))
+        if pending_registration:
+            env = self.env
+
+            def _auto_complete():
+                pending = env.cr.precommit.data.pop(
+                    'wk_enrollment_auto_complete', set())
+                env['student.enrollment'].browse(
+                    list(pending))._wk_auto_complete_if_done()
+
+            self.env.cr.precommit.add(_auto_complete)
+
+    @api.model
+    def _cron_auto_complete_enrollments(self):
+        """Respaldo diario: cubre inscripciones que ya cumplían la condición
+        antes de este ajuste o cuyo cambio no pasó por el cálculo."""
+        self.search([
+            ('state', '=', 'progress'),
+            ('academic_result', 'in', ('approved', 'failed')),
+            ('fee_status', '=', 'fully'),
+        ])._wk_auto_complete_if_done()
+
+    def _wk_auto_complete_if_done(self):
+        """Pasa a Completed las inscripciones En curso con resultado
+        académico definido y recibos completamente pagados."""
+        done = self.sudo().exists().filtered(
+            lambda e: e.state == 'progress'
+            and e.academic_result in ('approved', 'failed')
+            and e.fee_status == 'fully')
+        if done:
+            done.complete_enrollment()
+        return done
 
     @api.depends('student_id.enrollment_ids')
     def _compute_enrollment_history_count(self):
@@ -169,6 +238,7 @@ class StudentEnrollment(models.Model):
                 enrollment.academic_result = 'approved'
             else:
                 enrollment.academic_result = 'failed'
+        self._wk_schedule_auto_complete()
 
     def _wk_subject_academic_status(self, subject):
         """True aprueba, False reprueba, None pendiente, para una Materia.
@@ -246,8 +316,26 @@ class StudentEnrollment(models.Model):
             'execution_type': execution_type,
         })
 
+    @api.onchange('student_id')
+    def _onchange_student_restriction_warning(self):
+        """Alerta inmediata al elegir un estudiante con restricción o retirado
+        (ajustes nov-2026); la validación firme está en create/confirmación."""
+        student = self.student_id
+        if student and (student.is_restricted
+                        or student.academic_status == 'withdrawn'):
+            try:
+                student._wk_check_student_restriction()
+            except UserError as error:
+                return {'warning': {
+                    'title': _("Estudiante no matriculable"),
+                    'message': str(error.args[0]),
+                }}
+
     @api.model_create_multi
     def create(self, vals_list):
+        students = self.env['student.student'].browse(
+            [vals['student_id'] for vals in vals_list if vals.get('student_id')])
+        students._wk_check_student_restriction()
         enrollments = super().create(vals_list)
         for enrollment in enrollments:
             application = enrollment.application_form_id
@@ -391,6 +479,7 @@ class StudentEnrollment(models.Model):
         alguna inscripción no estaba en borrador- para no consumir números de
         la secuencia en una confirmación que no llegó a producirse.
         """
+        self.student_id._wk_check_student_restriction()
         if not self._allow_multiple_active_enrollments():
             result = super().confirm_enrollment()
             self._assign_enrollment_number()
@@ -448,16 +537,44 @@ class StudentEnrollment(models.Model):
         quede a medias; con el parámetro desactivado se delega en el original.
         """
         if not self._allow_multiple_active_enrollments():
-            return super().reset_enrollment()
+            res = super().reset_enrollment()
+        else:
+            for obj in self:
+                if obj.state == 'complete':
+                    if obj._get_active_enrollment_in_grade():
+                        raise ValidationError(obj._duplicate_enrollment_message())
+                    obj.state = 'progress'
+                else:
+                    obj.state = 'draft'
+            res = True
+        self._wk_sync_subject_state()
+        return res
 
-        for obj in self:
-            if obj.state == 'complete':
-                if obj._get_active_enrollment_in_grade():
-                    raise ValidationError(obj._duplicate_enrollment_message())
-                obj.state = 'progress'
+    def complete_enrollment(self):
+        """Botón "Completo": además de la inscripción, marca sus asignaturas
+        como Completado, para que la pestaña Asignaturas no siga diciendo
+        "En curso" en una inscripción ya finalizada (ajustes nov-2026)."""
+        res = super().complete_enrollment()
+        self._wk_sync_subject_state()
+        return res
+
+    def _wk_sync_subject_state(self):
+        """Alinea el estado de las asignaturas con el de la inscripción.
+
+        El estado de la asignatura (``wk.student.subjects.state``) solo se
+        muestra -pestaña Asignaturas, portal y Consolidado-, ninguna lógica
+        depende de él. Completado si la inscripción está Completada; En curso
+        si volvió a En curso con Reiniciar.
+        """
+        for enrollment in self.sudo():
+            if enrollment.state == 'complete':
+                target = 'complete'
+            elif enrollment.state == 'progress':
+                target = 'progress'
             else:
-                obj.state = 'draft'
-        return True
+                continue
+            enrollment.student_subject_ids.filtered(
+                lambda s: s.state != target).write({'state': target})
 
     def promote_enrollment(self):
         for record in self:

@@ -44,7 +44,6 @@
                         </group>
                         <group>
                             <field name="usage_percentage" widget="progressbar"/>
-                            <field name="ref_id" invisible="1"/>
                         </group>
                     </group>
 
@@ -53,7 +52,7 @@
                         <div class="col-3">
                             <div class="card border-info">
                                 <div class="card-header text-center bg-info text-white">
-                                    <strong>Tamaño Total</strong>
+                                    <strong>Total Local (BD + Filestore)</strong>
                                 </div>
                                 <div class="card-body text-center">
                                     <h3><field name="total_size_gb" widget="float" options="{'precision': 2}"/> GB</h3>
@@ -68,7 +67,7 @@
                                 </div>
                                 <div class="card-body text-center">
                                     <h3><field name="database_size" widget="float" options="{'precision': 2}"/> MB</h3>
-                                    <span class="text-muted"><field name="table_count"/> tablas</span>
+                                    <span class="text-muted">PostgreSQL</span>
                                 </div>
                             </div>
                         </div>
@@ -79,18 +78,18 @@
                                 </div>
                                 <div class="card-body text-center">
                                     <h3><field name="filestore_size" widget="float" options="{'precision': 2}"/> MB</h3>
-                                    <span class="text-muted"><field name="total_attachments"/> adjuntos</span>
+                                    <span class="text-muted"><field name="attachments_store_count"/> adjuntos</span>
                                 </div>
                             </div>
                         </div>
                         <div class="col-3">
                             <div class="card border-warning">
                                 <div class="card-header text-center bg-warning">
-                                    <strong>Adjuntos en DB</strong>
+                                    <strong>Almacenamiento Externo</strong>
                                 </div>
                                 <div class="card-body text-center">
-                                    <h3><field name="attachments_db_size" widget="float" options="{'precision': 2}"/> MB</h3>
-                                    <span class="text-muted">Usar filestore</span>
+                                    <h3><field name="attachments_external_size" widget="float" options="{'precision': 2}"/> MB</h3>
+                                    <span class="text-muted"><field name="attachments_external_count"/> adjuntos · <field name="external_percentage" widget="float" options="{'precision': 1}"/>% de los adjuntos</span>
                                 </div>
                             </div>
                         </div>
@@ -100,19 +99,69 @@
                         <!-- Pestaña: Resumen -->
                         <page string="Resumen" name="summary">
                             <group>
-                                <group string="Almacenamiento">
+                                <group string="Almacenamiento local (cuenta para el límite)">
                                     <field name="database_size"/>
                                     <field name="filestore_size"/>
-                                    <field name="attachments_store_size"/>
-                                    <field name="attachments_db_size"/>
                                     <field name="total_size"/>
                                     <field name="total_size_gb"/>
+                                    <field name="grand_total_size"/>
                                 </group>
-                                <group string="Adjuntos">
+                                <group string="Adjuntos por tipo de almacenamiento">
                                     <field name="total_attachments"/>
+                                    <label for="attachments_store_size"/>
+                                    <div class="o_row">
+                                        <field name="attachments_store_size" nolabel="1"/><span>MB en</span>
+                                        <field name="attachments_store_count" nolabel="1"/><span>adjuntos</span>
+                                    </div>
+                                    <label for="attachments_db_size"/>
+                                    <div class="o_row">
+                                        <field name="attachments_db_size" nolabel="1"/><span>MB en</span>
+                                        <field name="attachments_db_count" nolabel="1"/><span>adjuntos</span>
+                                    </div>
+                                    <label for="attachments_external_size"/>
+                                    <div class="o_row">
+                                        <field name="attachments_external_size" nolabel="1"/><span>MB en</span>
+                                        <field name="attachments_external_count" nolabel="1"/><span>adjuntos</span>
+                                    </div>
+                                    <field name="external_percentage"/>
+                                    <field name="filestore_orphan_size"
+                                           decoration-warning="filestore_orphan_size &gt; 1024"/>
+                                    <field name="has_storage_breakdown"/>
+                                </group>
+                                <group string="Crecimiento">
+                                    <field name="daily_growth_rate" string="Crecimiento local (MB/día)"/>
+                                    <label for="growth_percentage"/>
+                                    <div class="o_row">
+                                        <field name="growth_percentage" nolabel="1"/><span>% diario</span>
+                                    </div>
+                                    <field name="database_daily_growth"/>
+                                    <field name="filestore_daily_growth"/>
+                                    <field name="external_daily_growth"/>
+                                    <field name="projected_full_date"/>
+                                    <field name="has_detail"/>
                                 </group>
                             </group>
                             <field name="note" placeholder="Notas adicionales..." readonly="state != 'draft'"/>
+                        </page>
+
+                        <!-- Pestaña: Detalle por Almacenamiento -->
+                        <page string="Por Almacenamiento" name="storage_details" invisible="not has_storage_breakdown">
+                            <field name="storage_line_ids" readonly="1">
+                                <list string="Almacenamiento">
+                                    <field name="storage_kind" widget="badge"
+                                           decoration-info="storage_kind == 'filestore'"
+                                           decoration-warning="storage_kind == 'db'"
+                                           decoration-success="storage_kind == 'external'"/>
+                                    <field name="storage_name"/>
+                                    <field name="protocol" optional="show"/>
+                                    <field name="attachment_count" sum="Total"/>
+                                    <field name="file_count" sum="Total" optional="show"/>
+                                    <field name="total_size" sum="Total"/>
+                                    <field name="logical_size" sum="Total" optional="hide"/>
+                                    <field name="size_percentage" widget="percentage"/>
+                                    <button name="action_open_attachments" type="object" icon="fa-paperclip" title="Ver adjuntos actuales de este almacenamiento"/>
+                                </list>
+                            </field>
                         </page>
 
                         <!-- Pestaña: Detalle por Tabla -->
@@ -123,9 +172,9 @@
                                     <field name="model_name"/>
                                     <field name="model_description"/>
                                     <field name="row_count" sum="Total Registros"/>
-                                    <field name="row_count_formatted"/>
                                     <field name="table_size" sum="Total" optional="show"/>
                                     <field name="index_size" sum="Total" optional="show"/>
+                                    <field name="toast_size" sum="Total" optional="show"/>
                                     <field name="total_size" sum="Total"/>
                                     <field name="size_percentage" widget="percentage" sum="Total" optional="show"/>
                                     <field name="category" optional="show"/>
@@ -141,7 +190,12 @@
                                     <field name="model_description"/>
                                     <field name="file_type"/>
                                     <field name="total_size" sum="Total tamaño"/>
+                                    <field name="filestore_size" sum="Total" optional="show"/>
+                                    <field name="external_size" sum="Total" optional="show"/>
+                                    <field name="db_size" sum="Total" optional="hide"/>
                                     <field name="attachment_count" sum="Total"/>
+                                    <button name="action_open_attachment" type="object" icon="fa-paperclip" title="Ver adjuntos de esta línea"/>
+                                    <button name="action_open_documents" type="object" icon="fa-file-text-o" title="Ver documentos que tienen estos adjuntos"/>
                                 </list>
                             </field>
                         </page>
@@ -153,6 +207,7 @@
                                     <field name="name"/>
                                     <field name="file_size"/>
                                     <field name="storage_type"/>
+                                    <field name="storage_code" optional="show"/>
                                     <field name="res_model"/>
                                     <field name="mimetype"/>
                                     <field name="file_category"/>
@@ -177,16 +232,25 @@
         <field name="model">storage.analysis</field>
         <field name="arch" type="xml">
             <list string="Análisis de Almacenamiento" decoration-success="alert_level == 'normal'" decoration-warning="alert_level == 'warning'" decoration-danger="alert_level == 'critical'">
-                <field name="ref_id" invisible="1"/>
                 <field name="name"/>
                 <field name="analysis_date"/>
                 <field name="database_size" sum="Total"/>
                 <field name="filestore_size" sum="Total"/>
                 <field name="total_size" sum="Total"/>
+                <field name="attachments_external_size" optional="show"/>
+                <field name="grand_total_size" optional="hide"/>
+                <field name="external_percentage" optional="hide"/>
+                <field name="filestore_orphan_size" optional="hide"/>
                 <field name="total_attachments" sum="Total"/>
                     <field name="state" widget="badge" decoration-muted="state == 'draft'" decoration-info="state == 'running'" decoration-success="state == 'done'" decoration-danger="state == 'error'"/>
                 <field name="alert_level" widget="badge" optional="show"/>
                 <field name="usage_percentage" widget="progressbar" optional="show"/>
+                <field name="daily_growth_rate" optional="show"/>
+                <field name="filestore_daily_growth" optional="hide"/>
+                <field name="external_daily_growth" optional="hide"/>
+                <field name="growth_percentage" string="Crec. diario (%)" optional="show"/>
+                <field name="projected_full_date" optional="show"/>
+                <field name="has_detail" optional="hide"/>
                 <field name="is_latest" widget="boolean" optional="show"/>
             </list>
         </field>
@@ -204,14 +268,18 @@
                 <field name="analysis_date"/>
                 <filter name="draft" string="Borrador" domain="[('state', '=', 'draft')]"/>
                 <filter name="running" string="En Ejecución" domain="[('state', '=', 'running')]"/>
-                <filter name="done" string="Completados" domain="[('state', '=', 'done')]"/>
+                <filter name="done" string="Solo completados" domain="[('state', '=', 'done')]"/>
+                <filter name="has_detail" string="Con detalle" domain="[('has_detail', '=', True)]"/>
+                <filter name="has_storage_breakdown" string="Con desglose por almacenamiento" domain="[('has_storage_breakdown', '=', True)]"/>
+                <filter name="is_latest" string="Último análisis" domain="[('is_latest', '=', True)]"/>
                 <filter name="error" string="Con Error" domain="[('state', '=', 'error')]"/>
                 <filter name="today" string="Hoy" domain="[('analysis_date', '>=', datetime.datetime.combine(context_today(), datetime.time(0,0,0)))]"/>
                 <filter name="this_week" string="Esta Semana" domain="[('analysis_date', '>=', (context_today() - datetime.timedelta(days=7)).strftime('%Y-%m-%d'))]"/>
                 <filter name="this_month" string="Este Mes" domain="[('analysis_date', '>=', (context_today() - datetime.timedelta(days=30)).strftime('%Y-%m-%d'))]"/>
                 <group>
                     <filter name="group_by_state" string="Estado" context="{'group_by': 'state'}"/>
-                    <filter name="group_by_date" string="Fecha" context="{'group_by': 'analysis_date:day'}"/>
+                    <filter name="group_by_date" string="Día" context="{'group_by': 'analysis_date:day'}"/>
+                    <filter name="group_by_month" string="Mes" context="{'group_by': 'analysis_date:month'}"/>
                 </group>
             </search>
         </field>

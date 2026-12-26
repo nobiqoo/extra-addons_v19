@@ -6,15 +6,10 @@ from odoo.exceptions import ValidationError
 class ResConfigSettings(models.TransientModel):
     _inherit = 'res.config.settings'
     
-    storage_limit_mb = fields.Float(
-        string='Límite de Almacenamiento (MB)',
-        config_parameter='storage_analyzer.storage_limit_mb',
-        help='Límite de almacenamiento contratado en MB. 0 = Sin límite.',
-    )
+    # Se guarda en el parámetro storage_analyzer.storage_limit_mb (MB = GB * 1024)
     storage_limit_gb = fields.Float(
         string='Límite de Almacenamiento (GB)',
-        compute='_compute_storage_limit_gb',
-        inverse='_inverse_storage_limit_gb',
+        help='Límite de almacenamiento contratado en GB. 0 = Sin límite.',
     )
     threshold_warning = fields.Float(
         string='Umbral de Advertencia (%)',
@@ -29,19 +24,19 @@ class ResConfigSettings(models.TransientModel):
         help='Porcentaje del límite para lanzar alertas críticas.',
     )
     retention_days = fields.Integer(
-        string='Días de Retención',
+        string='Días de detalle completo',
         config_parameter='storage_analyzer.retention_days',
-        default=90,
-        help='Número de días para mantener análisis históricos.',
+        default=30,
+        help='Días de detalle completo (tablas y adjuntos por modelo); luego se conserva un análisis por mes',
     )
+    # Booleanos con default True: se guardan a mano como 'True'/'False', porque
+    # config_parameter borra el parámetro al desmarcar y volvería a mostrarse activo.
     enable_auto_analysis = fields.Boolean(
         string='Análisis Automático Diario',
-        config_parameter='storage_analyzer.enable_auto_analysis',
         default=True,
     )
     enable_alert_email = fields.Boolean(
         string='Enviar correo de alerta',
-        config_parameter='storage_analyzer.enable_alert_email',
         default=True,
     )
     alert_email_recipient_ids = fields.Many2many(
@@ -50,15 +45,6 @@ class ResConfigSettings(models.TransientModel):
         help='Contactos que recibirán los correos de alerta de almacenamiento. '
              'Si no se selecciona ninguno, se notificará a los administradores.',
     )
-    
-    @api.depends('storage_limit_mb')
-    def _compute_storage_limit_gb(self):
-        for settings in self:
-            settings.storage_limit_gb = settings.storage_limit_mb / 1024.0
-    
-    def _inverse_storage_limit_gb(self):
-        for settings in self:
-            settings.storage_limit_mb = settings.storage_limit_gb * 1024.0
     
     @api.constrains('threshold_warning', 'threshold_critical')
     def _check_thresholds(self):
@@ -93,6 +79,9 @@ class ResConfigSettings(models.TransientModel):
             ids = []
         res.update({
             'alert_email_recipient_ids': [(6, 0, ids)],
+            'storage_limit_gb': float(params.get_param('storage_analyzer.storage_limit_mb', 0) or 0) / 1024.0,
+            'enable_auto_analysis': params.get_param('storage_analyzer.enable_auto_analysis', 'True') == 'True',
+            'enable_alert_email': params.get_param('storage_analyzer.enable_alert_email', 'True') == 'True',
         })
         return res
 
@@ -101,3 +90,8 @@ class ResConfigSettings(models.TransientModel):
         params = self.env['ir.config_parameter'].sudo()
         ids = self.alert_email_recipient_ids.ids
         params.set_param('storage_analyzer.alert_email_recipient_ids', ','.join(map(str, ids)) if ids else '')
+        params.set_param(
+            'storage_analyzer.storage_limit_mb',
+            repr(self.storage_limit_gb * 1024.0) if self.storage_limit_gb else False)
+        params.set_param('storage_analyzer.enable_auto_analysis', str(bool(self.enable_auto_analysis)))
+        params.set_param('storage_analyzer.enable_alert_email', str(bool(self.enable_alert_email)))

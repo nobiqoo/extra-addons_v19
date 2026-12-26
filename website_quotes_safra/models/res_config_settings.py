@@ -21,6 +21,68 @@ class ResConfigSettings(models.TransientModel):
         config_parameter='safra.max_lamas_texto',
         help='Se muestra en el portal junto al máximo total de lamas calculado.')
 
+    # Sprint 2 de precios (guía 2.3 y matriz, filas 3, 49 y 129).
+    safra_descuento_modo = fields.Selection(
+        [('prioridad', 'Por prioridad, en el orden de Precios › Orden de los descuentos'),
+         ('mayor', 'El mayor de todos')],
+        string='Cuál descuento se aplica', default='mayor',
+        config_parameter='safra.descuento_modo',
+        help='Los descuentos no se acumulan: se aplica uno solo sobre el precio de lista de la '
+             'persiana (y uno solo en cada accesorio). Reunión 13-nov: el mayor.')
+    safra_exhibicion_descuento_max = fields.Float(
+        string='Descuento máximo de exhibición (%)', default=70.0,
+        config_parameter='safra.exhibicion.descuento_max',
+        help='Tope del descuento que digita el asesor en una persiana de exhibición (regla '
+             'V_EXHIBICION_DESCUENTO_MAX). Hasta el tope, pide la aprobación de Gerencia comercial.')
+    safra_exhibicion_motor_max = fields.Float(
+        string='Descuento adicional máximo del motor en exhibición (%)', default=15.0,
+        config_parameter='safra.exhibicion.motor_adicional_max',
+        help='Lo que se puede sumar al descuento del modelo de motor en exhibición (regla '
+             'V_EXHIBICION_MOTOR_MAX), para los motores que no tienen su propio «Máx. adicional en '
+             'exhibición» en Precios › Variables por sistema.')
+    # Portal actual de Safra (reunión 13-nov): el motor sin control lleva un
+    # descuento (el control multicanal de otra persiana lo maneja).
+    safra_motor_sin_control_pct = fields.Float(
+        string='Descuento del motor sin control (%)', default=0.0,
+        config_parameter='safra.motor_sin_control_pct',
+        help='Cuando en Control se elige una opción marcada «Descuento motor sin control» en Referencias '
+             '(p. ej. «No Requiero Control»), el motor lleva este descuento, sumado al del modelo de motor. Vale para los motores que no '
+             'tienen su propio «Sin control» (% o valor) en Variables por sistema; para que solo unos '
+             'motores o sistemas lo tengan, déjelo en 0 y póngalo en la opción del motor. 0: no aplica.')
+    # Reunión 13-nov: aviso al asesor antes de que venza la lista del cliente.
+    safra_aviso_vencimiento_dias = fields.Integer(
+        string='Avisar al asesor antes del vencimiento (días)', default=30,
+        config_parameter='safra.aviso_vencimiento_dias',
+        help='Días antes de la fecha Hasta de una «Lista del cliente» en que se crea una actividad al '
+             'comercial del cliente (o a quien autorizó el descuento) para renegociar. 0: no avisa.')
+    # Tarea 13416, punto 6: persianas alineadas con motor.
+    safra_motor_alineado_pct = fields.Float(
+        string='Descuento del motor en persianas alineadas (%)', default=0.0,
+        config_parameter='safra.motor_alineado_pct',
+        help='Desde la segunda persiana alineada con motor en la misma localización, su motor lleva '
+             'este descuento, sumado al del modelo de motor. 0: no aplica.')
+    # Tarea 10524 (hallazgo R-065): el texto de los descuentos del motor que
+    # se ve junto a su precio («Incluye 5 % sin control») lo edita Safra.
+    safra_motor_nota_prefijo = fields.Char(
+        string='Al inicio', default='Incluye',
+        config_parameter='safra.motor_nota.prefijo',
+        help='Primera palabra de la nota junto al precio del motor, p. ej. «Incluye».')
+    safra_motor_nota_exhibicion = fields.Char(
+        string='Exhibición', default='de exhibición',
+        config_parameter='safra.motor_nota.exhibicion',
+        help='Va después del % de exhibición del motor, p. ej. «5 % de exhibición».')
+    safra_motor_nota_alineado = fields.Char(
+        string='Persiana alineada', default='por persiana alineada',
+        config_parameter='safra.motor_nota.alineado',
+        help='Va después del % de persiana alineada, p. ej. «5 % por persiana alineada».')
+    safra_motor_nota_sin_control = fields.Char(
+        string='Sin control', default='sin control',
+        config_parameter='safra.motor_nota.sin_control',
+        help='Va después del % o valor del motor sin control, p. ej. «5 % sin control».')
+    safra_express_pct = fields.Float(
+        string='Recargo de Safra Express (%)', default=15.0, config_parameter='safra.express_pct',
+        help='Se suma al precio de cada persiana del pedido que pide Safra Express.')
+
     # Revisión 27-oct (fila [0] #1): cuando falla la impresora se inhabilita
     # el estampado sin quitar la marca «estampable» de las telas. La casilla
     # enciende la regla V_ESTAMPADO_FUERA_SERVICIO (su mensaje se edita en

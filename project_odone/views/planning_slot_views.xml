@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<odoo>
+    <record id="planning_slot_task_form_view" model="ir.ui.view">
+        <field name="name">planning.slot.task.form.view</field>
+        <field name="model">planning.slot</field>
+        <field name="inherit_id" ref="planning.planning_view_form"/>
+        <field name="arch" type="xml">
+            <field name="color" position="after">
+                <div class="alert alert-warning" role="alert" invisible="not overload_warning">
+                    <strong>Sobrecarga: </strong><field name="overload_warning" class="oe_inline"/>
+                </div>
+            </field>
+        </field>
+    </record>
+
+    <record id="planning_slot_task_project_form_view" model="ir.ui.view">
+        <field name="name">planning.slot.task.project.form.view</field>
+        <field name="model">planning.slot</field>
+        <field name="inherit_id" ref="project_forecast.planning_slot_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='project_id'][last()]" position="after">
+                <field name="task_id" groups="project.group_project_user" options="{'no_create': True}"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="planning_slot_task_tree_view" model="ir.ui.view">
+        <field name="name">planning.slot.task.tree.view</field>
+        <field name="model">planning.slot</field>
+        <field name="inherit_id" ref="project_forecast.planning_slot_view_tree"/>
+        <field name="arch" type="xml">
+            <field name="project_id" position="after">
+                <field name="task_id" optional="show" options="{'no_open': True}"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="planning_slot_task_search_view" model="ir.ui.view">
+        <field name="name">planning.slot.task.search.view</field>
+        <field name="model">planning.slot</field>
+        <field name="inherit_id" ref="project_forecast.planning_slot_view_search"/>
+        <field name="arch" type="xml">
+            <field name="project_id" position="after">
+                <field name="task_id"/>
+            </field>
+            <filter name="group_by_project" position="after">
+                <filter name="group_by_task" string="Tarea / fase" context="{'group_by': 'task_id'}"/>
+            </filter>
+        </field>
+    </record>
+</odoo>

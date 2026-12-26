@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_hse_annual_plan_list" model="ir.ui.view">
+        <field name="name">hse.annual.plan.list</field>
+        <field name="model">hse.annual.plan</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="year" options="{'enable_formatting': false}"/>
+                <field name="activity_count"/>
+                <field name="done_count"/>
+                <field name="compliance_rate" widget="progressbar"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_hse_annual_plan_form" model="ir.ui.view">
+        <field name="name">hse.annual.plan.form</field>
+        <field name="model">hse.annual.plan</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_approve" string="Aprobar" type="object" class="btn-primary" invisible="state != 'draft'"/>
+                    <button name="action_close" string="Cerrar" type="object" invisible="state != 'approved'"/>
+                    <button name="action_reset" string="Volver a borrador" type="object" invisible="state == 'draft'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="year" options="{'enable_formatting': false}"/>
+                            <field name="currency_id" invisible="1"/>
+                            <field name="budget"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                        <group>
+                            <field name="approved_by"/>
+                            <field name="approval_date"/>
+                            <field name="compliance_rate" widget="progressbar"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Actividades" name="activities">
+                            <field name="plan_activity_ids">
+                                <list editable="bottom" decoration-danger="is_late" decoration-success="state == 'done'">
+                                    <field name="name"/>
+                                    <field name="standard_id" optional="show"/>
+                                    <field name="responsible_id"/>
+                                    <field name="planned_date"/>
+                                    <field name="done_date"/>
+                                    <field name="resources" optional="hide"/>
+                                    <field name="attachment_ids" widget="many2many_binary" optional="hide"/>
+                                    <field name="state"/>
+                                    <field name="is_late" column_invisible="1"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Objetivos y metas" name="objectives">
+                            <field name="objectives"/>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_hse_annual_plan" model="ir.actions.act_window">
+        <field name="name">Plan anual de trabajo</field>
+        <field name="res_model">hse.annual.plan</field>
+        <field name="view_mode">list,form</field>
+    </record>
+</odoo>

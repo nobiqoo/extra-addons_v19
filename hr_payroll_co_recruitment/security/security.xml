@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="0">
+        <record id="res_groups_privilege_requisition" model="res.groups.privilege">
+            <field name="name">Requisiciones de personal</field>
+            <field name="sequence">12</field>
+            <field name="category_id" ref="base.module_category_human_resources"/>
+        </record>
+
+        <record id="group_requisition_user" model="res.groups">
+            <field name="name">Solicitante</field>
+            <field name="sequence">10</field>
+            <field name="privilege_id" ref="res_groups_privilege_requisition"/>
+            <field name="comment">Crea y envía sus requisiciones; ve las de los departamentos que dirige.</field>
+        </record>
+
+        <record id="group_requisition_approver" model="res.groups">
+            <field name="name">Aprobador</field>
+            <field name="sequence">20</field>
+            <field name="privilege_id" ref="res_groups_privilege_requisition"/>
+            <field name="implied_ids" eval="[(4, ref('group_requisition_user'))]"/>
+            <field name="comment">Aprueba, devuelve o rechaza las requisiciones donde es aprobador del nivel en curso.</field>
+        </record>
+
+        <record id="group_requisition_manager" model="res.groups">
+            <field name="name">Administrador</field>
+            <field name="sequence">30</field>
+            <field name="privilege_id" ref="res_groups_privilege_requisition"/>
+            <field name="implied_ids" eval="[(4, ref('group_requisition_approver'))]"/>
+            <field name="comment">Ve y edita todas las requisiciones de sus compañías, cancela y configura.</field>
+        </record>
+
+        <!-- Excepción a "nadie aprueba su propia requisición": casilla aparte en la ficha del usuario -->
+        <record id="res_groups_privilege_requisition_self_approve" model="res.groups.privilege">
+            <field name="name">Requisiciones de personal: autoaprobación</field>
+            <field name="sequence">13</field>
+            <field name="category_id" ref="base.module_category_human_resources"/>
+        </record>
+
+        <record id="group_requisition_self_approve" model="res.groups">
+            <field name="name">Aprobar sus propias requisiciones</field>
+            <field name="sequence">10</field>
+            <field name="privilege_id" ref="res_groups_privilege_requisition_self_approve"/>
+            <field name="implied_ids" eval="[(4, ref('group_requisition_approver'))]"/>
+            <field name="comment">Aprueba las requisiciones que solicitó o envió cuando es el aprobador del nivel en curso.</field>
+        </record>
+
+        <!-- Implícitos: todo usuario interno solicita; el administrador de Reclutamiento administra -->
+        <record id="base.group_user" model="res.groups">
+            <field name="implied_ids" eval="[(4, ref('group_requisition_user'))]"/>
+        </record>
+        <record id="hr_recruitment.group_hr_recruitment_manager" model="res.groups">
+            <field name="implied_ids" eval="[(4, ref('group_requisition_manager'))]"/>
+        </record>
+    </data>
+
+    <data noupdate="1">
+        <record id="hr_personnel_requisition_comp_rule" model="ir.rule">
+            <field name="name">Requisición de personal: multicompañía</field>
+            <field name="model_id" ref="model_hr_personnel_requisition"/>
+            <field name="global" eval="True"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+
+        <record id="hr_personnel_requisition_user_rule" model="ir.rule">
+            <field name="name">Requisición de personal: propias, de sus áreas o por aprobar</field>
+            <field name="model_id" ref="model_hr_personnel_requisition"/>
+            <field name="groups" eval="[(4, ref('group_requisition_user'))]"/>
+            <field name="domain_force">['|', '|', '|', '|',
+                ('create_uid', '=', user.id),
+                ('requester_employee_id.user_id', '=', user.id),
+                ('department_id.manager_id.user_id', '=', user.id),
+                ('hr_approver_id', '=', user.id),
+                ('final_approver_ids', 'in', user.id)]</field>
+        </record>
+
+        <record id="hr_requisition_approval_user_rule" model="ir.rule">
+            <field name="name">Aprobaciones de requisición: de requisiciones visibles</field>
+            <field name="model_id" ref="model_hr_requisition_approval"/>
+            <field name="groups" eval="[(4, ref('group_requisition_user'))]"/>
+            <field name="domain_force">['|', '|', '|', '|',
+                ('requisition_id.create_uid', '=', user.id),
+                ('requisition_id.requester_employee_id.user_id', '=', user.id),
+                ('requisition_id.department_id.manager_id.user_id', '=', user.id),
+                ('requisition_id.hr_approver_id', '=', user.id),
+                ('requisition_id.final_approver_ids', 'in', user.id)]</field>
+        </record>
+
+        <record id="hr_requisition_approval_manager_rule" model="ir.rule">
+            <field name="name">Aprobaciones de requisición: todas</field>
+            <field name="model_id" ref="model_hr_requisition_approval"/>
+            <field name="groups" eval="[(4, ref('group_requisition_manager'))]"/>
+            <field name="domain_force">[(1, '=', 1)]</field>
+        </record>
+
+        <record id="hr_personnel_requisition_recruiter_rule" model="ir.rule">
+            <field name="name">Requisición de personal: lectura para Reclutamiento</field>
+            <field name="model_id" ref="model_hr_personnel_requisition"/>
+            <field name="groups" eval="[(4, ref('hr_recruitment.group_hr_recruitment_user'))]"/>
+            <field name="domain_force">[(1, '=', 1)]</field>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="False"/>
+            <field name="perm_create" eval="False"/>
+            <field name="perm_unlink" eval="False"/>
+        </record>
+
+        <record id="hr_requisition_approval_recruiter_rule" model="ir.rule">
+            <field name="name">Aprobaciones de requisición: lectura para Reclutamiento</field>
+            <field name="model_id" ref="model_hr_requisition_approval"/>
+            <field name="groups" eval="[(4, ref('hr_recruitment.group_hr_recruitment_user'))]"/>
+            <field name="domain_force">[(1, '=', 1)]</field>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="False"/>
+            <field name="perm_create" eval="False"/>
+            <field name="perm_unlink" eval="False"/>
+        </record>
+
+        <record id="hr_personnel_requisition_manager_rule" model="ir.rule">
+            <field name="name">Requisición de personal: todas</field>
+            <field name="model_id" ref="model_hr_personnel_requisition"/>
+            <field name="groups" eval="[(4, ref('group_requisition_manager'))]"/>
+            <field name="domain_force">[(1, '=', 1)]</field>
+        </record>
+    </data>
+</odoo>

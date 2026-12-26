@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="gf_scenario_view_list" model="ir.ui.view">
+        <field name="name">gf.scenario.list</field>
+        <field name="model">gf.scenario</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="description" optional="show"/>
+                <field name="utilidad_base"/>
+                <field name="utilidad_escenario"/>
+                <field name="caja_min_base" optional="show"/>
+                <field name="caja_min_escenario" optional="show"/>
+                <field name="user_id" optional="hide"/>
+                <field name="currency_id" column_invisible="True"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="gf_scenario_view_form" model="ir.ui.view">
+        <field name="name">gf.scenario.form</field>
+        <field name="model">gf.scenario</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_compute" type="object" string="Recalcular" class="btn-primary" icon="fa-refresh"/>
+                    <button name="action_ask" type="object" string="Preguntar al Agente Financiero" icon="fa-comments"/>
+                </header>
+                <sheet>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1><field name="name" placeholder="Subir precios 5 %"/></h1>
+                        <field name="description" placeholder="El supuesto en palabras..."/>
+                    </div>
+                    <group>
+                        <group string="Ventas y costos">
+                            <field name="var_precio"/>
+                            <field name="var_volumen"/>
+                            <field name="var_costo"/>
+                            <field name="trm"/>
+                        </group>
+                        <group string="Gastos y cobranza">
+                            <field name="var_gastos"/>
+                            <field name="var_personal"/>
+                            <field name="dias_cobro_extra"/>
+                            <field name="partner_id"/>
+                            <field name="partner_dias_extra" invisible="not partner_id"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="currency_id" invisible="1"/>
+                        </group>
+                    </group>
+                    <group string="Resultado" invisible="not computed_on">
+                        <group>
+                            <field name="utilidad_base"/>
+                            <field name="utilidad_escenario"/>
+                            <field name="ebitda_base"/>
+                            <field name="ebitda_escenario"/>
+                        </group>
+                        <group>
+                            <field name="caja_min_base"/>
+                            <field name="caja_min_escenario"/>
+                            <field name="computed_on"/>
+                        </group>
+                    </group>
+                    <notebook invisible="not computed_on">
+                        <page string="Comparación" name="compare">
+                            <field name="result_html" nolabel="1"/>
+                        </page>
+                        <page string="Utilidad neta mensual" name="pl_chart">
+                            <field name="chart_data" widget="gf_chart" nolabel="1"/>
+                        </page>
+                        <page string="Caja 13 semanas" name="cash_chart">
+                            <field name="cash_chart_data" widget="gf_chart" nolabel="1"/>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="gf_scenario_action" model="ir.actions.act_window">
+        <field name="name">Escenarios qué pasa si</field>
+        <field name="res_model">gf.scenario</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Simule un escenario</p>
+            <p>Por ejemplo «suben precios 5 %», «caen las ventas 10 %», «el cliente X paga a 90 días» o «sube la TRM a 4.500». Se compara contra el escenario base en utilidad, EBITDA y caja.</p>
+        </field>
+    </record>
+
+</odoo>

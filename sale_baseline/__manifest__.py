@@ -8,6 +8,11 @@
         - Restringir la edición del campo de vendedor en ventas y facturas (Política).
         - Permite agregar una etiqueta y bloquear al cliente que no ha comprado en los últimos meses (Política).
         - No permite confirmar el pedido de venta si no hay cantidades disponibles.
+        - Presupuestos comerciales y de recaudo: metas mensuales por asesor, distribución
+          por categoría, planificación semanal, análisis y tablero de cumplimiento.
+        - Estado de actividad del cliente (activo / inactivo) según su última venta confirmada.
+        - Historial de precios por cliente: consulta de solo lectura de los precios facturados
+          por referencia y cliente, con acceso desde la línea del pedido de venta.
     ''',
     'author': 'OdOne S.A.S.',
     'website': 'https://www.odone.com.co/',
@@ -27,6 +32,20 @@
         'views/res_partner_views.xml',
         'views/profitability_report_views.xml',
         'views/stock_picking_views.xml',
-        'wizard/profitability_report_wizard_views.xml'
+        'wizard/profitability_report_wizard_views.xml',
+        'security/sale_budget_security.xml',
+        'views/sale_budget_views.xml',
+        'views/sale_customer_activity_views.xml',
+        'data/sale_customer_activity_cron.xml',
+        'security/sale_price_history_security.xml',
+        'views/sale_price_history_views.xml',
+        'views/sale_order_price_history_views.xml',
     ],
+    'assets': {
+        'web.assets_backend': [
+            'sale_baseline/static/src/sale_budget_dashboard.js',
+            'sale_baseline/static/src/sale_budget_dashboard.xml',
+            'sale_baseline/static/src/sale_budget_dashboard.scss',
+        ],
+    },
 }

@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="sale_price_history_view_list" model="ir.ui.view">
+        <field name="name">sale.price.history.list</field>
+        <field name="model">sale.price.history</field>
+        <field name="arch" type="xml">
+            <list string="Historial de precios" create="0" edit="0" delete="0" default_order="date desc, move_id desc, id desc"
+                  decoration-danger="move_type == 'out_refund'">
+                <field name="date"/>
+                <field name="partner_id" width="150px"/>
+                <field name="invoice_partner_id" optional="hide"/>
+                <field name="default_code"/>
+                <field name="product_id" context="{'display_default_code': False}"/>
+                <field name="name" optional="hide"/>
+                <field name="move_id"/>
+                <button name="action_open_move" type="object" icon="fa-file-text-o" title="Abrir factura"/>
+                <field name="order_id" string="Pedido"/>
+                <button name="action_open_order" type="object" icon="fa-shopping-cart" title="Abrir pedido de venta"
+                        invisible="not order_id"/>
+                <field name="move_type" optional="hide"/>
+                <field name="quantity" sum="Total"/>
+                <field name="product_uom_id"/>
+                <field name="currency_id" column_invisible="True"/>
+                <field name="company_currency_id" column_invisible="True"/>
+                <field name="price_unit"/>
+                <field name="discount" string="Desc. %"/>
+                <field name="price_net" decoration-bf="1"/>
+                <field name="price_net_company" optional="hide" groups="base.group_multi_currency"/>
+                <field name="price_subtotal" optional="hide" sum="Total"/>
+                <field name="user_id" widget="many2one_avatar_user" optional="show"/>
+                <field name="company_id" groups="base.group_multi_company" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <!-- Ventana desde la línea del pedido: cliente y producto ya están en el título -->
+    <record id="sale_price_history_view_list_popup" model="ir.ui.view">
+        <field name="name">sale.price.history.list.popup</field>
+        <field name="model">sale.price.history</field>
+        <field name="priority">20</field>
+        <field name="arch" type="xml">
+            <list string="Historial de precios" create="0" edit="0" delete="0" default_order="date desc, move_id desc, id desc"
+                  decoration-danger="move_type == 'out_refund'">
+                <field name="date"/>
+                <field name="invoice_partner_id" optional="hide"/>
+                <field name="move_id"/>
+                <button name="action_open_move" type="object" icon="fa-file-text-o" title="Abrir factura"/>
+                <field name="order_id" string="Pedido"/>
+                <button name="action_open_order" type="object" icon="fa-shopping-cart" title="Abrir pedido de venta"
+                        invisible="not order_id"/>
+                <field name="move_type" column_invisible="True"/>
+                <field name="quantity"/>
+                <field name="product_uom_id"/>
+                <field name="currency_id" column_invisible="True"/>
+                <field name="price_unit"/>
+                <field name="discount" string="Desc. %"/>
+                <field name="price_net" decoration-bf="1"/>
+                <field name="user_id" widget="many2one_avatar_user" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="sale_price_history_view_pivot" model="ir.ui.view">
+        <field name="name">sale.price.history.pivot</field>
+        <field name="model">sale.price.history</field>
+        <field name="arch" type="xml">
+            <pivot string="Historial de precios" sample="1">
+                <field name="product_id" type="row"/>
+                <field name="date" interval="month" type="col"/>
+                <field name="price_net" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="sale_price_history_view_graph" model="ir.ui.view">
+        <field name="name">sale.price.history.graph</field>
+        <field name="model">sale.price.history</field>
+        <field name="arch" type="xml">
+            <graph string="Evolución del precio" type="bar" stacked="0" sample="1">
+                <field name="date" interval="month"/>
+                <field name="product_id"/>
+                <field name="price_net" type="measure"/>
+            </graph>
+        </field>
+    </record>
+
+    <record id="sale_price_history_view_search" model="ir.ui.view">
+        <field name="name">sale.price.history.search</field>
+        <field name="model">sale.price.history</field>
+        <field name="arch" type="xml">
+            <search string="Historial de precios">
+                <field name="default_code"/>
+                <field name="product_id"/>
+                <field name="product_tmpl_id"/>
+                <field name="partner_id" filter_domain="['|', ('partner_id', 'ilike', self), ('invoice_partner_id', 'ilike', self)]"/>
+                <field name="move_id"/>
+                <field name="order_id" string="Pedido"/>
+                <field name="user_id"/>
+                <field name="categ_id" operator="child_of"/>
+                <filter string="Facturas" name="filter_invoice" domain="[('move_type', '=', 'out_invoice')]"/>
+                <filter string="Notas crédito" name="filter_refund" domain="[('move_type', '=', 'out_refund')]"/>
+                <separator/>
+                <filter string="Mis ventas" name="filter_my" domain="[('user_id', '=', uid)]"/>
+                <separator/>
+                <filter string="Sin pedido de venta" name="filter_no_order" domain="[('order_id', '=', False)]"/>
+                <separator/>
+                <filter string="Fecha factura" name="filter_date" date="date"/>
+                <group>
+                    <filter string="Cliente" name="group_partner" context="{'group_by': 'partner_id'}"/>
+                    <filter string="Producto" name="group_product" context="{'group_by': 'product_id'}"/>
+                    <filter string="Asesor" name="group_user" context="{'group_by': 'user_id'}"/>
+                    <filter string="Mes" name="group_month" context="{'group_by': 'date:month'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_sale_price_history" model="ir.actions.act_window">
+        <field name="name">Historial de precios</field>
+        <field name="res_model">sale.price.history</field>
+        <field name="view_mode">list,pivot,graph</field>
+        <field name="search_view_id" ref="sale_price_history_view_search"/>
+        <field name="context">{'search_default_filter_invoice': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                No hay ventas facturadas con estos filtros
+            </p>
+            <p>
+                Aquí aparecen los precios a los que se ha facturado cada referencia a cada cliente,
+                tomados de las facturas y notas crédito de cliente publicadas.
+            </p>
+        </field>
+    </record>
+
+    <menuitem id="menu_sale_price_history"
+              name="Historial de precios"
+              parent="sale.sale_order_menu"
+              action="action_sale_price_history"
+              groups="sales_team.group_sale_salesman"
+              sequence="35"/>
+
+    <menuitem id="menu_account_price_history"
+              name="Historial de precios"
+              parent="account.menu_finance_receivables"
+              action="action_sale_price_history"
+              groups="account.group_account_readonly,account.group_account_invoice"
+              sequence="90"/>
+</odoo>

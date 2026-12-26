@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="view_l10n_co_tax_ai_run_list" model="ir.ui.view">
+        <field name="name">l10n_co.tax.ai.run.list</field>
+        <field name="model">l10n_co.tax.ai.run</field>
+        <field name="arch" type="xml">
+            <list create="0" decoration-danger="state == 'error'" decoration-muted="state == 'skipped'">
+                <field name="create_date" string="Fecha"/>
+                <field name="company_id" groups="base.group_multi_company" optional="hide"/>
+                <field name="role"/>
+                <field name="agent_id"/>
+                <field name="provider"/>
+                <field name="llm_model"/>
+                <field name="user_id" optional="show"/>
+                <field name="state"/>
+                <field name="input_tokens" sum="Total" optional="show"/>
+                <field name="output_tokens" sum="Total" optional="show"/>
+                <field name="total_tokens" sum="Total"/>
+                <field name="duration" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_l10n_co_tax_ai_run_form" model="ir.ui.view">
+        <field name="name">l10n_co.tax.ai.run.form</field>
+        <field name="model">l10n_co.tax.ai.run</field>
+        <field name="arch" type="xml">
+            <form create="0" edit="0">
+                <header>
+                    <button name="action_open_document" type="object" string="Abrir documento" invisible="not res_id"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="create_date" string="Fecha"/>
+                            <field name="role"/>
+                            <field name="agent_id"/>
+                            <field name="provider"/>
+                            <field name="llm_model"/>
+                            <field name="user_id"/>
+                            <field name="state"/>
+                        </group>
+                        <group>
+                            <field name="input_tokens"/>
+                            <field name="cached_tokens"/>
+                            <field name="output_tokens"/>
+                            <field name="total_tokens"/>
+                            <field name="duration"/>
+                            <field name="res_model" invisible="1"/>
+                            <field name="res_id" invisible="1"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Datos de entrada" name="request"><field name="request"/></page>
+                        <page string="Resultado" name="response"><field name="response"/></page>
+                        <page string="Error" name="error" invisible="not error"><field name="error"/></page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_l10n_co_tax_ai_run_pivot" model="ir.ui.view">
+        <field name="name">l10n_co.tax.ai.run.pivot</field>
+        <field name="model">l10n_co.tax.ai.run</field>
+        <field name="arch" type="xml">
+            <pivot>
+                <field name="provider" type="row"/>
+                <field name="role" type="col"/>
+                <field name="total_tokens" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="view_l10n_co_tax_ai_run_graph" model="ir.ui.view">
+        <field name="name">l10n_co.tax.ai.run.graph</field>
+        <field name="model">l10n_co.tax.ai.run</field>
+        <field name="arch" type="xml">
+            <graph type="bar" stacked="1">
+                <field name="create_date" interval="month"/>
+                <field name="provider"/>
+                <field name="total_tokens" type="measure"/>
+            </graph>
+        </field>
+    </record>
+
+    <record id="view_l10n_co_tax_ai_run_search" model="ir.ui.view">
+        <field name="name">l10n_co.tax.ai.run.search</field>
+        <field name="model">l10n_co.tax.ai.run</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="agent_id"/>
+                <field name="llm_model"/>
+                <filter name="errors" string="Con error" domain="[('state', '=', 'error')]"/>
+                <filter name="this_month" string="Este mes"
+                    domain="[('create_date', '&gt;=', context_today().strftime('%Y-%m-01'))]"/>
+                <separator/>
+                <filter name="group_provider" string="Proveedor" context="{'group_by': 'provider'}"/>
+                <filter name="group_agent" string="Agente" context="{'group_by': 'agent_id'}"/>
+                <filter name="group_role" string="Tarea" context="{'group_by': 'role'}"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_l10n_co_tax_ai_run" model="ir.actions.act_window">
+        <field name="name">Consumo y traza de IA</field>
+        <field name="res_model">l10n_co.tax.ai.run</field>
+        <field name="view_mode">list,pivot,graph,form</field>
+    </record>
+
+</odoo>

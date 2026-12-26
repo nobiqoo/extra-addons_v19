@@ -110,6 +110,51 @@ paths:
                             price_unit: 124950
                     kwargs: {}
                   id: 1
+              createPurchaseOrder:
+                summary: Crear orden de compra CargoWise
+                value:
+                  jsonrpc: "2.0"
+                  method: "call"
+                  params:
+                    service: "object"
+                    method: "execute"
+                    args:
+                      - "YOUR_DATABASE"
+                      - 2
+                      - "YOUR_PASSWORD"
+                      - "purchase.order"
+                      - "create_purchase_order_cargowise"
+                      - []
+                      -
+                        invoice_id: "EXT-00125"
+                        invoice_date: "2024-01-11"
+                        partner: "5166f8b3-194d-414d-86d3-de8fe722e554"
+                        city: "Cartagena"
+                        customer_order: "ABC001"
+                        hbl: "12543854"
+                        mn: "ABC123"
+                        position: "C00001011"
+                        origin: "Livorno"
+                        destination: "Cartagena"
+                        weight: "30000KG"
+                        volume: "0M3"
+                        vendor: ""
+                        shipmentId: "char"
+                        departmentCode: "char"
+                        eta: "2024-01-11T10:09:32"
+                        etd: "2024-01-11T10:09:32"
+                        doc_validity: "2024-12-06"
+                        closure: true
+                        service_level: "Nivel servicio GHI"
+                        consol_id: "id_consol"
+                        currency: "COP"
+                        lines:
+                          - product: "E-COM06"
+                            description: "Transporte"
+                            qty: 12
+                            price_unit: 10000000
+                    kwargs: {}
+                  id: 1
       responses:
         '200':
           description: Respuesta JSON-RPC satisfactoria de Odoo.
@@ -363,6 +408,109 @@ components:
           items:
             $ref: '#/components/schemas/CargoWiseInvoiceLine'
     CargoWiseInvoiceLine:
+      type: object
+      required:
+        - product
+        - description
+        - qty
+        - price_unit
+      properties:
+        product:
+          type: string
+          description: default_code del producto.
+        description:
+          type: string
+        qty:
+          type: number
+          format: float
+        price_unit:
+          type: number
+          format: float
+    CargoWisePurchaseOrderPayload:
+      type: object
+      required:
+        - invoice_id
+        - partner
+        - hbl
+        - position
+        - currency
+        - lines
+      properties:
+        invoice_id:
+          type: string
+          description: Identificador único del documento externo en CargoWise. Se guarda en code_cw y debe ser único; una nueva recepción con el mismo valor no crea otra orden de compra.
+        partner:
+          type: string
+          description: code_cw del proveedor en Odoo. Debe existir un res.partner con ese code_cw.
+        invoice_date:
+          type: string
+          format: date
+          description: Fecha del documento en formato `YYYY-MM-DD`. Se mapea a `date_order` en Odoo.
+        city:
+          type: string
+          description: Ciudad del envío.
+        customer_order:
+          type: string
+          description: Orden del cliente. Se asigna también al campo partner_ref.
+        hbl:
+          type: string
+          description: Número HBL.
+        mn:
+          type: string
+          description: Motonave.
+        position:
+          type: string
+          description: Posición. Se utiliza para crear/relacionar una cuenta analítica.
+        origin:
+          type: string
+          description: Origen del envío.
+        destination:
+          type: string
+          description: Destino del envío.
+        weight:
+          type: string
+          description: Peso del envío.
+        volume:
+          type: string
+          description: Volumen del envío.
+        vendor:
+          type: string
+          description: Código del vendedor CargoWise.
+        shipmentId:
+          type: string
+          description: Número de embarque.
+        departmentCode:
+          type: string
+          description: Código de departamento.
+        eta:
+          type: string
+          format: date-time
+          description: Fecha y hora en formato `YYYY-MM-DDTHH:MM:SS`.
+        etd:
+          type: string
+          format: date-time
+          description: Fecha y hora en formato `YYYY-MM-DDTHH:MM:SS`.
+        doc_validity:
+          type: string
+          format: date
+          description: Fecha en formato `YYYY-MM-DD`.
+        closure:
+          type: boolean
+          description: Indicador de cierre.
+        service_level:
+          type: string
+          description: Nivel de servicio.
+        consol_id:
+          type: string
+          description: Consol ID.
+        currency:
+          type: string
+          description: Nombre de la moneda en Odoo (ej. COP, USD).
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/CargoWisePurchaseOrderLine'
+    CargoWisePurchaseOrderLine:
       type: object
       required:
         - product

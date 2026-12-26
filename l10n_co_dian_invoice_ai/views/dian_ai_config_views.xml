@@ -9,6 +9,7 @@
                 <field name="company_id" groups="base.group_multi_company"/>
                 <field name="enabled" widget="boolean_toggle"/>
                 <field name="mode"/>
+                <field name="llm_model" string="Modelo de IA"/>
                 <field name="start_date"/>
                 <field name="confidence_threshold"/>
                 <field name="user_id"/>
@@ -22,11 +23,26 @@
         <field name="arch" type="xml">
             <form>
                 <sheet>
+                    <div class="alert alert-warning" role="alert" invisible="not ai_key_missing">
+                        Falta la llave de API de <field name="ai_provider" class="fw-bold"/>: configúrela en
+                        Ajustes › IA › Proveedores, o elija un modelo de otro proveedor.
+                        <button name="%(ai_app.ai_settings_action)d" type="action" string="Ir a Ajustes › IA"
+                            icon="oi-arrow-right" class="btn-link p-0" groups="base.group_system"/>
+                    </div>
                     <group>
                         <group string="Agente">
                             <field name="company_id" options="{'no_create': True}" groups="base.group_multi_company"/>
                             <field name="enabled" widget="boolean_toggle"/>
                             <field name="agent_id" options="{'no_create': True}"/>
+                            <field name="llm_model" string="Modelo de IA" required="1"/>
+                            <label for="ai_provider" invisible="not ai_provider"/>
+                            <div class="o_row" invisible="not ai_provider">
+                                <field name="ai_provider"/>
+                                <button name="%(ai_app.ai_settings_action)d" type="action" string="Llaves de IA"
+                                    icon="oi-arrow-right" class="btn-link" groups="base.group_system"
+                                    help="Ajustes › IA › Proveedores: llaves de ChatGPT, Gemini y Claude"/>
+                            </div>
+                            <field name="ai_key_missing" invisible="1"/>
                             <field name="user_id" options="{'no_create': True}"/>
                             <field name="review_user_id" options="{'no_create': True}"/>
                             <field name="start_date"/>
@@ -43,6 +59,20 @@
                             <field name="line_tolerance_percent"/>
                             <field name="total_tolerance_amount"/>
                             <field name="total_tolerance_percent"/>
+                        </group>
+                        <group string="Orden de compra">
+                            <field name="purchase_order_policy" widget="radio"/>
+                            <field name="no_purchase_partner_ids" widget="many2many_tags"
+                                options="{'no_create': True}"
+                                invisible="purchase_order_policy != 'except_partners'"/>
+                            <field name="no_purchase_service"
+                                invisible="purchase_order_policy != 'except_partners'"/>
+                            <field name="no_purchase_categ_ids" widget="many2many_tags"
+                                options="{'no_create': True}"
+                                invisible="purchase_order_policy != 'except_partners'"/>
+                            <field name="no_purchase_product_ids" widget="many2many_tags"
+                                options="{'no_create': True}"
+                                invisible="purchase_order_policy != 'except_partners'"/>
                         </group>
                         <group string="Eventos DIAN">
                             <field name="auto_event_030"/>

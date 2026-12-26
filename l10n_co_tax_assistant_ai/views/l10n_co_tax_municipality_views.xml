@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="view_l10n_co_tax_municipality_list" model="ir.ui.view">
+        <field name="name">l10n_co.tax.municipality.list</field>
+        <field name="model">l10n_co.tax.municipality</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="city_id"/>
+                <field name="date_from"/>
+                <field name="date_to"/>
+                <field name="ica_periodicity"/>
+                <field name="reteica_periodicity"/>
+                <field name="norm" optional="show"/>
+                <field name="company_id" groups="base.group_multi_company" optional="show"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_l10n_co_tax_municipality_form" model="ir.ui.view">
+        <field name="name">l10n_co.tax.municipality.form</field>
+        <field name="model">l10n_co.tax.municipality</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <widget name="web_ribbon" title="Archivado" bg_color="text-bg-danger" invisible="active"/>
+                    <div class="oe_title">
+                        <h1><field name="city_id" options="{'no_create': True}" placeholder="Municipio"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="date_from"/>
+                            <field name="date_to"/>
+                            <field name="norm"/>
+                        </group>
+                        <group>
+                            <field name="company_id" groups="base.group_multi_company" options="{'no_create': True}"/>
+                            <field name="active" invisible="1"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="ICA" name="ica">
+                            <group>
+                                <group string="Declaración">
+                                    <field name="ica_form_id" options="{'no_create': True}"/>
+                                    <field name="ica_periodicity"/>
+                                    <field name="ica_bimonthly_uvt"/>
+                                </group>
+                                <group string="Complementarios">
+                                    <field name="ads_rate"/>
+                                    <field name="bomberil_rate"/>
+                                    <field name="bomberil_base"/>
+                                    <field name="bomberil_min_income_uvt"/>
+                                    <field name="advance_rate"/>
+                                    <field name="discount_rate"/>
+                                    <field name="discount_note" invisible="not discount_rate"/>
+                                </group>
+                            </group>
+                            <label for="activity_ids"/>
+                            <field name="activity_ids">
+                                <list editable="bottom">
+                                    <field name="classification_id" options="{'no_create': True}"/>
+                                    <field name="local_code"/>
+                                    <field name="rate_per_mil"/>
+                                    <field name="norm"/>
+                                </list>
+                            </field>
+                            <div class="text-muted">
+                                Las actividades sin tarifa aquí toman la de la ficha de Ciudades (CIIU e impuesto).
+                            </div>
+                        </page>
+                        <page string="ReteICA" name="reteica">
+                            <group>
+                                <group>
+                                    <field name="reteica_form_id" options="{'no_create': True}"/>
+                                    <field name="reteica_periodicity"/>
+                                    <field name="reteica_account_codes"/>
+                                </group>
+                                <group>
+                                    <field name="reteica_base_goods_uvt"/>
+                                    <field name="reteica_base_services_uvt"/>
+                                </group>
+                            </group>
+                        </page>
+                        <page string="Notas" name="note">
+                            <field name="note"/>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_l10n_co_tax_municipality_search" model="ir.ui.view">
+        <field name="name">l10n_co.tax.municipality.search</field>
+        <field name="model">l10n_co.tax.municipality</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="city_id"/>
+                <filter name="current" string="Vigentes" domain="['|', ('date_to', '=', False), ('date_to', '&gt;=', context_today().strftime('%Y-%m-%d'))]"/>
+                <filter name="inactive" string="Archivados" domain="[('active', '=', False)]"/>
+                <separator/>
+                <filter name="group_city" string="Municipio" context="{'group_by': 'city_id'}"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_l10n_co_tax_municipality" model="ir.actions.act_window">
+        <field name="name">Municipios</field>
+        <field name="res_model">l10n_co.tax.municipality</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- Acceso desde la ficha de la ciudad (las dos fichas que usa la localización) -->
+    <record id="view_res_city_form_l10n_co_tax" model="ir.ui.view">
+        <field name="name">res.city.form.l10n_co_tax</field>
+        <field name="model">res.city</field>
+        <field name="inherit_id" ref="account_tax.view_res_city_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet/*[1]" position="before">
+                <div class="oe_button_box" name="button_box">
+                    <button name="action_l10n_co_tax_municipality" type="object" class="oe_stat_button" icon="fa-university"
+                        groups="account.group_account_manager">
+                        <field name="l10n_co_tax_municipality_count" widget="statinfo" string="ICA y ReteICA"/>
+                    </button>
+                </div>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_res_city_dian_form_l10n_co_tax" model="ir.ui.view">
+        <field name="name">res.city.dian.form.l10n_co_tax</field>
+        <field name="model">res.city</field>
+        <field name="inherit_id" ref="l10n_co_data_bloodo.res_city_dian_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet/*[1]" position="before">
+                <div class="oe_button_box" name="button_box">
+                    <button name="action_l10n_co_tax_municipality" type="object" class="oe_stat_button" icon="fa-university"
+                        groups="account.group_account_manager">
+                        <field name="l10n_co_tax_municipality_count" widget="statinfo" string="ICA y ReteICA"/>
+                    </button>
+                </div>
+            </xpath>
+        </field>
+    </record>
+
+</odoo>

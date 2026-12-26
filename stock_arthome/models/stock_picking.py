@@ -158,6 +158,9 @@ class StockPicking(models.Model):
             lambda picking: (picking.delivery_comment or '') == (previous_comments[picking[order_field].id] or '')
         ).delivery_comment = new_comment
 
+    def _get_fields_stock_barcode(self):
+        return super()._get_fields_stock_barcode() + ['delivery_comment', 'order_info_applicable']
+
     @api.depends('sale_id', 'picking_type_code')
     def _compute_delivery_slip_applicable(self):
         for picking in self:

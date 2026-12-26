@@ -1,0 +1,521 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- ============================================================= PQRS -->
+    <record id="view_qms_complaint_list" model="ir.ui.view">
+        <field name="name">qms.customer.complaint.list</field>
+        <field name="model">qms.customer.complaint</field>
+        <field name="arch" type="xml">
+            <list decoration-danger="sla_breached" decoration-muted="state in ('closed', 'cancelled')">
+                <field name="name"/>
+                <field name="received_date"/>
+                <field name="complaint_type"/>
+                <field name="partner_id"/>
+                <field name="subject"/>
+                <field name="process_id" optional="show"/>
+                <field name="responsible_id" optional="show"/>
+                <field name="sla_deadline"/>
+                <field name="sla_breached" column_invisible="1"/>
+                <field name="response_days" optional="hide"/>
+                <field name="state" widget="badge" decoration-success="state in ('answered', 'closed')"
+                       decoration-info="state == 'in_progress'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_qms_complaint_form" model="ir.ui.view">
+        <field name="name">qms.customer.complaint.form</field>
+        <field name="model">qms.customer.complaint</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_start" type="object" string="Tramitar" class="btn-primary" invisible="state != 'new'"
+                            groups="hseq_colombia.group_qms_auditor"/>
+                    <button name="action_answer" type="object" string="Registrar respuesta" class="btn-primary"
+                            invisible="state not in ('new', 'in_progress')" groups="hseq_colombia.group_qms_auditor"/>
+                    <button name="action_create_action" type="object" string="Convertir en acción correctiva"
+                            invisible="action_id or state in ('closed', 'cancelled')" groups="hseq_colombia.group_qms_auditor"/>
+                    <button name="action_create_pnc" type="object" string="Registrar PNC"
+                            invisible="state in ('closed', 'cancelled') or complaint_type not in ('complaint', 'claim')"
+                            groups="hseq_colombia.group_qms_auditor"/>
+                    <button name="action_close" type="object" string="Cerrar" class="btn-primary"
+                            invisible="state != 'answered'" groups="hseq_colombia.group_qms_auditor"/>
+                    <button name="action_cancel" type="object" string="Anular" invisible="state in ('closed', 'cancelled')"
+                            groups="hseq_colombia.group_qms_auditor"/>
+                    <field name="state" widget="statusbar" statusbar_visible="new,in_progress,answered,closed"/>
+                </header>
+                <sheet>
+                    <widget name="web_ribbon" title="Fuera de término" bg_color="text-bg-danger" invisible="not sla_breached"/>
+                    <div class="oe_title">
+                        <field name="name" readonly="1" class="text-muted"/>
+                        <h1><field name="subject" placeholder="Asunto"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="complaint_type"/>
+                            <field name="channel"/>
+                            <field name="partner_id"/>
+                            <field name="contact_email" widget="email"/>
+                            <field name="sale_order_id" groups="sales_team.group_sale_salesman"/>
+                            <field name="invoice_id" groups="account.group_account_invoice"/>
+                            <field name="product_id"/>
+                            <field name="lot_id" groups="stock.group_production_lot"/>
+                        </group>
+                        <group>
+                            <field name="received_date"/>
+                            <field name="sla_days"/>
+                            <field name="sla_deadline"/>
+                            <field name="sla_breached" invisible="1"/>
+                            <field name="response_date"/>
+                            <field name="process_id"/>
+                            <field name="responsible_id"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Descripción" name="description">
+                            <field name="description"/>
+                        </page>
+                        <page string="Análisis de causa" name="analysis">
+                            <group>
+                                <field name="justified"/>
+                                <field name="cause_method"/>
+                            </group>
+                            <field name="cause_analysis"/>
+                        </page>
+                        <page string="Respuesta" name="response">
+                            <field name="response"/>
+                            <group>
+                                <field name="customer_satisfied"/>
+                            </group>
+                        </page>
+                        <page string="Acción y PNC" name="followup">
+                            <group>
+                                <field name="action_id"/>
+                                <field name="action_state"/>
+                            </group>
+                            <field name="nonconforming_ids" readonly="1">
+                                <list><field name="name"/><field name="product_id"/><field name="disposition"/><field name="state"/></list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_qms_complaint_kanban" model="ir.ui.view">
+        <field name="name">qms.customer.complaint.kanban</field>
+        <field name="model">qms.customer.complaint</field>
+        <field name="arch" type="xml">
+            <kanban default_group_by="state" records_draggable="0">
+                <templates>
+                    <t t-name="card">
+                        <field name="subject" class="fw-bold"/>
+                        <div class="small"><field name="partner_id"/></div>
+                        <div class="small text-muted"><field name="complaint_type"/> · <field name="sla_deadline"/></div>
+                        <field name="responsible_id" widget="many2one_avatar_user"/>
+                    </t>
+                </templates>
+            </kanban>
+        </field>
+    </record>
+
+    <record id="view_qms_complaint_search" model="ir.ui.view">
+        <field name="name">qms.customer.complaint.search</field>
+        <field name="model">qms.customer.complaint</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="partner_id"/>
+                <field name="subject"/>
+                <field name="process_id"/>
+                <filter name="open" string="En trámite" domain="[('state', 'in', ('new', 'in_progress'))]"/>
+                <filter name="breached" string="Vencidas" domain="[('sla_breached', '=', True)]"/>
+                <filter name="claims" string="Quejas y reclamos" domain="[('complaint_type', 'in', ('complaint', 'claim'))]"/>
+                <group>
+                    <filter name="group_type" string="Tipo" context="{'group_by': 'complaint_type'}"/>
+                    <filter name="group_process" string="Proceso" context="{'group_by': 'process_id'}"/>
+                    <filter name="group_partner" string="Cliente" context="{'group_by': 'partner_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_qms_complaint" model="ir.actions.act_window">
+        <field name="name">PQRS</field>
+        <field name="res_model">qms.customer.complaint</field>
+        <field name="view_mode">list,kanban,form</field>
+        <field name="context">{'search_default_open': 1}</field>
+        <field name="help" type="html"><p class="o_view_nocontent_smiling_face">Radique la primera petición, queja, reclamo o sugerencia</p>
+            <p>Con plazo de respuesta en días hábiles, análisis de causa y conversión en acción correctiva.</p></field>
+    </record>
+
+    <!-- ============================================== Satisfacción del cliente -->
+    <record id="view_qms_satisfaction_list" model="ir.ui.view">
+        <field name="name">qms.satisfaction.measurement.list</field>
+        <field name="model">qms.satisfaction.measurement</field>
+        <field name="arch" type="xml">
+            <list decoration-success="achieved" decoration-danger="not achieved and response_count">
+                <field name="name"/>
+                <field name="survey_id"/>
+                <field name="date_from"/>
+                <field name="date_to"/>
+                <field name="response_count"/>
+                <field name="average_score" widget="progressbar"/>
+                <field name="target"/>
+                <field name="complaint_count"/>
+                <field name="achieved"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_qms_satisfaction_form" model="ir.ui.view">
+        <field name="name">qms.satisfaction.measurement.form</field>
+        <field name="model">qms.satisfaction.measurement</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_compute" type="object" string="Calcular con las respuestas" class="btn-primary"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name" placeholder="Ej.: 2027 - I trimestre"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="survey_id"/>
+                            <field name="date_from"/>
+                            <field name="date_to"/>
+                            <field name="target"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                        <group>
+                            <field name="response_count"/>
+                            <field name="average_score" widget="progressbar"/>
+                            <field name="complaint_count"/>
+                            <field name="achieved"/>
+                        </group>
+                    </group>
+                    <field name="analysis" placeholder="Análisis de resultados y acciones"/>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_qms_satisfaction" model="ir.actions.act_window">
+        <field name="name">Satisfacción del cliente</field>
+        <field name="res_model">qms.satisfaction.measurement</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html"><p class="o_view_nocontent_smiling_face">Mida la satisfacción por periodo</p>
+            <p>Usa las respuestas de la encuesta de Odoo Encuestas (con puntuación) definida en la compañía. El resultado alimenta el tablero y la revisión por la dirección.</p></field>
+    </record>
+
+    <!-- ================================================= Proveedores -->
+    <record id="view_qms_supplier_eval_list" model="ir.ui.view">
+        <field name="name">qms.supplier.evaluation.list</field>
+        <field name="model">qms.supplier.evaluation</field>
+        <field name="arch" type="xml">
+            <list decoration-muted="state == 'cancelled'">
+                <field name="name"/>
+                <field name="date"/>
+                <field name="partner_id"/>
+                <field name="evaluation_type"/>
+                <field name="process_id" optional="show"/>
+                <field name="score" widget="progressbar"/>
+                <field name="status" widget="badge" decoration-success="status == 'approved'"
+                       decoration-warning="status == 'conditional'" decoration-danger="status == 'rejected'"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_qms_supplier_eval_form" model="ir.ui.view">
+        <field name="name">qms.supplier.evaluation.form</field>
+        <field name="model">qms.supplier.evaluation</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_compute_suggested" type="object" string="Calcular con recepciones y PNC"
+                            invisible="state != 'draft'"/>
+                    <button name="action_done" type="object" string="Aprobar evaluación" class="btn-primary"
+                            invisible="state != 'draft'" groups="hseq_colombia.group_qms_manager"/>
+                    <button name="action_cancel" type="object" string="Anular" invisible="state != 'draft'"/>
+                    <button name="action_reset" type="object" string="Volver a borrador" invisible="state == 'draft'"
+                            groups="hseq_colombia.group_qms_manager"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,done"/>
+                </header>
+                <sheet>
+                    <div class="oe_title">
+                        <field name="name" readonly="1" class="text-muted"/>
+                        <h1><field name="partner_id" placeholder="Proveedor"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="evaluation_type"/>
+                            <field name="date"/>
+                            <field name="date_from"/>
+                            <field name="date_to"/>
+                            <field name="evaluator_id"/>
+                            <field name="process_id"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                        <group string="Resultado">
+                            <field name="score" widget="progressbar"/>
+                            <field name="status" widget="badge" decoration-success="status == 'approved'"
+                                   decoration-warning="status == 'conditional'" decoration-danger="status == 'rejected'"/>
+                            <field name="receipts_count"/>
+                            <field name="on_time_count"/>
+                            <field name="pnc_count"/>
+                            <field name="action_id"/>
+                        </group>
+                    </group>
+                    <field name="line_ids" readonly="state != 'draft'">
+                        <list editable="bottom" create="0">
+                            <field name="sequence" widget="handle"/>
+                            <field name="criterion_id"/>
+                            <field name="weight"/>
+                            <field name="score"/>
+                            <field name="evidence"/>
+                        </list>
+                    </field>
+                    <group>
+                        <field name="conditions"/>
+                        <field name="notes"/>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_qms_supplier_eval" model="ir.actions.act_window">
+        <field name="name">Evaluación de proveedores</field>
+        <field name="res_model">qms.supplier.evaluation</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html"><p class="o_view_nocontent_smiling_face">Evalúe a los proveedores críticos</p>
+            <p>El puntaje ponderado define si queda Aprobado, Condicionado o No aprobado; las órdenes de compra lo advierten.</p></field>
+    </record>
+
+    <record id="view_partner_qms_supplier_list" model="ir.ui.view">
+        <field name="name">res.partner.list.qms.supplier</field>
+        <field name="model">res.partner</field>
+        <field name="priority">40</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="vat" optional="show"/>
+                <field name="qms_supplier_status" widget="badge" decoration-success="qms_supplier_status == 'approved'"
+                       decoration-warning="qms_supplier_status == 'conditional'" decoration-danger="qms_supplier_status == 'rejected'"/>
+                <field name="qms_supplier_score"/>
+                <field name="qms_last_evaluation_date"/>
+                <field name="qms_next_evaluation_date"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="action_qms_critical_suppliers" model="ir.actions.act_window">
+        <field name="name">Proveedores críticos</field>
+        <field name="res_model">res.partner</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('qms_critical_supplier', '=', True)]</field>
+        <field name="context">{'default_qms_critical_supplier': True, 'res_partner_search_mode': 'supplier'}</field>
+        <field name="view_ids" eval="[(5, 0, 0), (0, 0, {'view_mode': 'list', 'view_id': ref('view_partner_qms_supplier_list')})]"/>
+    </record>
+
+    <record id="view_qms_supplier_criterion_list" model="ir.ui.view">
+        <field name="name">qms.supplier.criterion.list</field>
+        <field name="model">qms.supplier.criterion</field>
+        <field name="arch" type="xml">
+            <list editable="bottom">
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="weight" sum="Total"/>
+                <field name="auto_source"/>
+                <field name="guidance"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="action_qms_supplier_criterion" model="ir.actions.act_window">
+        <field name="name">Criterios de evaluación de proveedores</field>
+        <field name="res_model">qms.supplier.criterion</field>
+        <field name="view_mode">list</field>
+    </record>
+
+    <!-- Contacto: pestaña Calidad (ISO 9001) -->
+    <record id="view_partner_form_qms" model="ir.ui.view">
+        <field name="name">res.partner.form.qms</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_partner_form"/>
+        <field name="arch" type="xml">
+            <div name="button_box" position="inside">
+                <button name="action_open_qms_complaints" type="object" class="oe_stat_button" icon="fa-comments"
+                        groups="hseq_colombia.group_qms_user" invisible="qms_complaint_count == 0">
+                    <field name="qms_complaint_count" widget="statinfo" string="PQRS"/>
+                </button>
+                <button name="action_open_qms_evaluations" type="object" class="oe_stat_button" icon="fa-star-half-o"
+                        groups="hseq_colombia.group_qms_user" invisible="qms_evaluation_count == 0">
+                    <field name="qms_evaluation_count" widget="statinfo" string="Evaluaciones"/>
+                </button>
+            </div>
+            <xpath expr="//page[@name='internal_notes']" position="before">
+                <page string="Calidad (ISO 9001)" name="qms" groups="hseq_colombia.group_qms_user">
+                    <group>
+                        <group string="Proveedor">
+                            <field name="qms_critical_supplier"/>
+                            <field name="qms_supplier_status" readonly="1"/>
+                            <field name="qms_supplier_score"/>
+                            <field name="qms_last_evaluation_date"/>
+                            <field name="qms_next_evaluation_date"/>
+                        </group>
+                    </group>
+                    <field name="qms_supplier_evaluation_ids" readonly="1">
+                        <list><field name="name"/><field name="date"/><field name="score"/><field name="status"/><field name="state"/></list>
+                    </field>
+                    <field name="qms_complaint_ids" readonly="1">
+                        <list><field name="name"/><field name="received_date"/><field name="complaint_type"/><field name="subject"/><field name="state"/></list>
+                    </field>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Orden de compra: advertencia de proveedor no aprobado -->
+    <record id="purchase_order_form_qms" model="ir.ui.view">
+        <field name="name">purchase.order.form.qms</field>
+        <field name="model">purchase.order</field>
+        <field name="inherit_id" ref="purchase.purchase_order_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet" position="before">
+                <div class="alert alert-danger mb-0" role="alert" invisible="not qms_supplier_warning">
+                    <i class="fa fa-exclamation-triangle" title="Advertencia"/> <field name="qms_supplier_warning" class="d-inline"/>
+                </div>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- =============================================== Autoevaluación ISO -->
+    <record id="view_qms_assessment_list" model="ir.ui.view">
+        <field name="name">qms.iso9001.assessment.list</field>
+        <field name="model">qms.iso9001.assessment</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="date"/>
+                <field name="assessment_type"/>
+                <field name="score" widget="progressbar"/>
+                <field name="maturity"/>
+                <field name="gap_count"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_qms_assessment_form" model="ir.ui.view">
+        <field name="name">qms.iso9001.assessment.form</field>
+        <field name="model">qms.iso9001.assessment</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_generate_gap_plan" type="object" string="Generar plan de cierre de brechas"
+                            class="btn-primary" invisible="gap_count == 0"/>
+                    <button name="action_refresh" type="object" string="Recalcular madurez"/>
+                    <button name="action_done" type="object" string="Cerrar autoevaluación" invisible="state != 'draft'"/>
+                    <button name="action_reset" type="object" string="Reabrir" invisible="state != 'done'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="standard" readonly="id"/>
+                            <field name="assessment_type"/>
+                            <field name="date"/>
+                            <field name="evaluator_id"/>
+                            <field name="previous_id"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                        <group string="Resultado">
+                            <field name="score" widget="progressbar"/>
+                            <field name="maturity" widget="badge"/>
+                            <field name="pending_count"/>
+                            <field name="gap_count"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Lista de chequeo 4.1 – 10.3" name="lines">
+                            <field name="line_ids" readonly="state == 'done'">
+                                <list editable="bottom" create="0" decoration-danger="compliance_level == 'non_compliant'"
+                                      decoration-warning="compliance_level == 'partial'" decoration-success="compliance_level == 'compliant'">
+                                    <field name="sequence" column_invisible="1"/>
+                                    <field name="chapter" optional="hide"/>
+                                    <field name="clause_id"/>
+                                    <field name="compliance_level"/>
+                                    <field name="evidence"/>
+                                    <field name="gap_description" optional="show"/>
+                                    <field name="responsible_id" optional="show"/>
+                                    <field name="target_date" optional="show"/>
+                                    <field name="where_in_odoo" optional="hide"/>
+                                    <field name="gap_action_id" optional="show"/>
+                                    <field name="gap_action_state" optional="hide"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Madurez por capítulo" name="chapters">
+                            <field name="chapter_ids">
+                                <list create="0" delete="0" decoration-danger="score &lt; 50" decoration-success="score &gt;= 75">
+                                    <field name="chapter"/>
+                                    <field name="clause_count"/>
+                                    <field name="rated_count"/>
+                                    <field name="gap_count"/>
+                                    <field name="score" widget="progressbar"/>
+                                    <field name="maturity"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Plan de cierre de brechas" name="actions">
+                            <field name="action_ids" readonly="1">
+                                <list><field name="name"/><field name="assigned_to"/><field name="due_date"/><field name="state"/></list>
+                            </field>
+                        </page>
+                        <page string="Conclusiones" name="conclusions">
+                            <field name="conclusions"/>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_qms_assessment" model="ir.actions.act_window">
+        <field name="name">Autoevaluación ISO 9001</field>
+        <field name="res_model">qms.iso9001.assessment</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('standard', '=', 'iso9001')]</field>
+        <field name="context">{'default_standard': 'iso9001'}</field>
+        <field name="help" type="html"><p class="o_view_nocontent_smiling_face">Haga el diagnóstico del SGC</p>
+            <p>Carga los numerales 4.1 a 10.3; califique Cumple, Cumple parcialmente, No cumple o No aplica, y Odoo calcula la madurez por capítulo y genera el plan de cierre de brechas.</p></field>
+    </record>
+
+    <record id="view_qms_clause_list" model="ir.ui.view">
+        <field name="name">qms.iso9001.clause.list</field>
+        <field name="model">qms.iso9001.clause</field>
+        <field name="arch" type="xml">
+            <list editable="bottom">
+                <field name="sequence" widget="handle"/>
+                <field name="standard"/>
+                <field name="code"/>
+                <field name="name"/>
+                <field name="chapter"/>
+                <field name="guidance"/>
+                <field name="where_in_odoo"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="action_qms_clause" model="ir.actions.act_window">
+        <field name="name">Numerales ISO 9001:2015</field>
+        <field name="res_model">qms.iso9001.clause</field>
+        <field name="view_mode">list</field>
+    </record>
+</odoo>

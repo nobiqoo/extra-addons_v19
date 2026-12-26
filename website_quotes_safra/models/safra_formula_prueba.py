@@ -30,7 +30,7 @@ TIPOS_CORTE = {
 }
 _NOMBRE = re.compile(r'\b[a-zA-Z_]\w*\b')
 # Variables numéricas que salen del maestro: False = sin digitar.
-NUMERICAS = {'peso_tela', 'grosor_tela', 'peso_perfil', 'espacio_eje_techo', 'diametro_tubo',
+NUMERICAS = {'peso_tela', 'grosor_tela', 'espacio_util', 'peso_perfil', 'espacio_eje_techo', 'diametro_tubo',
              'carga_maxima', 'torque', 'ancho_rollo'}
 
 

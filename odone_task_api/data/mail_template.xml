@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <!-- Correo con la llave de la API de tareas. Se borra al enviarse
+             (auto_delete) para que la llave no quede en los mensajes. -->
+        <record id="mail_template_api_key" model="mail.template">
+            <field name="name">API de Tareas: envío de la llave</field>
+            <field name="model_id" ref="model_task_api_config"/>
+            <field name="subject">Tu llave personal de la API de Tareas de {{ object.env.company.name }}</field>
+            <field name="email_from">{{ (object.env.company.email_formatted or user.email_formatted) }}</field>
+            <field name="auto_delete" eval="True"/>
+            <field name="body_html" type="html">
+<div style="margin: 0; padding: 0; font-family: Arial, Helvetica, sans-serif; font-size: 14px; color: #222222;">
+    <p>Hola <t t-out="ctx.get('nombre_destino') or object.user_id.name or ''"/>,</p>
+    <p>Esta es tu llave personal para la <b>API de Tareas</b> de <t t-out="object.env.company.name or ''"/>.
+       Con ella las herramientas de desarrollo (por ejemplo <code>/start-task</code> de Claude Code)
+       consultan las tareas y publican comentarios <b>a tu nombre</b>.</p>
+    <p style="margin: 18px 0 6px 0; color: #555555;">Llave «<t t-out="object.name or ''"/>»:</p>
+    <div style="font-family: 'Courier New', Courier, monospace; font-size: 15px; background: #f4f2f7; border: 1px solid #ddd6e5; border-radius: 6px; padding: 12px 14px; word-break: break-all;">
+        <t t-out="object.api_key or ''"/>
+    </div>
+    <p style="margin-top: 18px;"><b>Cómo usarla:</b> en tu archivo <code>~/.claude/settings.json</code>, dentro de
+       <code>"env"</code>, como <code>"ODONE_API_KEY": "tu llave"</code>, y reinicia Claude Code.</p>
+    <div style="margin-top: 18px; background: #fbf2dc; border-left: 4px solid #9a6a00; padding: 12px 14px;">
+        <p style="margin: 0 0 6px 0;"><b>Información confidencial, de uso personal e intransferible.</b></p>
+        <ul style="margin: 0; padding-left: 18px;">
+            <li>No la compartas con nadie, ni dentro de la empresa.</li>
+            <li>No la pegues en chats, correos, documentos, repositorios de código ni en conversaciones con asistentes de IA.</li>
+            <li>Todo lo que se haga con ella queda registrado a tu nombre.</li>
+            <li>Si crees que alguien más la conoce, avisa de inmediato para cambiarla: la llave anterior deja de funcionar al instante.</li>
+        </ul>
+    </div>
+    <p style="margin-top: 18px; color: #555555; font-size: 12px;">Si no esperabas este correo, avisa al administrador y elimínalo.
+       Este mensaje se generó automáticamente desde Odoo.</p>
+</div>
+            </field>
+        </record>
+    </data>
+</odoo>

@@ -10,28 +10,57 @@
                         <button name="confirm" type="object" string="Confirm" invisible="state != 'draft'"/>
                         <button name="cancel" type="object" string="Cancel" invisible="state != 'confirm'"/>
                         <button name="to_draft" type="object" string="To draft" invisible="state != 'cancel'"/>
-                        <button name="export" type="object" string="Export" invisible="state != 'confirm'"/>
-                        <field name="state" widget="statusbar" statusbar_visible="draft,confirm,cancel'"/>
+                        <button name="export" type="object" string="Export" class="oe_highlight" invisible="state != 'confirm'"/>
+                        <button name="action_open_year_wizard" type="object" string="Copiar a otro año gravable"/>
+                        <button name="action_detect_columns" type="object" string="Detectar columnas" groups="base.group_system" invisible="not has_query"/>
+                        <button name="action_suggest_sources" type="object" string="Sugerir origen de columnas"/>
+                        <field name="state" widget="statusbar" statusbar_visible="draft,confirm,cancel"/>
                     </header>
                     <sheet>
+                        <div class="oe_button_box" name="button_box">
+                            <button name="action_open_runs" type="object" class="oe_stat_button" icon="fa-history">
+                                <field name="run_count" widget="statinfo" string="Ejecuciones"/>
+                            </button>
+                        </div>
+                        <div class="alert alert-warning" role="alert" invisible="not pending_source">
+                            Este formato se creó desde la norma: falta relacionar las cuentas de cada concepto y revisar el origen de las columnas.
+                        </div>
                         <group>
-                            <field name="code"/>
-                            <field name="name"/>
-                            <field name="smaller_amount"/>
-                            <field name="active" invisible="1"/>
+                            <group>
+                                <field name="code"/>
+                                <field name="name"/>
+                                <field name="tax_year" options="{'enable_formatting': false}"/>
+                                <field name="version_label"/>
+                                <field name="resolution_id"/>
+                                <field name="template_id" invisible="not template_id"/>
+                            </group>
+                            <group>
+                                <field name="threshold_unit"/>
+                                <field name="smaller_amount_uvt" invisible="threshold_unit != 'uvt'"/>
+                                <field name="smaller_amount" readonly="threshold_unit == 'uvt'"/>
+                                <field name="engine"/>
+                                <field name="balance_mode"/>
+                                <field name="negative_policy"/>
+                                <field name="clean_data"/>
+                                <field name="pending_source"/>
+                                <field name="has_query" invisible="1"/>
+                                <field name="active" invisible="1"/>
+                            </group>
                         </group>
                         <notebook>
-                            <page string="Lines">
+                            <page string="Lines" name="lines">
                                 <field name="line_ids">
                                     <list string="Lines">
                                         <field name="code"/>
                                         <field name="name"/>
+                                        <field name="article" optional="hide"/>
                                         <field name="concept_ids"/>
                                     </list>
                                     <form>
                                         <group>
                                             <field name="code"/>
                                             <field name="name"/>
+                                            <field name="article"/>
                                         </group>
                                         <notebook>
                                             <page string="Concepts">
@@ -41,6 +70,7 @@
                                                             <field name="sequence"/>
                                                             <field name="name"/>
                                                             <field name="type"/>
+                                                            <field name="account_ids" widget="many2many_tags" optional="show"/>
                                                         </list>
                                                         <form>
                                                             <group string="Concepts">
@@ -68,7 +98,37 @@
                                     </form>
                                 </field>
                             </page>
-
+                            <page string="Columnas" name="columns">
+                                <field name="column_ids">
+                                    <list editable="bottom">
+                                        <field name="sequence" widget="handle"/>
+                                        <field name="name"/>
+                                        <field name="col_type"/>
+                                        <field name="size"/>
+                                        <field name="required"/>
+                                        <field name="clean"/>
+                                        <field name="source"/>
+                                        <field name="amount_key" invisible="source != 'amount'"/>
+                                        <field name="role" invisible="source != 'amount'" optional="show"/>
+                                        <field name="threshold_base" invisible="source != 'amount'" optional="show"/>
+                                        <field name="rounding" invisible="source != 'amount'" optional="hide"/>
+                                        <field name="constant_value" invisible="source != 'constant'" optional="hide"/>
+                                        <field name="value_map" optional="hide"/>
+                                        <field name="article" optional="hide"/>
+                                    </list>
+                                </field>
+                            </page>
+                            <page string="Validación" name="validation">
+                                <group>
+                                    <field name="balance_prefixes" placeholder="5,6,7"/>
+                                </group>
+                            </page>
+                            <page string="Reglas de la norma" name="norm">
+                                <field name="norm_notes" nolabel="1" placeholder="Reglas, excepciones y notas de la resolución que aplican a este formato."/>
+                            </page>
+                            <page string="Consulta" groups="base.group_system">
+                                <field name="query" nolabel="1"/>
+                            </page>
                         </notebook>
                     </sheet>
                     <chatter reload_on_attachment="True"/>
@@ -80,10 +140,38 @@
             <field name="name">Medios Magnéticos tree</field>
             <field name="model">mag.media</field>
             <field name="arch" type="xml">
-                <list string="Magnetic media">
+                <list string="Magnetic media" decoration-warning="pending_source">
+                    <field name="tax_year" options="{'enable_formatting': false}"/>
+                    <field name="code"/>
                     <field name="name"/>
-                    <field name="line_ids"/>
+                    <field name="version_label" optional="show"/>
+                    <field name="engine" optional="show"/>
+                    <field name="smaller_amount" optional="show"/>
+                    <field name="account_count" optional="show"/>
+                    <field name="pending_source" optional="hide"/>
+                    <field name="state" widget="badge"/>
                 </list>
+            </field>
+        </record>
+
+        <record id="magnetic_media_view_search" model="ir.ui.view">
+            <field name="name">mag.media.search</field>
+            <field name="model">mag.media</field>
+            <field name="arch" type="xml">
+                <search>
+                    <field name="code"/>
+                    <field name="name"/>
+                    <field name="tax_year" options="{'enable_formatting': false}"/>
+                    <filter name="templates" string="Plantillas del módulo" domain="['|', ('tax_year', '=', 0), ('tax_year', '=', False)]"/>
+                    <filter name="years" string="Configuraciones por año" domain="[('tax_year', '>', 0)]"/>
+                    <filter name="pending" string="Falta origen de datos" domain="[('pending_source', '=', True)]"/>
+                    <separator/>
+                    <filter name="archived" string="Archivados" domain="[('active', '=', False)]"/>
+                    <group>
+                        <filter name="group_year" string="Año gravable" context="{'group_by': 'tax_year'}"/>
+                        <filter name="group_engine" string="Motor" context="{'group_by': 'engine'}"/>
+                    </group>
+                </search>
             </field>
         </record>
 
@@ -91,14 +179,36 @@
             <field name="name">Medios Magnéticos</field>
             <field name="res_model">mag.media</field>
             <field name="view_mode">list,form</field>
+            <field name="context">{'search_default_group_year': 1}</field>
         </record>
 
         <menuitem id="magnetic_media_cat" sequence="20" name="Información Exógena"
                 parent="account.menu_finance_reports"/>
-        
+
         <menuitem id="magnetic_media_menu_act" sequence="10" name="Medios Magnéticos"
                 parent="magnetic_media_cat"
                 action="magnetic_media_view_action"/>
+
+        <record id="mag_media_uvt_view_list" model="ir.ui.view">
+            <field name="name">mag.media.uvt.list</field>
+            <field name="model">mag.media.uvt</field>
+            <field name="arch" type="xml">
+                <list editable="bottom">
+                    <field name="year"/>
+                    <field name="value"/>
+                    <field name="resolution"/>
+                </list>
+            </field>
+        </record>
+
+        <record id="mag_media_uvt_action" model="ir.actions.act_window">
+            <field name="name">UVT por año</field>
+            <field name="res_model">mag.media.uvt</field>
+            <field name="view_mode">list</field>
+        </record>
+
+        <menuitem id="mag_media_uvt_menu" sequence="90" name="UVT por año"
+                parent="magnetic_media_cat" action="mag_media_uvt_action"/>
 
         <!-- WIZARD -->
         <record id="magnetic_media_wizard_view" model="ir.ui.view">
@@ -113,14 +223,48 @@
                         </group>
                         <group>
                             <field name="city_id"/>
+                            <field name="run_validations"/>
+                            <field name="compare_engines"/>
                         </group>
                     </group>
                     <footer>
                         <button name="export" string="Export" type="object" class="oe_highlight"/>
+                        <button name="action_validate" string="Solo validar" type="object"/>
                         <button string="Cancelar" class="oe_link" special="cancel"/>
                     </footer>
                 </form>
             </field>
         </record>
+
+        <record id="mag_media_year_wizard_view" model="ir.ui.view">
+            <field name="name">mag.media.year.wizard.form</field>
+            <field name="model">mag.media.year.wizard</field>
+            <field name="arch" type="xml">
+                <form>
+                    <p class="text-muted">
+                        Copia cada formato con sus conceptos, cuentas, etiquetas, diarios y columnas. Al año nuevo solo se le aplican los cambios de la norma; los años anteriores no se modifican.
+                    </p>
+                    <group>
+                        <field name="target_year" options="{'enable_formatting': false}"/>
+                        <field name="format_ids" widget="many2many_tags"/>
+                        <field name="copy_uvt_threshold"/>
+                    </group>
+                    <footer>
+                        <button name="action_create" string="Crear" type="object" class="oe_highlight"/>
+                        <button string="Cancelar" class="oe_link" special="cancel"/>
+                    </footer>
+                </form>
+            </field>
+        </record>
+
+        <record id="mag_media_year_wizard_action" model="ir.actions.act_window">
+            <field name="name">Crear año gravable</field>
+            <field name="res_model">mag.media.year.wizard</field>
+            <field name="view_mode">form</field>
+            <field name="target">new</field>
+        </record>
+
+        <menuitem id="mag_media_year_wizard_menu" sequence="15" name="Crear año gravable"
+                parent="magnetic_media_cat" action="mag_media_year_wizard_action"/>
     </data>
 </odoo>

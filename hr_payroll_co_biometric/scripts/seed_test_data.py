@@ -29,9 +29,7 @@ else:
     # Offline fixture: prevent automatic connections to the dummy endpoint.
     crons = env['ir.cron']
     for xmlid in [
-        'hr_zk_attendance.cron_download_data',
-        'hr_zk_attendance.ir_cron_biometric_device_check',
-        'hr_zk_attendance.ir_cron_biometric_sync_time',
+        'hr_zk_attendance_adms.ir_cron_biometric_adms_sync',
         'hr_payroll_co_biometric.ir_cron_process_attendance',
     ]:
         cron = env.ref(xmlid, raise_if_not_found=False)

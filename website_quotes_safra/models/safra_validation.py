@@ -10,6 +10,8 @@ from odoo.exceptions import UserError, ValidationError
 from odoo.tools.safe_eval import test_python_expr
 
 from . import safra_reglas_17 as R17
+from . import safra_reglas_despacho as RD
+from .safra_reglas_r088 import CONDICIONES as CONDICIONES_R088
 from .safra_panel import evaluar_formula, _mensaje_amigable, _ASIGNA_RESULT
 
 _logger = logging.getLogger(__name__)
@@ -49,13 +51,15 @@ class SafraValidationRule(models.Model):
     valores por defecto definidos en código.
     """
     _name = 'safra.validation.rule'
+    # Hallazgo R-089: registro de quién cambió qué, como en los precios.
+    _inherit = ['mail.thread']
     _description = 'Validación del Cotizador'
     _order = 'code'
 
     _code_uniq = models.Constraint('UNIQUE(code)', 'El código de la validación debe ser único.')
 
     code = fields.Char(
-        string='Código', required=True, index=True,
+        string='Código', required=True, index=True, tracking=True,
         help='Código de la regla, único (p. ej. R_ANCHO_MOTOR). Sale al final del mensaje '
              'entre corchetes para buscar la regla. Se puede cambiar: el programa la '
              'encuentra por la Clave interna. No es el código de Safra: E13095 y los demás '
@@ -68,19 +72,19 @@ class SafraValidationRule(models.Model):
         help='Con esta clave el programa encuentra la regla (es el código con el que se '
              'creó). No cambia aunque se cambie el Código. Las reglas que crea el '
              'funcional no la necesitan: se manejan solo con su condición.')
-    name = fields.Char(string='Nombre', required=True)
+    name = fields.Char(string='Nombre', required=True, tracking=True)
     severity = fields.Selection([
         ('error', 'Error (bloquea)'),
         ('warning', 'Advertencia (deja continuar)'),
         ('info', 'Información'),
-    ], string='Severidad', required=True, default='error',
+    ], string='Severidad', required=True, default='error', tracking=True,
         help='Error: el mensaje sale en rojo y no deja guardar la línea ni '
              'finalizar el pedido.\nAdvertencia: sale en amarillo y deja '
              'continuar.\nInformación: sale en azul, solo informa.')
     # Sprint 1.7 (video 23-oct): un solo momento de disparo por regla y los
     # sistemas en los que aplica.
     momento = fields.Selection(
-        MOMENTOS, string='Momento de disparo', required=True, default='linea',
+        MOMENTOS, string='Momento de disparo', required=True, default='linea', tracking=True,
         help='Cuándo se revisa la regla por primera vez:\n'
              '- Al digitar un campo: apenas el cliente cambia el campo '
              'elegido; el mensaje sale debajo de ese campo.\n'
@@ -95,14 +99,19 @@ class SafraValidationRule(models.Model):
              'y V_CORTE_PANOS, que se resuelven marcando la aceptación del corte (sí frenan al '
              'guardar la línea y al finalizar).')
     trigger_field_id = fields.Many2one(
-        'safra.field', string='Campo que la dispara', ondelete='set null',
+        'safra.field', string='Campo que la dispara', ondelete='set null', tracking=True,
         help='Con el momento «Al digitar un campo»: el campo del formulario '
              'que, al cambiar, revisa la regla.')
+    # Reunión 02-dic: el mensaje de error lleva al campo que hay que corregir.
+    campo_error_id = fields.Many2one(
+        'safra.field', string='Llevar al campo', ondelete='set null', tracking=True,
+        help='Al guardar la persiana o finalizar el pedido con este mensaje, el portal baja hasta '
+             'este campo y lo marca en rojo. Vacío: el «Campo que la dispara», si lo tiene.')
     system_ids = fields.Many2many(
         'safra.system', 'safra_validation_rule_system_rel', 'rule_id', 'system_id',
-        string='Sistemas',
+        string='Sistemas', tracking=True,
         help='Sistemas en los que aplica la regla. Vacío = todos.')
-    active = fields.Boolean(string='Activa', default=True)
+    active = fields.Boolean(string='Activa', default=True, tracking=True)
     # Revisión 17-sep: el catálogo completo del archivo «Restricciones y
     # Validaciones de Productos» vive aquí — las reglas ya cableadas al
     # motor del portal y las que siguen pendientes (roadmap visible y
@@ -115,7 +124,7 @@ class SafraValidationRule(models.Model):
         ('pendiente', 'Pendiente de implementación'),
         ('pendiente_safra', 'Pendiente información de Safra'),
         ('inactivada', 'Inactivada o eliminada por Safra'),
-    ], string='Estado', required=True, default='portal')
+    ], string='Estado', required=True, default='portal', tracking=True)
     seccion = fields.Char(
         string='Sección (archivo Safra)',
         help='Capítulo del archivo «Restricciones y Validaciones de Productos» al que '
@@ -149,7 +158,7 @@ class SafraValidationRule(models.Model):
     # expresión es verdadera para una línea, la validación dispara con la
     # severidad y el mensaje de este registro.
     condition_code = fields.Text(
-        string='Condición (código)',
+        string='Condición (código)', tracking=True,
         help="Se revisa por cada línea del pedido; si da verdadero, la regla "
              "dispara con la severidad y el mensaje de este registro.\n"
              "En una línea: la condición (ej. sistema == '01' and ancho > 3).\n"
@@ -158,12 +167,12 @@ class SafraValidationRule(models.Model):
              "para esta regla. Vacía = la regla usa solo el cálculo interno.\n"
              "Vea la ayuda del formulario para las variables y ejemplos.")
     message = fields.Char(
-        string='Mensaje',
+        string='Mensaje', tracking=True,
         help='Texto que ve el cliente. Entre llaves se reemplaza por el valor '
              'de una variable de la condición, p. ej. {ancho}, {tela.name}, '
              '{limites[wmax]}, o un dato del hallazgo como {alto_maximo}. '
              'Vacío = el mensaje del cálculo interno.')
-    description = fields.Text(string='Descripción')
+    description = fields.Text(string='Descripción', tracking=True)
     # Revisión 28-oct: lo que se escribió en «¿Qué quiere validar?» del
     # asistente para IA; al volver a abrirlo no hay que escribirlo otra vez.
     solicitud_ia = fields.Text(
@@ -178,6 +187,7 @@ class SafraValidationRule(models.Model):
     SEED_CONDITIONS = {
         # Barrido de la matriz (03-nov): las reglas nuevas (R17.REGLAS_BARRIDO).
         **{r['code']: r['condition'] for r in R17.REGLAS_BARRIDO},
+        **{r['code']: r['condition'] for r in R17.REGLAS_EXHIBICION},
         'V_RANGO_ANCHO': ("ancho and limites['wmax'] and "
                           "(ancho < limites['wmin'] or ancho > limites['wmax'])"),
         'V_RANGO_ALTO': ("alto and limites['hmax'] and "
@@ -194,6 +204,8 @@ class SafraValidationRule(models.Model):
         'V_SHEER2EN1_REF': ("sistema == '61' and tela and linea.fabric_id_2 "
                             "and not (tela.is_blackout and linea.fabric_id_2.is_sheer)"),
         'V_DISENO_SELECCION': "linea.design_print and not linea.custom_design",
+        # Reunión 02-dic: la imagen de 123RF se pide por su código.
+        'V_DISENO_123RF': "linea.custom_design == '123RF' and not linea.design_code_123rf",
         'V_LOCALIZACION': ("not linea.location and sistema not in "
                            "('43', '33', '34', '52', '31', '56', '58', '59')"),
         'V_SEGUNDA_TELA': "sistema in ('32', '61') and not linea.fabric_id_2",
@@ -209,13 +221,11 @@ class SafraValidationRule(models.Model):
         'V_ESTAMPADO_M2': ("linea.design_print and ancho and alto and "
                            "float(atributos.get('print_m2') or linea.print_m2 or 0) "
                            "and float(atributos.get('print_m2') or linea.print_m2) "
-                           "< ancho * alto"),
+                           "< round(ancho * alto, 2)"),
         'V_TELAS_REPETIDAS': "len(telas) != len(set(telas))",
         'V_ANCHO_ROLLO': ("tela and tela.pierceable_type == 'no' "
                           "and ancho_rollo and ancho > ancho_rollo"),
-        'V_TEXTURA_SELECCION': ("tela and tela.is_texturable "
-                                "and 'textura_design' in campos "
-                                "and not atributos.get('textura_design')"),
+        'V_TEXTURA_SELECCION': R17.TEXTURA_SELECCION_CONDICION,
         'V_MAX_LAMAS': ("maximo_lamas is not None and total_lamas "
                         "and total_lamas != maximo_lamas"),
         'V_LAMAS_TELA': "total_lamas and suma_lamas > total_lamas",
@@ -259,6 +269,7 @@ class SafraValidationRule(models.Model):
 
     SEED_MESSAGES = {
         **{r['code']: r['message'] for r in R17.REGLAS_BARRIDO},
+        **{r['code']: r['message'] for r in R17.REGLAS_EXHIBICION},
         'V_RANGO_ANCHO': ('OB0005: El ancho {ancho} m está fuera del rango '
                           'del sistema ({limites[wmin]} - {limites[wmax]} m).'),
         'V_RANGO_ALTO': ('OB0005: El alto {alto} m está fuera del rango '
@@ -288,6 +299,8 @@ class SafraValidationRule(models.Model):
                            'rango permitido para el alto digitado.'),
         'V_ESTAMPADO_M2': ('E10027: Los m² de impresión son menores al área '
                            'de la persiana ({ancho} × {alto} m).'),
+        'V_DISENO_123RF': ('E13095: Digite el código de la imagen de 123RF que '
+                           'eligió para el diseño.'),
         'V_TELAS_REPETIDAS': ('E20005: Hay telas repetidas con el mismo color '
                               'en la persiana; elija colores distintos.'),
         'V_ANCHO_ROLLO': ('E20007: El ancho digitado ({ancho} m) supera el '
@@ -330,16 +343,33 @@ class SafraValidationRule(models.Model):
                     vals['message'] = self.SEED_MESSAGES[code]
                 rule.write(vals)
 
+    # 24-nov (R-006): V_PANEL_RIEL con su condición y su mensaje en pantalla.
+    PANEL_RIEL_CONDICION = (
+        "# El Tipo de Riel debe ser uno de los rieles de la combinación de telos y apertura.\n"
+        "# riel_panel['elegido']: vías del riel elegido (o 'velcrado'; vacío con «Auto»).\n"
+        "# riel_panel['combinacion']: rieles de la combinación (vacía si no hay combinación).\n"
+        "result = bool(riel_panel['elegido'] and riel_panel['combinacion']\n"
+        "              and riel_panel['elegido'] not in riel_panel['combinacion'])")
+    PANEL_RIEL_MENSAJE = (
+        'E20029: Con {total_lamas} telos en {ancho} m, la combinación «{riel_panel[apertura]}» lleva '
+        '{riel_panel[combinacion_texto]}; el Tipo de Riel elegido ({riel_panel[nombre]}) no corresponde.')
+
     # Revisión 10-nov (fila 68): el peso máximo con su condición escrita en
     # Validaciones (antes era del cálculo interno).
     SEED_CONDITIONS = dict(SEED_CONDITIONS, V_PESO_MAXIMO=R17.PESO_MAXIMO_CONDICION,
                            V_REQUIERE_MOTOR=R17.REQUIERE_MOTOR_CONDICION,
                            V_ALTO_MAXIMO=R17.ALTO_MAXIMO_CONDICION,
-                           V_ESTRUCTURA=R17.ESTRUCTURA_CONDICION)
+                           V_ESTRUCTURA=R17.ESTRUCTURA_CONDICION,
+                           V_PANEL_RIEL=PANEL_RIEL_CONDICION)
     SEED_MESSAGES = dict(SEED_MESSAGES, V_PESO_MAXIMO=R17.PESO_MAXIMO_MENSAJE,
                          V_REQUIERE_MOTOR=R17.MENSAJE_REQUIERE_MOTOR,
                          V_ALTO_MAXIMO=R17.CAMBIOS['V_ALTO_MAXIMO']['message'],
-                         V_ESTRUCTURA=R17.CAMBIOS['V_ESTRUCTURA']['message'])
+                         V_ESTRUCTURA=R17.CAMBIOS['V_ESTRUCTURA']['message'],
+                         V_PANEL_RIEL=PANEL_RIEL_MENSAJE)
+    # Hallazgo R-088: las validaciones que eran «hallazgo» quedan con su
+    # condición y su mensaje escritos (también en una base nueva).
+    SEED_CONDITIONS = dict(SEED_CONDITIONS, **{k: v[0] for k, v in CONDICIONES_R088.items()})
+    SEED_MESSAGES = dict(SEED_MESSAGES, **{k: v[1] for k, v in CONDICIONES_R088.items()})
 
     # Revisión cálculo de tubo (27-oct): reglas nuevas con su condición
     # escrita aquí (no en el código) y sus sistemas.
@@ -520,9 +550,43 @@ class SafraValidationRule(models.Model):
             if not opt.consumo_dobladillo:
                 vals['consumo_dobladillo'] = consumo
             if (opt.formula or '').strip() in ('', anterior):
-                vals['formula'] = R17.DOBLADILLO_30OCT
+                vals['formula'] = R17.DOBLADILLO_20NOV
             if vals:
                 opt.write(vals)
+
+    @api.model
+    def _ajuste_dobladillo_bajo_falso(self, _ids=None):
+        """20-nov (Safra, «Cortinas Cálculo Tipo de Corte Tela»): con bajo
+        falso ya no se ofrecen los dobladillos. Cambia la fórmula «Se ofrece
+        si…» de los dobladillos que siguen con la del 30-oct; la que se cambió
+        a mano se deja."""
+        campo = self.env['safra.field'].sudo().with_context(active_test=False).search(
+            [('code', '=', 'bajofalso')], limit=1)
+        if not campo:
+            return
+        opciones = list(campo.option_ids) + list(self.env['safra.system.field.option'].sudo().search(
+            [('system_field_id.field_id', '=', campo.id)]))
+        anterior = R17.DOBLADILLO_30OCT.strip()
+        for opt in opciones:
+            if (opt.formula or '').strip() == anterior:
+                opt.write({'formula': R17.DOBLADILLO_20NOV})
+
+    @api.model
+    def _ajuste_corte_sheer_elegance(self, _ids=None):
+        """Reunión 20-nov (ajuste 14): las reglas del corte de la tela no
+        revisaban Sheer Elegance (p. ej. Sheer Screen de 3 m con rollo de
+        2,5 m no atravesable se dejaba cotizar). Se agrega a las reglas que
+        siguen con la lista de sistemas que dejó el módulo."""
+        sheer = self.env['safra.system'].sudo().with_context(active_test=False).search([('code', '=', '02')])
+        if not sheer:
+            return
+        antes = set(R17.SISTEMAS_PERSIANA_ANTES)
+        listas = (antes, antes | set(R17.SISTEMAS_CORTINA))
+        reglas = self.sudo().with_context(active_test=False).search(
+            [('code', 'in', list(R17.CORTE_TELA) + ['V_SIN_ANCHO_ROLLO'])])
+        for regla in reglas:
+            if set(regla.system_ids.mapped('code')) in listas:
+                regla.system_ids = [(4, sheer.id)]
 
     @api.model
     def _ajuste_sin_ancho_rollo(self, _ids=None):
@@ -619,6 +683,208 @@ class SafraValidationRule(models.Model):
                     # El mensaje de Safra usaba datos del cálculo interno que
                     # la condición escrita no tiene: queda el del módulo.
                     regla.write(dict(vals, message=mensaje))
+        return True
+
+    @api.model
+    def _ajuste_condiciones_r088(self):
+        """Hallazgo R-088 (Safra, 04-dic), una vez por base: las reglas que
+        tenían como condición solo «hallazgo» (lo decidía el cálculo interno)
+        quedan con su condición y su mensaje escritos aquí; el código solo
+        calcula los datos. Si Safra le agregó algo a «hallazgo» (p. ej.
+        «hallazgo and control not in ('0', 'sin')»), se conserva: la condición
+        nueva va con lo que agregó. Las que Safra ya cambió de otra forma se
+        respetan. El mensaje de Safra se conserva si sirve con las variables
+        de la condición nueva; si no (o está vacío), queda el del módulo."""
+        Rule = self.with_context(active_test=False)
+        for clave, (condicion, mensaje, descripcion) in CONDICIONES_R088.items():
+            for regla in Rule._por_clave([clave]):
+                actual = (regla.condition_code or '').strip()
+                agregado = re.match(r'^hallazgo\s+and\s+(.+)$', actual, re.S)
+                if actual in ('', 'hallazgo'):
+                    nueva = condicion
+                elif agregado and '\n' not in agregado.group(1).strip():
+                    extra = agregado.group(1).strip()
+                    nueva = ('%s\nresult = result and (%s)' % (condicion, extra)
+                             if 'result =' in condicion else '(%s) and (%s)' % (condicion, extra))
+                else:
+                    continue
+                vals = {'condition_code': nueva}
+                if not regla.message:
+                    vals['message'] = mensaje
+                if not regla.description:
+                    vals['description'] = descripcion
+                try:
+                    with self.env.cr.savepoint():
+                        regla.write(vals)
+                except ValidationError:
+                    regla.write(dict(vals, message=mensaje))
+        return True
+
+    @api.model
+    def _ajuste_panel_riel_visible(self):
+        """24-nov (R-006), una vez por base: V_PANEL_RIEL deja el cálculo
+        interno («hallazgo») y queda con su condición y su mensaje en
+        Validaciones. Lo que Safra ya haya escrito se respeta."""
+        for regla in self.with_context(active_test=False).search([('code', '=', 'V_PANEL_RIEL')]):
+            if (regla.condition_code or '').strip() not in ('', 'hallazgo'):
+                continue
+            vals = {'condition_code': self.PANEL_RIEL_CONDICION}
+            if not regla.message:
+                vals['message'] = self.PANEL_RIEL_MENSAJE
+            regla.write(vals)
+        return True
+
+    @api.model
+    def _ajuste_alineado_rollo(self):
+        """Reunión 02-dic, una vez por base: V_ALINEADO_MAXIMO deja el 4 fijo
+        y compara los metros de rollo de las alineadas con el largo útil del
+        rollo. Solo si la condición sigue como se sembró; el mensaje, igual."""
+        def limpio(texto):
+            return ' '.join((texto or '').split())
+        for regla in self.with_context(active_test=False).search([('code', '=', 'V_ALINEADO_MAXIMO')]):
+            if limpio(regla.condition_code) != limpio(R17.ALINEADO_MAXIMO_CONDICION_ANTERIOR):
+                continue
+            vals = {'condition_code': R17.ALINEADO_ROLLO_CONDICION}
+            if limpio(regla.message) in ('', limpio(R17.ALINEADO_MAXIMO_MENSAJE_ANTERIOR)):
+                vals['message'] = R17.ALINEADO_ROLLO_MENSAJE
+            regla.write(vals)
+        return True
+
+    @api.model
+    def _ajuste_cenefa_metalica_por_etiqueta(self):
+        """16-dic (Safra), una vez por base: V_CENEFA_METALICA_COLOR y
+        V_CENEFA_METALICA_COORDINADO preguntan por la etiqueta «Cenefa
+        Metálica» (todas sus líneas de colores) en vez de la línea 2815. Solo
+        si la condición sigue como se sembró."""
+        def limpio(texto):
+            return ' '.join((texto or '').split())
+        cambios = {
+            'V_CENEFA_METALICA_COLOR': (R17.CENEFA_METALICA_COLOR_CONDICION_ANTERIOR,
+                                        R17.CENEFA_METALICA_COLOR_CONDICION),
+            'V_CENEFA_METALICA_COORDINADO': (R17.CENEFA_METALICA_COORDINADO_CONDICION_ANTERIOR,
+                                             R17.CENEFA_METALICA_COORDINADO_CONDICION),
+        }
+        Rule = self.with_context(active_test=False)
+        for code, (anterior, nueva) in cambios.items():
+            for regla in Rule.search([('code', '=', code)]):
+                if limpio(regla.condition_code) == limpio(anterior):
+                    regla.condition_code = nueva
+        return True
+
+    @api.model
+    def _ajuste_panel_junto_espacio(self):
+        """Hallazgo R-045, una vez por base: los paneles juntos revisan la
+        apertura al guardar cada persiana y piden la línea que los complementa
+        en la misma Localización (el espacio); al elegir «Riel Junto a» se
+        avisa. Solo se cambian las reglas que siguen como las sembró el módulo
+        (la versión original o la primera de este ajuste); lo que Safra cambió
+        se respeta."""
+        def limpio(texto):
+            return ' '.join((texto or '').split())
+
+        Rule = self.with_context(active_test=False)
+        for nueva in (R17.PANEL_JUNTO_SIGUIENTE, R17.PANEL_JUNTO_ANTERIOR, R17.PANEL_JUNTO_APERTURA,
+                      R17.PANEL_JUNTO_COMPLEMENTO):
+            anteriores = [R17.PANEL_JUNTO_ANTERIORES.get(nueva['code']),
+                          R17.PANEL_JUNTO_R045_V1.get(nueva['code'])]
+            anteriores = [a for a in anteriores if a]
+            for regla in Rule.search([('code', '=', nueva['code'])]):
+                if limpio(regla.condition_code) not in {limpio(c) for c, _m in anteriores}:
+                    continue
+                vals = {'condition_code': nueva['condition'], 'momento': nueva['momento'],
+                        'description': nueva['description']}
+                if limpio(regla.message) in {''} | {limpio(m) for _c, m in anteriores}:
+                    vals['message'] = nueva['message']
+                regla.write(vals)
+        r = R17.PANEL_JUNTO_COMPLEMENTO
+        campo = self.env['safra.field'].sudo().with_context(active_test=False).search(
+            [('code', '=', r['trigger_field'])], limit=1)
+        if campo and not self._por_clave([r['code']]):
+            System = self.env['safra.system'].sudo().with_context(active_test=False)
+            self.sudo().create({
+                'code': r['code'], 'name': r['name'], 'funcion_safra': r['funcion_safra'],
+                'severity': r['severity'], 'momento': r['momento'], 'trigger_field_id': campo.id,
+                'system_ids': [(6, 0, System.search([('code', 'in', list(r['systems']))]).ids)],
+                'condition_code': r['condition'], 'message': r['message'],
+                'description': r['description'], 'active': r['active'], 'estado': 'portal',
+            })
+        return True
+
+    @api.model
+    def _crear_regla_123rf(self):
+        """Reunión 02-dic, una vez por base: la regla que pide el código de
+        la imagen de 123RF (condición y mensaje en Validaciones)."""
+        self._crear_reglas_barrido([R17.DISENO_123RF])
+        return True
+
+    def _crear_regla_plano_cantidad(self):
+        """Safra (14-dic), una vez por base: la regla de la cantidad de
+        persianas por Tipo de Plano y Localización."""
+        self._crear_reglas_barrido([R17.PLANO_CANTIDAD])
+        return True
+
+    @api.model
+    def _crear_regla_estampado_color(self):
+        """Safra (15-dic), una vez por base: la regla de los colores «No
+        estampable» de una referencia Estampable."""
+        self._crear_reglas_barrido([R17.ESTAMPADO_COLOR])
+        return True
+
+    @api.model
+    def _crear_regla_textura_color(self):
+        """Safra (21-dic), una vez por base: la regla de los colores «No
+        texturizable» de una referencia Texturizable, y V_TEXTURA_SELECCION
+        deja de pedir el diseño con ellos (si su condición no se cambió en
+        pantalla)."""
+        self._crear_reglas_barrido([R17.TEXTURA_COLOR])
+        seleccion = self._por_clave(['V_TEXTURA_SELECCION'])[:1]
+        if seleccion and (seleccion.condition_code or '').strip() == R17.TEXTURA_SELECCION_ANTERIOR:
+            seleccion.condition_code = R17.TEXTURA_SELECCION_CONDICION
+        return True
+
+    # 03-dic: validaciones que hacen de campo obligatorio (dependen de otra
+    # elección) y su campo para «Llevar al campo».
+    _LLEVAR_AL_CAMPO_OBLIGATORIOS = {
+        'V_MANDO_OBLIGATORIO': 'mando_position',
+        'V_MOTOR_OBLIGATORIO': 'motor',
+        'V_LOCALIZACION': 'location',
+        'V_DISENO_123RF': 'custom_design',
+    }
+
+    @api.model
+    def _llevar_al_campo_obligatorios(self):
+        """03-dic, una sola vez por base: «Llevar al campo» de las
+        validaciones que hacen de obligatorio, para que su mensaje lleve al
+        campo. Solo las que lo tienen vacío; lo que Safra cambie después no
+        se vuelve a tocar."""
+        Field = self.env['safra.field'].sudo().with_context(active_test=False)
+        for clave, code in self._LLEVAR_AL_CAMPO_OBLIGATORIOS.items():
+            campo = Field.search([('code', '=', code)], limit=1)
+            if campo:
+                self._por_clave([clave]).filtered(lambda r: not r.campo_error_id).write(
+                    {'campo_error_id': campo.id})
+        return True
+
+    @api.model
+    def _crear_reglas_despacho(self):
+        """Safra (17-dic), una vez por base: validaciones de los campos de
+        despacho y maquila, y V_DESPACHO_DATOS pide también la dirección (la
+        ciudad, solo en Colombia) si no se cambió en pantalla."""
+        self._crear_reglas_barrido(RD.REGLAS)
+        datos = self._por_clave(['V_DESPACHO_DATOS'])[:1]
+        if datos and (datos.condition_code or '').strip() == RD.DESPACHO_DATOS_ANTERIOR:
+            vals = {'condition_code': RD.DESPACHO_DATOS_CONDICION}
+            if (datos.message or '').startswith('E13095: Complete los datos de despacho: país, ciudad y '):
+                vals['message'] = RD.DESPACHO_DATOS_MENSAJE
+            datos.write(vals)
+        return True
+
+    @api.model
+    def _crear_reglas_despacho_fecha_habil(self):
+        """Safra (21-dic), una vez por base: crea las validaciones del
+        despacho que falten (V_DESPACHO_FECHA_CLIENTE_HABIL en las bases que
+        ya tenían las demás)."""
+        self._crear_reglas_barrido(RD.REGLAS)
         return True
 
     @api.model
@@ -1121,6 +1387,21 @@ class SafraValidationRule(models.Model):
             regla.condition_code = 'maximo = ancho_max_impresion\nresult = design_print and ancho > maximo'
 
     @api.model
+    def _ajuste_estampado_m2(self):
+        """Hallazgo R-073, una sola vez por base: los m² de impresión se
+        guardan con 2 decimales, así que la regla los compara con el área
+        redondeada igual (1.34 × 1.45 = 1.943 → 1.94 ya no se rechaza).
+        Solo si la condición sigue como la dejó el módulo."""
+        anterior = ("linea.design_print and ancho and alto and "
+                    "float(atributos.get('print_m2') or linea.print_m2 or 0) "
+                    "and float(atributos.get('print_m2') or linea.print_m2) "
+                    "< ancho * alto")
+        regla = self.sudo().with_context(active_test=False).search(
+            [('code', '=', 'V_ESTAMPADO_M2')], limit=1)
+        if regla and (regla.condition_code or '').strip() in (anterior, ''):
+            regla.condition_code = self.SEED_CONDITIONS['V_ESTAMPADO_M2']
+
+    @api.model
     def _activar_segun_archivo_safra(self, _ids=None):
         """Una sola vez por base: activa esas reglas y deja su función del
         catálogo como cubierta. Las funciones del catálogo que quedaron como
@@ -1254,6 +1535,10 @@ class SafraValidationRule(models.Model):
             _valor, variables = evaluar_formula(codigo, ctx)
         except Exception as e:  # noqa: BLE001 — se traduce para el funcional
             texto = str(e.args[0] if e.args else e)
+            # eti() con un campo que no existe (p. ej. mal escrito).
+            campo_eti = re.search(r'eti\(\): [^\'"]+', texto)
+            if campo_eti:
+                return campo_eti.group(0)
             if re.search(r"name '\w+' is not defined", texto) or 'SyntaxError' in texto:
                 return _mensaje_amigable(texto.split(' while evaluating')[0])
             variables = ctx

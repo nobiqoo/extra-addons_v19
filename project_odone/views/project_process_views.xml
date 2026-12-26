@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<odoo>
+    <record id="project_process_view_tree" model="ir.ui.view">
+        <field name="name">project.process.view.tree</field>
+        <field name="model">project.process</field>
+        <field name="arch" type="xml">
+            <list string="Procesos" editable="bottom">
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="project_process_view_search" model="ir.ui.view">
+        <field name="name">project.process.view.search</field>
+        <field name="model">project.process</field>
+        <field name="arch" type="xml">
+            <search string="Procesos">
+                <field name="name"/>
+                <filter string="Archivado" name="inactive" domain="[('active', '=', False)]"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_project_process" model="ir.actions.act_window">
+        <field name="name">Procesos</field>
+        <field name="res_model">project.process</field>
+        <field name="view_mode">list</field>
+        <field name="search_view_id" ref="project_process_view_search"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Cree los procesos para clasificar los requerimientos GAP
+            </p>
+        </field>
+    </record>
+
+    <menuitem
+        name="Procesos"
+        id="menu_project_config_process"
+        parent="project.menu_project_config"
+        action="action_project_process"
+        groups="project.group_project_manager"
+        sequence="20"/>
+</odoo>

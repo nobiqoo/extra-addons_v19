@@ -13,7 +13,7 @@ from odoo.exceptions import UserError
 
 from .fields_vacio import dato_sin_digitar, vacio_en
 from .safra_formula_prueba import FORMULAS_TUBO
-from .safra_panel import datos_usados, evaluar_formula, variables_formulario, vacio
+from .safra_panel import datos_usados, evaluar_formula, tipos_campos, variables_formulario, vacio
 from . import safra_reglas_17 as R17
 
 _logger = logging.getLogger(__name__)
@@ -129,10 +129,17 @@ class SafraQuote(models.Model):
         # Mejoras Sprint 1.1 (21-oct, fila 2): ya no cumple al confirmarla
         # (tela o referencia inactivada…); el cliente la corrige en el portal.
         ('blocked', 'Bloqueada'),
+        # Matriz, fila 3 (sprint 2 de precios): descuento de exhibición
+        # esperando a Gerencia comercial.
+        ('pending_commercial', 'Pendiente aprobación comercial'),
+        # Safra (17-dic, campos de despacho 3.3): ciudad sin destino directo.
+        ('pending_reexpedicion', 'Pendiente autorización reexpedición'),
         ('pending_production', 'Pendiente aprobación producción'),
         ('pending_design', 'Pendiente aprobación diseño'),
         ('design_approved', 'Diseño aprobado'),
         ('production_approved', 'Aprobada por producción'),
+        # Safra (17-dic): el cliente confirmó y espera la aprobación de cartera.
+        ('pending_cartera', 'Pendiente aprobación cartera'),
         ('confirmed', 'Confirmada'),
         ('cancelled', 'Cancelada'),
     ], string='Estado', default='draft', tracking=True)
@@ -199,6 +206,10 @@ class SafraQuote(models.Model):
         string='Embalaje')
     # Ajustes Sprint 1.6 (26-oct, fila 182): consecutivo propio del cliente.
     orden_compra = fields.Char(string='Orden de compra cliente', tracking=True)
+    # El cliente del distribuidor,
+    # dato abierto, para identificar el pedido en la postventa.
+    cliente_final = fields.Char(string='Cliente final', tracking=True,
+                                help='Nombre del cliente del distribuidor (dato abierto), para identificar el pedido.')
     # Matriz, Datos de despacho (filas 184-188, reunión 26-oct): para todo el
     # pedido. Si recoge en fábrica no hay despacho: país, ciudad, dirección y
     # destinatario no se piden (la fecha sí). `despacho_registrado` marca
@@ -220,7 +231,7 @@ class SafraQuote(models.Model):
     # borrador aunque tenga errores; no se finaliza ni se confirma hasta
     # corregirlos, y mientras tanto no arranca ningún flujo.
     borrador_portal = fields.Boolean(
-        string='Sin finalizar', readonly=True, tracking=True,
+        string='Sin finalizar', readonly=True,
         help='El cliente la guardó como borrador desde el portal y no ha pulsado '
              '«Finalizar pedido». No se confirma ni abre tickets (diseño, producción, '
              'verificación) ni avisa a exportaciones hasta que la finalice.')
@@ -253,9 +264,11 @@ class SafraQuote(models.Model):
             # verificación, el cliente la vuelve a editar.
             verificacion = rec.requiere_verificacion and not rec.verificacion_rechazada
             # Revisión 27-oct: el borrador sin finalizar no abrió tickets.
-            rec.editable_portal = rec.state in ('draft', 'blocked') and (rec.borrador_portal or (
-                not verificacion and not rec.line_ids.filtered(
-                    lambda l: l.custom_design or l.sin_restricciones)))
+            # Safra (17-dic): la reexpedición pendiente se puede editar (p. ej. cambiar la ciudad).
+            rec.editable_portal = rec.state in ('draft', 'blocked', 'pending_reexpedicion') and (
+                rec.borrador_portal or (
+                    not verificacion and not rec.line_ids.filtered(
+                        lambda l: l.custom_design or l.sin_restricciones)))
 
     def _compute_design_ticket_count(self):
         Ticket = self.env['helpdesk.ticket'].sudo()
@@ -310,6 +323,8 @@ class SafraQuote(models.Model):
                 }))
             if not lineas:
                 continue
+            # Safra (17-dic, despacho 3.5): el flete facturado va en el pedido.
+            lineas += quote._linea_flete_venta()
             vals = {
                 'partner_id': quote.partner_id.id,
                 'origin': quote.name,
@@ -319,6 +334,8 @@ class SafraQuote(models.Model):
                 'safra_quote_id': quote.id,
                 'order_line': lineas,
             }
+            # Safra (17-dic): fecha de despacho y transportadora.
+            vals.update(quote._vals_despacho_venta())
             if quote.user_id and not quote.user_id.share:
                 vals['user_id'] = quote.user_id.id
             if quote.es_exportacion:
@@ -390,6 +407,56 @@ class SafraQuote(models.Model):
                 for n, line in enumerate(self.sudo().line_ids.sorted('sequence'), start=1)
                 for d in line._items_no_disponibles(user)]
 
+    def _secuencias_resumen(self):
+        """Safra (14-dic): la configuración de cada secuencia para verla en el
+        resumen del pedido, como la deja el configurador: [{'nombre',
+        'persianas': [{'numero' (línea del resumen), 'nombre', 'izq', 'der'}]}]
+        en el orden de las líneas."""
+        self.ensure_one()
+        grupos = {}
+        for numero, line in enumerate(self.line_ids.sorted('sequence'), start=1):
+            nombre = (line.sequence_name or '').strip()
+            if not line.same_header or not nombre:
+                continue
+            grupo = grupos.setdefault(nombre.lower(), {'nombre': nombre, 'persianas': []})
+            grupo['persianas'].append({
+                'numero': numero, 'nombre': line._nombre_portal(),
+                'izq': (line.soporte_izq or '').lower(), 'der': (line.soporte_der or '').lower(),
+            })
+        return list(grupos.values())
+
+    def _actualizar_precios_portal(self):
+        """Hallazgo R-070 (Safra): al abrir la cotización en el portal, las
+        persianas cuyo precio ya no es el de las listas vigentes hoy (precio
+        base o descuentos) se actualizan solas, sin que el cliente haga nada.
+        Devuelve lo que cambió, por unidad, para avisarlo y resaltarlo:
+        [{'line_id', 'n', 'sistema', 'ubicacion', 'antes', 'ahora'}]."""
+        self.ensure_one()
+        if not self.editable_portal:
+            return []
+        hoy = self._hoy_colombia()
+        res = []
+        for n, line in enumerate(self.sudo().line_ids.sorted('sequence'), start=1):
+            line = line.with_context(safra_fecha_precio=hoy)
+            calculo = line._precio_calculo()
+            if calculo['faltan'] or not calculo['precio']:
+                continue
+            antes, ahora = round(line.price_unit or 0), round(calculo['precio'])
+            if antes != ahora:
+                # Al editar se sigue viendo en azul lo que cambió desde lo
+                # que guardó el cliente.
+                line._guardar_calculo_cliente()
+                line._guardar_precio_base()
+                res.append({'line_id': line.id, 'n': n, 'sistema': line.system_id.name or '',
+                            'ubicacion': line.location or '', 'antes': antes, 'ahora': ahora})
+        if res:
+            self.sudo().message_post(body=Markup('<p>Precios actualizados con las listas vigentes al abrir la '
+                                                 'cotización en el portal:</p><ul>%s</ul>') % Markup('').join(
+                Markup('<li>Persiana %s: $ %s → $ %s</li>') % (
+                    c['n'], '{:,.0f}'.format(c['antes']).replace(',', '.'),
+                    '{:,.0f}'.format(c['ahora']).replace(',', '.')) for c in res))
+        return res
+
     def _datos_pedido(self):
         """Lo que se marca para todo el pedido, como lo recibe el motor de
         validaciones."""
@@ -402,7 +469,14 @@ class SafraQuote(models.Model):
                 'despacho_city_id': self.despacho_city_id.id,
                 'despacho_direccion': self.despacho_direccion or '',
                 'despacho_destinatario': self.despacho_destinatario or '',
-                'despacho_fecha': self.despacho_fecha or False}
+                'despacho_fecha': self.despacho_fecha or False,
+                # Safra (17-dic): campos de despacho.
+                'despacho_fecha_cliente': self.despacho_fecha_cliente or False,
+                'flete_opcion': self.flete_opcion or 'facturar',
+                'destino_fabricacion_id': self.destino_fabricacion_id.id,
+                'maquila_tela': self.maquila_tela or 'safra',
+                'maquila_perfileria': self.maquila_perfileria or 'safra',
+                'maquila_accesorios': self.maquila_accesorios or 'safra'}
 
     @api.model
     def _hoy_colombia(self, ahora=None):
@@ -413,8 +487,8 @@ class SafraQuote(models.Model):
         return fields.Date.context_today(self.with_context(tz=tz), timestamp=ahora)
 
     # Estados de una cotización que todavía no inicia el flujo.
-    SIN_CONFIRMAR = ('draft', 'pending_production', 'pending_design',
-                     'design_approved', 'production_approved')
+    SIN_CONFIRMAR = ('draft', 'pending_commercial', 'pending_reexpedicion', 'pending_production',
+                     'pending_design', 'design_approved', 'production_approved', 'pending_cartera')
 
     def _anular_si_invalida(self):
         """Pendiente 4 (Safra, 5-oct): una cotización SIN CONFIRMAR que al
@@ -481,15 +555,33 @@ class SafraQuote(models.Model):
             raise UserError(
                 'La cotización %s tiene persianas sin restricciones que '
                 'producción no ha aprobado.' % ', '.join(pendientes.mapped('name')))
+        # Matriz, fila 3: el descuento de exhibición necesita la aprobación
+        # de Gerencia comercial antes de confirmar la venta.
+        sin_aprobar = self.filtered(lambda q: q._resumen_exhibicion() and q.aprobacion_comercial != 'aprobada')
+        if sin_aprobar:
+            raise UserError(
+                'La cotización %s tiene descuentos de exhibición que Gerencia comercial no ha '
+                'aprobado.' % ', '.join(sin_aprobar.mapped('name')))
         # Sprint 1.6 (fila 128): sin la aprobación de planta no avanza.
         sin_verificar = self.filtered(lambda q: q.requiere_verificacion and not q.verificacion_aprobada)
         if sin_verificar:
             raise UserError(
                 'La cotización %s requiere verificación de fabricación y '
                 'producción no la ha aprobado.' % ', '.join(sin_verificar.mapped('name')))
+        # Safra (17-dic, despacho 3.3): sin la autorización de la reexpedición no se confirma.
+        sin_despacho = [(q, q._bloqueo_despacho()) for q in self]
+        sin_despacho = [(q, m) for q, m in sin_despacho if m]
+        if sin_despacho:
+            raise UserError('\n'.join('%s: %s' % (q.name, m) for q, m in sin_despacho))
         bloqueadas = self._bloquear_si_invalida()
         confirmadas = self - self.browse([q.id for q in bloqueadas])
+        # Safra (17-dic): el cliente con «Requiere aprobación de cartera» espera
+        # a cartera antes de pasar a fabricación (sin pedido de venta).
+        cartera = confirmadas.filtered(lambda q: q._requiere_cartera())
+        cartera._pedir_cartera()
+        confirmadas -= cartera
         confirmadas.write({'state': 'confirmed', 'bloqueo_motivos': False})
+        confirmadas._confirmar_despacho()
         confirmadas._generar_pedido_venta()
         if bloqueadas:
             detalle = '\n'.join(
@@ -641,11 +733,23 @@ class SafraQuote(models.Model):
     def _duplicar_portal(self, user):
         """Ajustes Sprint 1.6 (26-oct, fila 123): copia del pedido completo
         (en cualquier estado) para quien la pide, en Borrador. Lo que el
-        usuario no puede marcar no se copia; si ya no cumple las
-        validaciones queda Bloqueada con el motivo."""
+        usuario no puede marcar no se copia. Safra (tarea 10524): la copia
+        queda sin finalizar, como un borrador del portal: los tickets, el
+        estado de diseño y el aviso a exportaciones arrancan al pulsar
+        «Finalizar pedido»; lo que ya no cumple queda como error por corregir."""
         self.ensure_one()
-        vals = {'partner_id': user.partner_id.id, 'user_id': user.id,
-                'state': 'draft', 'date': fields.Date.context_today(self)}
+        # Reunión 13-nov: el asesor que cotiza a nombre de un cliente duplica
+        # para el mismo cliente; también quien duplica la cotización de otro
+        # usuario (grupo «Ver las cotizaciones de todos»). Safra (14-dic): si
+        # la original está a nombre de quien la hizo (sin cliente elegido), la
+        # copia queda a nombre de quien duplica: no es de esa persona.
+        ajena = self.user_id != user
+        a_nombre_de_cliente = self.partner_id != self.user_id.partner_id
+        cliente = self.partner_id if a_nombre_de_cliente and (ajena or user.has_group(
+            'website_quotes_safra.group_safra_elegir_cliente')) else user.partner_id
+        vals = {'partner_id': cliente.id, 'user_id': user.id, 'origen_id': self.id,
+                'state': 'draft', 'date': fields.Date.context_today(self),
+                'borrador_portal': True, 'borrador_errores': False, 'bloqueo_motivos': False}
         for campo, grupo in (('es_exportacion', 'group_safra_exportacion'),
                              ('es_proyecto_especial', 'group_safra_proyectos_especiales'),
                              ('requiere_verificacion', 'group_safra_verificacion')):
@@ -657,10 +761,14 @@ class SafraQuote(models.Model):
         nueva = self.sudo().copy(vals)
         for line in self.line_ids.sorted('sequence'):
             line.sudo().copy({'quote_id': nueva.id})
-        nueva.message_post(body='Copia del pedido %s.' % self.name)
-        nueva._flujos_al_guardar()
-        nueva._bloquear_si_invalida()
-        nueva._avisar_exportacion()
+        nueva.message_post(body='Copia del pedido %s (de %s), hecha por %s.' % (
+            self.name, self.user_id.name or self.partner_id.name, user.name))
+        self.message_post(body='Duplicada por %s en el pedido %s.' % (user.name, nueva.name))
+        errores = [i for i in nueva._revalidate() if i['severity'] == 'error']
+        if errores:
+            nueva.borrador_errores = '\n'.join(
+                'Persiana %s: %s' % (e['line'], e['message']) if e['line'] else e['message']
+                for e in errores)
         return nueva
 
     def _eliminar_linea_portal(self, line):
@@ -678,8 +786,9 @@ class SafraQuote(models.Model):
             datos, pedido=self._datos_pedido()) if i['severity'] == 'error']
         if errores:
             return errores
-        self.message_post(body='Persiana %s eliminada por el cliente desde el portal.'
-                          % (lineas.ids.index(line.id) + 1))
+        # Safra (14-dic): queda quién la eliminó (historial y chatter).
+        self._registrar_cambios(['Persiana %d eliminada: %s' % (
+            lineas.ids.index(line.id) + 1, line._nombre_portal())])
         line.sudo().unlink()
         for n, restante in enumerate(self.line_ids.sorted('sequence'), start=1):
             restante.sequence = n * 10
@@ -715,8 +824,25 @@ class SafraQuote(models.Model):
         for quote in self:
             # Fila 130: rechazada la verificación, espera a que el cliente
             # la corrija.
-            if quote.state in ('confirmed', 'cancelled', 'blocked') or quote.verificacion_rechazada:
+            if quote.state in ('confirmed', 'cancelled', 'blocked', 'pending_cartera') \
+                    or quote.verificacion_rechazada:
                 continue
+            # Matriz, fila 3: primero Gerencia comercial aprueba el descuento
+            # de exhibición; rechazado, vuelve a Borrador para que el asesor
+            # lo ajuste.
+            if quote.aprobacion_comercial == 'pendiente':
+                quote.state = 'pending_commercial'
+                continue
+            if quote.state == 'pending_commercial':
+                quote.state = 'draft'
+            if quote.aprobacion_comercial == 'rechazada':
+                continue
+            # Safra (17-dic, despacho 3.3): la reexpedición espera a despachos.
+            if quote.reexpedicion and quote.reexpedicion_estado == 'pendiente':
+                quote.state = 'pending_reexpedicion'
+                continue
+            if quote.state == 'pending_reexpedicion':
+                quote.state = 'draft'
             design_lines = quote.line_ids.filtered('custom_design')
             sr_lines = quote.line_ids.filtered('sin_restricciones')
             # Sprint 1.6 (fila 128): la verificación de fabricación espera
@@ -792,16 +918,23 @@ class SafraQuoteLine(models.Model):
     sequence_name = fields.Char(string='Nombre secuencia')
 
     # === DIMENSIONES ===
-    width = fields.Float(string='Ancho (m)', digits=(12, 3), required=True)
-    height = fields.Float(string='Alto (m)', digits=(12, 3), required=True)
+    # Hallazgo R-068: los sistemas sin campo Ancho (Abrazadera) guardan la
+    # persiana sin ancho.
+    width = fields.Float(string='Ancho (m)', digits=(12, 3))
+    # 24-nov (hallazgo R-020): los sistemas sin campo Alto (motor tubular
+    # ensamblado) guardan la persiana sin alto.
+    height = fields.Float(string='Alto (m)', digits=(12, 3))
     quantity = fields.Integer(string='Cantidad', default=1, required=True)
     location = fields.Char(string='Localización / Ventana')
     aligned = fields.Boolean(string='Alineado')
 
     # === TELA ===
-    fabric_id = fields.Many2one('safra.fabric', string='Referencia', required=True)
+    # 24-nov (hallazgos R-003/R-005/R-011): los sistemas sin tela (rieles
+    # armados, motores ensamblados) guardan la persiana sin Referencia ni
+    # Color.
+    fabric_id = fields.Many2one('safra.fabric', string='Referencia')
     color_id = fields.Many2one(
-        'safra.fabric.color', string='Color', required=True,
+        'safra.fabric.color', string='Color',
         domain="[('fabric_id', '=', fabric_id)]",
     )
     # Telas combinadas (productos que mezclan varias telas en una persiana)
@@ -856,6 +989,9 @@ class SafraQuoteLine(models.Model):
     design_image = fields.Binary(string='Archivo del diseño', attachment=True)
     design_filename = fields.Char(string='Nombre del archivo')
     design_comment = fields.Text(string='Comentario del diseño')
+    # Reunión 02-dic: además del catálogo y del diseño propio, una imagen del
+    # banco 123RF por su código (Diseño = «123RF»); también va con ticket.
+    design_code_123rf = fields.Char(string='Código 123RF', size=40)
     design_analysis = fields.Text(string='Análisis de dimensiones', readonly=True)
     design_ticket_id = fields.Many2one(
         'helpdesk.ticket', string='Ticket de diseño', readonly=True, copy=False)
@@ -991,37 +1127,57 @@ class SafraQuoteLine(models.Model):
         el diseño del catálogo (si su imagen no aguanta la medida, la persiana
         no se guarda y el cliente puede elegir «Diseño propio» para que el área
         de diseño lo revise); el diseño propio ya no se restringe."""
-        codigo = self.custom_design
-        if not (self.design_print and codigo and codigo != 'OTROS' and self.width and self.height):
+        datos = self._datos_diseno_impresion()
+        if not datos:
             return
-        diseno = self.env['safra.design'].sudo().with_context(active_test=False).search(
-            [('code', '=', codigo)], limit=1)
-        medidas = diseno.image_print and self._medidas_imagen(base64.b64decode(diseno.image_print))
-        if not medidas:
-            return
-        px_w, px_h = medidas
-        dpi_min, _opt, proporcion = self._criterios_diseno()
-        dpi = self._dpi_efectivo(px_w, px_h)
         motivo = ''
-        if dpi < dpi_min:
+        if datos['dpi'] < datos['dpi_minimo']:
             motivo = 'la resolución a %.2f × %.2f m es de %.0f DPI (mínimo %.0f)' % (
-                self.width, self.height, dpi, dpi_min)
-        elif proporcion and px_h:
-            ratio_img, ratio_blind = px_w / px_h, self.width / self.height
-            if abs(ratio_img - ratio_blind) / ratio_blind * 100 > proporcion:
-                motivo = 'la proporción de la imagen (%.2f) no coincide con la de la persiana (%.2f)' % (
-                    ratio_img, ratio_blind)
+                self.width, self.height, datos['dpi'], datos['dpi_minimo'])
+        elif datos['tolerancia'] and abs(datos['proporcion_imagen'] - datos['proporcion_persiana']) \
+                / datos['proporcion_persiana'] * 100 > datos['tolerancia']:
+            motivo = 'la proporción de la imagen (%.2f) no coincide con la de la persiana (%.2f)' % (
+                datos['proporcion_imagen'], datos['proporcion_persiana'])
         if motivo:
             add('V_DISENO_RESOLUCION', 'error',
                 'E20043: El diseño {diseno} no se puede imprimir a esta medida: {motivo}. '
                 'Elija otro diseño o marque «Diseño propio» para que el área de diseño lo revise.',
-                diseno=diseno.name or codigo, motivo=motivo)
+                diseno=datos['nombre'], motivo=motivo)
+
+    def _datos_diseno_impresion(self):
+        """Hallazgo R-088: datos del diseño del catálogo elegido para la
+        variable «diseno_impresion» de las condiciones: {codigo, nombre, dpi
+        (el que da la imagen a esta medida), dpi_minimo, proporcion_imagen,
+        proporcion_persiana (ancho / alto), tolerancia (% de diferencia que se
+        acepta en la proporción; 0 = no se revisa)}. Vacío si no hay diseño
+        del catálogo con imagen o faltan las medidas."""
+        self.ensure_one()
+        codigo = self.custom_design
+        if not (self.design_print and codigo and codigo not in ('OTROS', '123RF')
+                and self.width and self.height):
+            return {}
+        diseno = self.env['safra.design'].sudo().with_context(active_test=False).search(
+            [('code', '=', codigo)], limit=1)
+        medidas = diseno.image_print and self._medidas_imagen(base64.b64decode(diseno.image_print))
+        if not medidas:
+            return {}
+        px_w, px_h = medidas
+        dpi_min, _opt, proporcion = self._criterios_diseno()
+        return {
+            'codigo': codigo, 'nombre': diseno.name or codigo,
+            'dpi': self._dpi_efectivo(px_w, px_h), 'dpi_minimo': dpi_min,
+            'proporcion_imagen': px_w / px_h if px_h else 0.0,
+            'proporcion_persiana': self.width / self.height,
+            'tolerancia': (proporcion or 0.0) if px_h else 0.0,
+        }
 
     def _design_display(self):
         """Nombre legible del diseño elegido (código del catálogo safra.design)."""
         self.ensure_one()
         if not self.custom_design:
             return ''
+        if self.custom_design == '123RF':
+            return 'Imagen 123RF: %s' % (self.design_code_123rf or 'sin código')
         design = self.env['safra.design'].sudo().search(
             [('code', '=', self.custom_design)], limit=1)
         if design and design.name != design.code:
@@ -1048,8 +1204,11 @@ class SafraQuoteLine(models.Model):
             ('M² de impresión', '%.2f m²' % (self.print_m2 or 0)),
             ('¿Diseño hacia el exterior?', 'Sí' if self.design_exterior else 'No'),
             ('Diseño seleccionado', self._design_display() or 'Sin diseño'),
-            ('Archivo', self.design_filename or 'Sin archivo'),
         ]
+        if self.custom_design == '123RF':
+            rows.append(('Código 123RF', self.design_code_123rf or 'Sin código'))
+        else:
+            rows.append(('Archivo', self.design_filename or 'Sin archivo'))
         body = Markup('<h4>Diseño personalizado</h4><table class="table table-sm">')
         for label, value in rows:
             body += Markup('<tr><td><strong>%s</strong></td><td>%s</td></tr>') % (label, value)
@@ -1165,6 +1324,8 @@ class SafraQuoteLine(models.Model):
 
     # === PRECIOS ===
     price_unit = fields.Float(string='Precio unitario', digits=(12, 0))
+    # Sprint 2.1: cómo salió el precio (cantidad × precio de la lista vigente).
+    precio_detalle = fields.Char(string='Cálculo del precio', readonly=True)
     price_total = fields.Float(string='Total', compute='_compute_price_total', store=True)
 
     @api.depends('price_unit', 'quantity')
@@ -1259,25 +1420,12 @@ class SafraQuoteLine(models.Model):
                 add('V_ANCHO_MIN_MOTOR', 'error',
                     'E13095: El ancho mínimo para una persiana motorizada es '
                     'de {minimo} m.', minimo=minimo)
-            kit = rule._kit_for(self.motor) if rule else self.env['safra.motor.kit'].find_kit(self.motor, '')
             if self.control and self.control not in ('0', 'sin'):
-                motor_ref = self._motor_con_controles_de_referencia()
-                if motor_ref:
-                    # Sprint 1.2: con referencia de controles manda su
-                    # columna «Motores (solo estos)», no el kit.
-                    lineas = self.env['safra.fabric.color']._lineas_control(motor_ref, self.system_id)
-                    compatible = any(self.control in (l._valor_control(), l.code) for l in lineas)
-                    motor_name = motor_ref.name
-                elif kit:
-                    allowed = [v.strip() for v in (kit.control_values or '').split(',') if v.strip()]
-                    compatible = not allowed or self.control in allowed
-                    motor_name = kit.motor_name
-                else:
-                    compatible = True
-                if not compatible:
+                permitidos = self._controles_del_motor(rule or False)
+                if permitidos and self.control not in permitidos['controles']:
                     add('V_CONTROL_MOTOR', 'error',
                         'E13095: El control seleccionado no es compatible con '
-                        'el motor «{motor}».', motor=motor_name)
+                        'el motor «{motor}».', motor=permitidos['motor'])
 
         # --- Localización obligatoria (salvo sistemas exentos) ---
         if not self.location and sys_code not in self._LOCATION_EXEMPT:
@@ -1325,11 +1473,15 @@ class SafraQuoteLine(models.Model):
 
         # --- Estampado: los m² de impresión deben cubrir la persiana ---
         if self.design_print and w and h:
+            # R-073: los m² de impresión se guardan con 2 decimales (1.34 × 1.45
+            # = 1.943 queda en 1.94): se comparan con el área redondeada igual,
+            # si no, una persiana exacta se rechazaba por milésimas.
             m2 = attrs.get('print_m2') or self.print_m2 or 0.0
-            if m2 and m2 < w * h:
+            area = round(w * h, 2)
+            if m2 and m2 < area:
                 add('V_ESTAMPADO_M2', 'error',
                     'E10027: Los m² de impresión ({m2imp}) son menores al área '
-                    'de la persiana ({m2}).', m2imp=m2, m2=round(w * h, 2))
+                    'de la persiana ({m2}).', m2imp=m2, m2=area)
 
         # --- Cenefa en tela con corte «Entera»: si el ancho supera el rollo,
         # solo telas que lo permiten (revisión sprint 1 f94; ajustes 20-oct
@@ -1357,91 +1509,36 @@ class SafraQuoteLine(models.Model):
             lamas = int(attrs.get('quantity_lamas') or 0)
         except (TypeError, ValueError):
             lamas = 0
-        if lamas and w and system and 'tamano_traslape' in self._system_field_codes():
-            try:
-                traslape = float(str(attrs.get('tamano_traslape') or 0.08).replace(',', '.'))
-            except (TypeError, ValueError):
-                traslape = 0.08
-            Track = self.env['safra.panel.track']
-            # Sprint 1.7: la Doble función de Panel Duo (6) tampoco sale de la
-            # tabla de combinaciones (dos rieles); se revisa como la libre.
-            ap_libre = {'libre': 'libre', '5': 'libre', '6': 'doble función'}
-            es_libre = str(attrs.get('apertura') or '') in ap_libre
-            configs = [] if es_libre else Track.compute_configs(
-                w, traslape, lamas, campos=self._campos_formula(), system=system)
-            if es_libre:
-                # Correo de Safra (19-oct): la Apertura Libre la escoge el
-                # cliente aunque no salga en las combinaciones; solo se
-                # revisa el ancho de cada telo (sin tabla ni riel).
-                falla = Track.revisar_libre(w, traslape, lamas,
-                                            campos=self._campos_formula(), system=system)
-                if falla:
-                    add('V_PANEL_LAMAS', 'error',
-                        'E20001: Con apertura {apertura}, {lamas} telos en {ancho} m dan '
-                        'telos de {telo} cm; cada telo debe medir entre {minimo} '
-                        'y {maximo} cm (hasta {telos_max} telos y {ancho_max} m de ancho).',
-                        apertura=ap_libre[str(attrs.get('apertura'))],
-                        lamas=lamas, ancho=w, telo=falla['telo_cm'],
-                        minimo=falla['min_cm'], maximo=falla['max_cm'],
-                        telos_max=falla['max_telos'], ancho_max=falla['ancho_max'])
-                elif ap_libre[str(attrs.get('apertura'))] == 'libre' and attrs.get('riel_tipo'):
-                    # Mejoras Sprint 1.1 (21-oct, fila 16): con Apertura Libre
-                    # el riel sigue siendo uno de los de las combinaciones
-                    # posibles para esos telos (si las hay).
-                    permitidos = {self._riel_de_combinacion(c) for c in Track.compute_configs(
-                        w, traslape, lamas, campos=self._campos_formula(), system=system)} - {None}
-                    elegido = self._riel_tipo_info(attrs.get('riel_tipo'))
-                    if permitidos and elegido is not None and elegido not in permitidos:
-                        add('V_PANEL_RIEL', 'error',
-                            'E20029: Con {lamas} telos en {ancho} m y apertura libre los rieles '
-                            'posibles son: {rieles}; el Tipo de Riel elegido ({elegido}) no '
-                            'corresponde.', lamas=lamas, ancho=w,
-                            rieles=', '.join(sorted(self._riel_nombre(r) for r in permitidos)),
-                            elegido=self._riel_tipo_label(attrs.get('riel_tipo')))
-            elif not configs:
+        panel = self._datos_panel()
+        if panel and panel['libre']:
+            # Correo de Safra (19-oct): la Apertura Libre la escoge el
+            # cliente aunque no salga en las combinaciones; solo se
+            # revisa el ancho de cada telo (sin tabla ni riel).
+            # 24-nov (R-006): el riel de la apertura libre lo revisa la
+            # validación V_PANEL_RIEL con riel_panel (ver _riel_panel).
+            if not panel['libre_cumple']:
                 add('V_PANEL_LAMAS', 'error',
-                    'E20001: Con ancho {ancho} m y traslape {traslape} m no '
-                    'existe una configuración válida de {lamas} telos '
-                    '(revise la tabla de configuraciones posibles).',
-                    ancho=w, traslape=traslape, lamas=lamas)
-            elif attrs.get('apertura'):
-                # Valores globales ('derecha'…) y numéricos del override de
-                # Panel Japonés (1=Derecha, 2=Izquierda, 3=Extremos, 4=Centro,
-                # 5=Libre). Reunión 28-sep (fila 16): la Apertura Libre ya no
-                # pasa sin revisar — también debe salir en las combinaciones.
-                ap_map = {'derecha': 'unilateral_derecha', '1': 'unilateral_derecha',
-                          'izquierda': 'unilateral_izquierda', '2': 'unilateral_izquierda',
-                          'extremos': 'extremos', '3': 'extremos',
-                          'centro': 'centro', '4': 'centro',
-                          'libre': 'libre', '5': 'libre'}
-                valid_aps = {c['codigo_apertura'] for c in configs}
-                elegida = [c for c in configs
-                           if c['codigo_apertura'] == ap_map.get(str(attrs['apertura']))]
-                if elegida and attrs.get('riel_tipo'):
-                    # Reunión 09-oct (fila 16): el Tipo de Riel debe ser el
-                    # de la combinación (N vías o Riel Velcrado). Revisión
-                    # 10-nov: la misma apertura puede venir en varios rieles
-                    # (7 telos en riel 6 velcrado o en riel 7): sirve cualquiera.
-                    permitidos = [r for r in dict.fromkeys(
-                        self._riel_de_combinacion(c) for c in elegida) if r]
-                    elegido = self._riel_tipo_info(attrs.get('riel_tipo'))
-                    if permitidos and elegido is not None and elegido not in permitidos:
-                        add('V_PANEL_RIEL', 'error',
-                            'E20029: Con {lamas} telos y apertura {apertura} la '
-                            'combinación lleva {riel}; el Tipo de Riel elegido '
-                            '({elegido}) no corresponde.',
-                            lamas=lamas, apertura=elegida[0]['tipo_apertura'],
-                            riel=' o '.join(self._riel_nombre(r) for r in permitidos),
-                            elegido=self._riel_tipo_label(attrs.get('riel_tipo')))
-                if ap_map.get(str(attrs['apertura'])) not in valid_aps:
-                    # Pendientes 24-sep (7.2/8.1): fuera de las combinaciones
-                    # posibles NO se puede fabricar — bloquea el pedido.
-                    add('V_PANEL_APERTURA', 'error',
-                        'E20014: Con {lamas} telos y ancho {ancho} m la '
-                        'apertura seleccionada no se puede fabricar; las '
-                        'combinaciones posibles son: {opciones}.',
-                        lamas=lamas, ancho=w,
-                        opciones=', '.join(sorted({c['tipo_apertura'] for c in configs})))
+                    'E20001: Con apertura {apertura}, {lamas} telos en {ancho} m dan '
+                    'telos de {telo} cm; cada telo debe medir entre {minimo} '
+                    'y {maximo} cm (hasta {telos_max} telos y {ancho_max} m de ancho).',
+                    apertura=panel['apertura_nombre'], lamas=lamas, ancho=w,
+                    telo=round(panel['telo_cm'], 2), minimo=round(panel['telo_min_cm'], 2),
+                    maximo=round(panel['telo_max_cm'], 2), telos_max=panel['telos_max'],
+                    ancho_max=panel['ancho_max'])
+        elif panel and not panel['combinaciones']:
+            add('V_PANEL_LAMAS', 'error',
+                'E20001: Con ancho {ancho} m y traslape {traslape} m no '
+                'existe una configuración válida de {lamas} telos '
+                '(revise la tabla de configuraciones posibles).',
+                ancho=w, traslape=panel['traslape'], lamas=lamas)
+        elif panel and panel['apertura'] and panel['apertura_codigo'] not in panel['aperturas_validas']:
+            # Pendientes 24-sep (7.2/8.1): fuera de las combinaciones
+            # posibles NO se puede fabricar — bloquea el pedido.
+            add('V_PANEL_APERTURA', 'error',
+                'E20014: Con {lamas} telos y ancho {ancho} m la '
+                'apertura seleccionada no se puede fabricar; las '
+                'combinaciones posibles son: {opciones}.',
+                lamas=lamas, ancho=w, opciones=', '.join(panel['combinaciones']))
 
         # --- OBS REU GENERALES 11-sep: en paneles con varias telas, la suma
         # de lamas por tela no debe exceder la cantidad total de lamas (y
@@ -1579,8 +1676,10 @@ class SafraQuoteLine(models.Model):
         self._validaciones_sprint15(add, attrs, w, lamas)
 
         # --- OBS 11-sep: Blackout Texturizado — con una tela texturizable
-        # debe escogerse el diseño de textura del catálogo.
+        # debe escogerse el diseño de textura del catálogo (Safra, 21-dic:
+        # salvo con un color «No texturizable»).
         if self.fabric_id and self.fabric_id.is_texturable \
+                and not self.color_id.sudo().no_texturizable \
                 and 'textura_design' in self._system_field_codes() \
                 and not attrs.get('textura_design'):
             add('V_TEXTURA_SELECCION', 'error',
@@ -1690,7 +1789,7 @@ class SafraQuoteLine(models.Model):
 
     @api.model
     def _params_estructura_de(self, system, fabric, perfil, motor):
-        """Parámetros de compute_limits: peso y grosor de la tela, peso del
+        """Parámetros de compute_limits: peso, grosor y espacio útil de la tela, peso del
         perfil, factor del sistema y, con motor, su torque y su carga
         máxima del maestro (revisión cálculo de tubo, error 5 y hoja 4)."""
         producto = self._producto_motor(motor)
@@ -1698,6 +1797,7 @@ class SafraQuoteLine(models.Model):
         # sin tela o sin motor, 0.
         return {'peso_tela': fabric.peso_gm2 if fabric else 0.0,
                 'grosor_tela': fabric.grosor_mm if fabric else 0.0,
+                'espacio_util': fabric.espacio_util if fabric else 0.0,
                 'peso_perfil': self._peso_perfil(perfil),
                 'factor': (system.weight_factor or 1.0) if system else 1.0,
                 'torque': producto.safra_torque if producto else 0.0,
@@ -1779,6 +1879,64 @@ class SafraQuoteLine(models.Model):
                     break
         return aumento or 0.0
 
+    @api.model
+    def _resolver_colores(self, vals):
+        """Hallazgo R-024 (regla de Safra del 02-dic): el portal muestra un solo
+        color por nombre aunque la tela tenga varios rollos de distinto ancho
+        (cada uno es un color del maestro). Aquí se escoge el rollo de cada color
+        elegido: el más cercano al ancho de la persiana (el más angosto en el que
+        se corta normal) que tenga existencias; si no tiene, el siguiente, y así
+        hasta encontrar uno con existencias. Si en ninguno se corta normal, el
+        más ancho con existencias (el que decide el corte atravesado o con
+        añadido). Sin medidas se deja el elegido. Modifica `vals` (colores
+        `color_id` y `color_id_2…5`)."""
+        Color = self.env['safra.fabric.color'].sudo()
+        system = vals.get('system_id') or False
+        attrs = vals.get('attribute_values') if isinstance(vals.get('attribute_values'), dict) else {}
+        for n in ('', '_2', '_3', '_4', '_5'):
+            clave = 'color_id' + n
+            donde = vals if clave in vals else attrs
+            try:
+                elegido = Color.browse(int(donde.get(clave) or 0)).exists()
+            except (TypeError, ValueError):
+                continue
+            if not elegido:
+                continue
+            hermanas = elegido._hermanas_de_color(system)
+            if len(hermanas) < 2:
+                continue
+            nuevo = self._color_por_rollo(elegido, hermanas, vals, principal=not n)
+            donde[clave] = str(nuevo.id) if isinstance(donde.get(clave), str) else nuevo.id
+        return vals
+
+    @api.model
+    def _color_por_rollo(self, elegido, hermanas, vals, principal=True):
+        ancho_pedido = vals.get('width') or 0.0
+        if not ancho_pedido and not (vals.get('height') or 0.0):
+            return elegido
+        libres = hermanas.filtered(lambda c: c._is_available_for_portal()) or hermanas
+        # Los rollos sin ancho digitado van al final: no se sabe si caben.
+        ordenadas = libres.sorted(key=lambda c: (not c.product_tmpl_id.safra_u_ancho,
+                                                 c.product_tmpl_id.safra_u_ancho or 0.0, c.id))
+        sistema = self.env['safra.system'].sudo().browse(vals.get('system_id') or 0).exists()
+        con_corte = principal and sistema and sistema.calculo_corte in ('persiana', 'cortina')
+        columnas = {k: v for k, v in vals.items() if k in self._fields and k != 'id'}
+        for color in ordenadas:
+            if con_corte:
+                try:
+                    tipo = self.new(dict(columnas, color_id=color.id))._corte_tela()['tipo']
+                except Exception:  # noqa: BLE001 — sin cálculo del corte, vale el ancho
+                    tipo = ''
+                if tipo == 'normal':
+                    return color
+                if tipo:
+                    continue
+            rollo = color.product_tmpl_id.safra_u_ancho or 0.0
+            if rollo and ancho_pedido <= rollo:
+                return color
+        con_ancho = ordenadas.filtered(lambda c: c.product_tmpl_id.safra_u_ancho)
+        return (con_ancho or ordenadas)[-1]
+
     def _corte_tela(self):
         """Tipo de corte de la tela según los archivos de Safra del 26-oct.
 
@@ -1847,9 +2005,10 @@ class SafraQuoteLine(models.Model):
                                      'máximo %s' % (h, anadidos, maximo))
         elif cortina:
             # Revisión 30-oct: corte normal y bajo falso con las fórmulas de
-            # Ajustes › Corte de la tela. El alto máximo es el del dobladillo
-            # que más alto permite entre las opciones del sistema (Consumo del
-            # dobladillo); sin consumos, con el dobladillo inferior máximo.
+            # Ajustes › Corte de la tela. 20-nov (Safra, «Cortinas Cálculo Tipo
+            # de Corte Tela», hoja Parametros): el corte normal se evalúa con el
+            # dobladillo de mayor consumo (15 cm); sin consumos, con el
+            # dobladillo inferior máximo de Ajustes.
             ctx = self._ctx_corte_cortina()
             permite_panos = ctx['tela_permite_panos']
             if self._formula_corte('safra.formula.cortina_normal', ctx):
@@ -1883,11 +2042,13 @@ class SafraQuoteLine(models.Model):
 
     def _ctx_corte_cortina(self):
         """Variables de «Cortina con corte normal si…» y «Cortina con bajo
-        falso si…»: el alto máximo es el del dobladillo que más alto permite."""
+        falso si…». 20-nov (Safra): el alto máximo del corte normal es el del
+        dobladillo de mayor consumo, el que menos alto permite («Máximo: es el
+        que se usa en la condición 1», hoja Parametros del Excel de Safra)."""
         self.ensure_one()
         tela = self.fabric_id
         return self._variables_corte_cortina(
-            alto_maximo_dobladillo=max(self._alto_maximo_dobladillo(c) for c in self._consumos_cortina()),
+            alto_maximo_dobladillo=self._alto_maximo_dobladillo(max(self._consumos_cortina())),
             tela_con_diseno=tela.pierceable_type != 'no',
             tela_permite_panos=bool(tela.is_anadido) or tela.pierceable_type in ('si', 'si_cliente'))
 
@@ -1920,7 +2081,7 @@ class SafraQuoteLine(models.Model):
             'consumo': 0.0, 'alto_maximo_dobladillo': 0.0,
             'tela_con_diseno': False, 'tela_permite_panos': False,
         }, **extra)
-        return dict(base, **variables_formulario(self._campos_formula(), base))
+        return dict(base, **variables_formulario(self._campos_formula(), base, tipos_campos(self.env)))
 
     def _formula_corte(self, clave, ctx):
         """Resultado de una fórmula del corte de Ajustes (vacía = la del
@@ -2006,7 +2167,9 @@ class SafraQuoteLine(models.Model):
         laterales = 2 if lado == 'ambos' else 1 if lado in ('izquierdo', 'derecho') else 0
         ancho = round((self.width or 0.0) + lateral * laterales, 3)
         out['ancho_cenefa'] = ancho
-        tela, rollo = self.fabric_id, self._ancho_rollo()
+        # 24-nov (hallazgo R-043): con varias telas, la de «Tela de la cenefa».
+        tela, color = self._tela_de_la_cenefa()
+        rollo = color.product_tmpl_id.safra_u_ancho if color else 0.0
         if not tela or not rollo or not self.width:
             return out
         if ancho <= rollo:
@@ -2016,6 +2179,28 @@ class SafraQuoteLine(models.Model):
         else:
             out['tipo'] = 'anadida'
         return out
+
+    def _tela_de_la_cenefa(self):
+        """24-nov (hallazgo R-043): (tela, color) con que se hace la cenefa en
+        tela. Si la persiana tiene «Tela de la cenefa» (paneles con varias
+        telas), la elegida ahí: el portal la guarda como «Referencia Color»
+        (la lista de telas elegidas en el pedido). Si no, la tela 1."""
+        self.ensure_one()
+        elegida = _normaliza(str((self.attribute_values or {}).get('cenefa_tela_panel') or ''))
+        elegida = elegida.replace(_normaliza(' (sin stock)'), '').strip()
+        if elegida:
+            candidatas = [(f, c) for f, c in self._telas_precio() if f]
+            for fabric, color in candidatas:
+                if _normaliza('%s %s' % (fabric.name, color._portal_label() if color else '')).strip() == elegida:
+                    return fabric, color
+            # Una tela de otra persiana del pedido: se busca por su nombre.
+            Fabric = self.env['safra.fabric'].sudo()
+            for fabric in Fabric.search([]).filtered(
+                    lambda f: elegida.startswith(_normaliza(f.name or '') + ' ')):
+                for color in fabric.color_ids:
+                    if _normaliza('%s %s' % (fabric.name, color._portal_label())).strip() == elegida:
+                        return fabric, color
+        return self.fabric_id, self.color_id
 
     def _motor_con_controles_de_referencia(self):
         """Producto del motor elegido cuando hay referencia de controles
@@ -2032,9 +2217,34 @@ class SafraQuoteLine(models.Model):
         con motor por referencia no marcan la casilla)."""
         return bool(self.has_motor) or bool(self.motor and self.motor not in ('0', 'sin'))
 
+    def _controles_del_motor(self, rule=None):
+        """Hallazgo R-088: los controles que sirven con el motor elegido, para
+        la variable «controles_del_motor»: {motor (nombre), controles (los
+        valores que acepta)}. Con referencia de controles manda su columna
+        «Motores (solo estos)» (Sprint 1.2); si no, el kit del motor. Vacío
+        si la persiana no lleva motor o el motor no restringe el control."""
+        self.ensure_one()
+        if not (self._con_motor() and self.motor and self.motor != '7'):
+            return {}
+        motor_ref = self._motor_con_controles_de_referencia()
+        if motor_ref:
+            lineas = self.env['safra.fabric.color']._lineas_control(motor_ref, self.system_id)
+            valores = []
+            for l in lineas:
+                valores += [v for v in (l._valor_control(), l.code) if v and v not in valores]
+            return {'motor': motor_ref.name or '', 'controles': valores}
+        if rule is None:
+            rule = self._estructura_linea()[1] if self.system_id else None
+        kit = rule._kit_for(self.motor) if rule else self.env['safra.motor.kit'].find_kit(self.motor, '')
+        permitidos = [v.strip() for v in (kit.control_values or '').split(',') if v.strip()] if kit else []
+        if not permitidos:
+            return {}
+        return {'motor': kit.motor_name or '', 'controles': permitidos}
+
     # Sprint 1.7: variables propias de las condiciones; un campo del
     # cotizador con el mismo código no las reemplaza.
-    def _contexto_reglas(self, numero=0, lineas=None, pedido=None, solo_propias=False):
+    def _contexto_reglas(self, numero=0, lineas=None, pedido=None, solo_propias=False,
+                         para_precio=False):
         """Variables de la «Condición (código)» de las validaciones (la
         ayuda del formulario de Validaciones las explica una a una). Con
         `solo_propias`, sin los campos del cotizador."""
@@ -2152,6 +2362,10 @@ class SafraQuoteLine(models.Model):
             # Revisión 28-oct: todos los campos de la persiana (también los
             # de columna, como same_header), por su código.
             'atributos': self._campos_formula(),
+            # 16-dic (Safra): eti('cenefa_panel', 'Cenefa Metálica'), como
+            # «eti:» en las dependencias: pregunta por la etiqueta de lo
+            # elegido, no por el código de un producto.
+            'eti': self._funcion_eti(),
             'campos': set(self._system_field_codes()) if system else set(),
             'tela': self.fabric_id, 'color': self.color_id,
             'tela_2': self.fabric_id_2, 'color_2': self.color_id_2,
@@ -2169,8 +2383,23 @@ class SafraQuoteLine(models.Model):
             'motor_ancho_min': self._motor_ancho_min(),
             'traslape': traslape,
             'ancho_telo': round(ancho_telo, 4),
+            # 24-nov (R-006): el Tipo de Riel elegido y los de la combinación
+            # de telos y apertura (validación V_PANEL_RIEL).
+            'riel_panel': self._riel_panel(),
             'alineado': bool(self.aligned),
             'exhibicion': bool(self.exhibition),
+            # Matriz, fila 3: descuentos de exhibición y sus topes (Ajustes).
+            'descuento_exhibicion': (self.exhibicion_descuento or 0.0) if self.exhibition else 0.0,
+            'descuento_motor_exhibicion': (self.exhibicion_descuento_motor or 0.0) if self.exhibition else 0.0,
+            'descuento_exhibicion_max': self._parametro('safra.exhibicion.descuento_max', 70),
+            # Reunión 13-nov: el de exhibición se suma al que ya tiene la tela
+            # (el tope es de la suma) y el del motor tiene el tope de su opción.
+            # Con el cliente que eligió el asesor en el portal (llega en el
+            # pedido), no el del usuario que cotiza.
+            'descuento_tela': self._descuento_tela_actual(
+                self.env['res.partner'].sudo().browse(int((pedido or {}).get('cliente_id') or 0)).exists() or None)
+            if self.exhibition else 0.0,
+            'descuento_motor_exhibicion_max': self._tope_motor_exhibicion(),
             'localizacion': self.location or '',
             'ancho_rollo': self._ancho_rollo(),
             # Revisión 27-oct: valor que permite la impresora (Ajustes ›
@@ -2204,6 +2433,8 @@ class SafraQuoteLine(models.Model):
                 'exportacion': bool(pedido.get('es_exportacion')),
                 'verificacion': bool(pedido.get('requiere_verificacion')),
                 'unidades': sum(l['cantidad'] or 1 for l in lineas),
+                # Hallazgo R-088: tope de unidades de Safra Express (Ajustes).
+                'express_maximo': int(self._parametro('safra.express_max_unidades', 10)),
                 'lineas': len(lineas),
                 # Datos de despacho (filas 184-188). pide_despacho: el
                 # formulario los trae (las cotizaciones de antes, no).
@@ -2216,9 +2447,63 @@ class SafraQuoteLine(models.Model):
                 'direccion': pedido.get('despacho_direccion') or '',
                 'destinatario': pedido.get('despacho_destinatario') or '',
                 'fecha_despacho': pedido.get('despacho_fecha') or False,
+                # Safra (17-dic, campos de despacho): códigos del país (ISO) y
+                # de la ciudad (DANE); el tipo de despacho, la reexpedición y
+                # las fechas los completa _preparar_reglas al finalizar.
+                'pais_codigo': self.env['res.country'].sudo().browse(
+                    _int(pedido.get('despacho_country_id'))).exists().code or '',
+                'ciudad_codigo': self.env['res.city'].sudo().browse(
+                    _int(pedido.get('despacho_city_id'))).exists().dian_code or '',
+                'tipo_despacho': '',
+                'modo_despacho': '',
+                'reexpedicion': False,
+                'ciudad_ruta': False,
+                'fecha_calculada_texto': '',
+                'fecha_maxima_texto': '',
+                'ancho_ruta_maximo': self._parametro('safra.despacho_ancho_ruta', 4.2),
+                'fecha_calculada': False,
+                'fecha_maxima': False,
+                'fecha_cliente': fields.Date.to_date(pedido.get('despacho_fecha_cliente') or False),
+                'fecha_cliente_habil': True,
+                'flete_opcion': pedido.get('flete_opcion') or 'facturar',
+                'maquila': self.env['safra.maquilador'].sudo().browse(
+                    _int(pedido.get('destino_fabricacion_id'))).exists().name or '',
+                'maquila_categorias': {
+                    'tela': pedido.get('maquila_tela') or 'safra',
+                    'perfileria': pedido.get('maquila_perfileria') or 'safra',
+                    'accesorios': pedido.get('maquila_accesorios') or 'safra'},
             },
+            # Safra (17-dic): ancho para el despacho (la persiana o la suma de
+            # su secuencia de mismo cabezal) y si el sistema permite maquila.
+            'ancho_despacho': w,
+            'fabricacion_externa': bool(system.fabricacion_externa),
             'hallazgo': False,
         }
+        # Hallazgo R-085 (Safra): los soportes que armó el configurador de
+        # secuencia (Mismo cabezal). Cada soporte dependiente está en dos
+        # persianas (derecho de una, izquierdo de la siguiente): se cuenta
+        # en la de la izquierda, para cobrarlo una vez.
+        secuencia = bool(self.same_header)
+        ctx['soporte_izq'] = (self.soporte_izq or '') if secuencia else ''
+        ctx['soporte_der'] = (self.soporte_der or '') if secuencia else ''
+        ctx['soportes_dependientes'] = 1 if ctx['soporte_der'] == 'DEP' else 0
+        # Hallazgo R-088: los datos de las validaciones que antes decidía solo
+        # el cálculo interno («hallazgo»); la condición queda en Validaciones.
+        # El precio no los usa (`para_precio`): quedan vacíos.
+        vacia = self.new({}) if para_precio else self
+        ctx['diseno_impresion'] = vacia._datos_diseno_impresion()
+        ctx['controles_del_motor'] = vacia._controles_del_motor(regla or False)
+        ctx.update(vacia._opciones_no_aplican())
+        ctx.update(vacia._opciones_tela_tubo('' if para_precio or not regla else regla.tubo))
+        ctx['panel'] = vacia._datos_panel()
+        ctx['riel_curvo'] = vacia._datos_riel_curvo()
+        # Las que comparan las persianas del pedido: las llena _preparar_reglas
+        # al finalizar el pedido.
+        ctx['canal_compartido'] = {}
+        ctx['control_pedido'] = {}
+        ctx['rollo'] = {}
+        ctx['plano_segmentos'] = {}
+        ctx['segmentos_plano'] = {}
         # Datos del maestro sin digitar (no es una variable de las fórmulas;
         # _aplicar_reglas avisa en cada validación que los usa).
         ctx['_sin_digitar'] = self._sin_digitar(
@@ -2251,6 +2536,27 @@ class SafraQuoteLine(models.Model):
                 out[code] = valor
         return out
 
+    def _funcion_eti(self):
+        """eti(campo) da la etiqueta de lo elegido en un campo del cotizador
+        (la que ve el portal; '' si no se eligió nada); eti(campo, 'A', 'B')
+        dice si es alguna de esas, sin mayúsculas ni tildes. Así una
+        condición vale para todas las líneas de Referencias con la misma
+        etiqueta (p. ej. las cinco Cenefa Metálica)."""
+        Field = self.env['safra.field'].sudo().with_context(active_test=False)
+        maps = self.system_id.sudo().mapping_ids
+
+        def eti(campo, *etiquetas):
+            field = Field.search([('code', '=', str(campo or ''))], limit=1)
+            if not field:
+                raise ValueError('eti(): no existe el campo «%s». Use el código técnico del '
+                                 'Catálogo de Campos, entre comillas.' % (campo,))
+            valor = self._valor_formulario(field.code)
+            texto = (self._etiqueta_y_ref(field, valor, maps)[0] or '').strip() if valor else ''
+            if etiquetas:
+                return bool(texto) and _normaliza(texto) in {_normaliza(e) for e in etiquetas}
+            return texto
+        return eti
+
     def _resumen_regla(self, numero):
         """Una línea del pedido tal como la ven las condiciones en
         `lineas` / `otras_lineas`."""
@@ -2264,10 +2570,47 @@ class SafraQuoteLine(models.Model):
             'localizacion': self.location or '',
             'alineado': bool(self.aligned),
             'secuencia': self.sequence_name or '',
+            # Hallazgo R-088: todas las telas de la persiana y sus soportes
+            # (Mismo cabezal), para las reglas de alineado y de secuencia.
+            'telas': self._telas_registros(),
+            'soporte_izq': (self.soporte_izq or '') if self.same_header else '',
+            'soporte_der': (self.soporte_der or '') if self.same_header else '',
             'con_motor': self._con_motor(),
             'atributos': self._campos_formula(),
+            'largo_corte': self._largo_corte(),
             'linea': self,
         }
+
+    def _telas_registros(self):
+        """Las telas de la persiana (Referencia 1 a 5), sin repetir."""
+        self.ensure_one()
+        Fabric = self.env['safra.fabric'].sudo()
+        attrs = self.attribute_values or {}
+        telas = self.fabric_id | self.fabric_id_2 | self.fabric_id_3
+        for k in ('fabric_id_4', 'fabric_id_5'):
+            try:
+                telas |= Fabric.browse(int(attrs.get(k) or 0)).exists()
+            except (TypeError, ValueError):
+                pass
+        return telas
+
+    def _largo_corte(self):
+        """Reunión 02-dic: metros de rollo que gasta una unidad de la
+        persiana: el alto (o el ancho, si la tela va atravesada) por el
+        Factor de peso de tela del sistema (2 en Sheer: la tela va doblada)
+        más el aumento de tela del tubo de la estructura."""
+        self.ensure_one()
+        w, h = self.width or 0.0, self.height or 0.0
+        if not w or not h:
+            return 0.0
+        ancho_rollo = self.color_id.product_tmpl_id.safra_u_ancho or 0.0
+        atravesada = (self.fabric_id.pierceable_type in ('si', 'si_cliente')
+                      and ancho_rollo and w > ancho_rollo)
+        regla = self.env['safra.structure.rule'].sudo().find_rule(
+            self.system_id, w, motorized=bool(self.has_motor))
+        factor = self.system_id.weight_factor or 1.0
+        aumento = regla._constantes()['aumento'] if regla else 0.0
+        return round((w if atravesada else h) * factor + aumento, 4)
 
     @api.model
     def _contexto_ejemplo(self):
@@ -2300,13 +2643,18 @@ class SafraQuoteLine(models.Model):
         issues = []
         vistos = set()
 
-        def emitir(n, regla, message):
+        def emitir(n, regla, message, h=None):
             clave = (n, regla._clave_programa(), message)
             if clave in vistos:
                 return
             vistos.add(clave)
+            # Reunión 02-dic: el portal lleva al campo que hay que corregir:
+            # el de la regla, el que trae el hallazgo (p. ej. E20033, el
+            # campo de la opción) o el que la dispara.
+            campo = (regla.campo_error_id.code or ((h or {}).get('fmt') or {}).get('campo_code')
+                     or regla.trigger_field_id.code or '')
             issues.append({'line': n, 'code': regla._clave_programa(), 'codigo': regla.code,
-                           'severity': regla.severity, 'message': message})
+                           'severity': regla.severity, 'message': message, 'campo': campo})
 
         # {(línea, dato sin digitar): validaciones que lo usan}.
         usan_vacio = {}
@@ -2319,7 +2667,8 @@ class SafraQuoteLine(models.Model):
                     if clave not in vistos:
                         vistos.add(clave)
                         issues.append({'line': h['line'], 'code': h['code'],
-                                       'severity': h['severity'], 'message': h['message']})
+                                       'severity': h['severity'], 'message': h['message'],
+                                       'campo': (h.get('fmt') or {}).get('campo_code') or ''})
                 continue
             propios.setdefault((regla._clave_programa(), h['line']), []).append(h)
 
@@ -2376,12 +2725,12 @@ class SafraQuoteLine(models.Model):
                         if dispara:
                             msg = regla._mensaje(variables, h)
                             fila['mensajes'].append(msg)
-                            emitir(n, regla, msg)
+                            emitir(n, regla, msg, h)
                 else:
                     for h in encontrados:
                         msg = regla._mensaje(dict(ctx), h)
                         fila['mensajes'].append(msg)
-                        emitir(n, regla, msg)
+                        emitir(n, regla, msg, h)
                 if diagnostico is not None:
                     diagnostico.append(fila)
 
@@ -2391,11 +2740,16 @@ class SafraQuoteLine(models.Model):
         repetidos = {}
         for issue in issues:
             regla = por_codigo.get(issue['code'])
-            if regla and regla.momento in ('pedido', 'secuencia') and issue['line']:
+            if regla and regla.momento in ('pedido', 'secuencia'):
                 repetidos.setdefault((issue['code'], issue['message']), []).append(issue)
         quitar = set()
         for grupo in repetidos.values():
-            if len(grupo) > 1 or len([n for n in contextos if n]) == 1:
+            # Hallazgo R-088: si ya salió para el pedido (p. ej. Safra Express,
+            # que ahora también se revisa en cada persiana), queda ese.
+            del_pedido = [i for i in grupo if not i['line']]
+            if del_pedido:
+                quitar.update(id(i) for i in grupo if i is not del_pedido[0])
+            elif len(grupo) > 1 or len([n for n in contextos if n]) == 1:
                 grupo[0]['line'] = 0
                 quitar.update(id(i) for i in grupo[1:])
         return [i for i in issues if id(i) not in quitar]
@@ -2448,9 +2802,55 @@ class SafraQuoteLine(models.Model):
             for numeros in self._grupos_secuencia(lines_vals).values():
                 for n in numeros:
                     contextos[n]['secuencia_lineas'] = [resumen[i - 1] for i in numeros]
-            for n, tramo in self._tramos_dependientes(lines_vals).items():
+            for n, tramo in self._tramos_dependientes(lines_vals, contextos).items():
                 contextos[n]['tramo'] = tramo
+            # Hallazgo R-088: los datos de las validaciones que comparan las
+            # persianas del pedido (su condición está en Validaciones).
+            for variable, datos in (
+                    ('canal_compartido', self._datos_canal_compartido(lines_vals)),
+                    ('control_pedido', self._datos_control_pedido(lines_vals)),
+                    ('rollo', self._repartir_rollos(lines_vals)[2]),
+                    ('plano_segmentos', self._datos_plano_segmentos(lines_vals))):
+                for n, valor in datos.items():
+                    if n in contextos:
+                        contextos[n][variable] = valor
+            # Segmentos de cada Tipo de Plano del catálogo, para la regla de
+            # la cantidad de persianas por plano y Localización.
+            segmentos = self._segmentos_por_plano()
+            for contexto in contextos.values():
+                contexto['segmentos_plano'] = segmentos
+            # Safra (17-dic, campos de despacho): tipo de despacho,
+            # reexpedición y fecha tentativa (calculada desde ahora).
+            self._datos_despacho_reglas(lines_vals, pedido, contextos)
         return lines, hallazgos, contextos
+
+    @api.model
+    def _datos_despacho_reglas(self, lines_vals, pedido, contextos):
+        if not lines_vals:
+            return
+        info = self._despacho_info(lines_vals, pedido)
+        try:
+            res = self._despacho_calcular(lines_vals, pedido, contextos=contextos, info=info)
+        except Exception:  # noqa: BLE001 — el cálculo de la fecha no impide validar el pedido
+            _logger.warning('Fecha tentativa de despacho: error en el cálculo', exc_info=True)
+            res = dict(info, fecha=False, maxima=False)
+        fecha_cliente = fields.Date.to_date(pedido.get('despacho_fecha_cliente') or False)
+        # Safra (21-dic): la fecha que pide el cliente debe ser día hábil
+        # (sin domingos ni festivos; el sábado según Ajustes).
+        habil, _sumar = self.env['safra.quote.line']._despacho_calendario()
+        datos = {
+            'tipo_despacho': info['tipo'], 'modo_despacho': info['modo'],
+            'reexpedicion': info['reexpedicion'], 'ciudad_ruta': info['bogota'],
+            'fecha_calculada': res.get('fecha') or False, 'fecha_maxima': res.get('maxima') or False,
+            'fecha_cliente': fecha_cliente,
+            'fecha_cliente_habil': not fecha_cliente or habil(fecha_cliente),
+            'fecha_maxima_texto': res['maxima'].strftime('%d-%m-%Y') if res.get('maxima') else '',
+            'fecha_calculada_texto': res['fecha'].strftime('%d-%m-%Y') if res.get('fecha') else '',
+        }
+        for n, ctx in contextos.items():
+            ctx['pedido'].update(datos)
+            if n:
+                ctx['ancho_despacho'] = info['anchos'].get(n, ctx.get('ancho_despacho') or 0.0)
 
     @api.model
     def _grupos_secuencia(self, lines_vals):
@@ -2563,12 +2963,39 @@ class SafraQuoteLine(models.Model):
         def make(n, code, default_msg):
             return {'line': n, 'code': code, 'severity': 'error', 'message': default_msg}
 
+        issues = []
+        for n, d in sorted(self._datos_canal_compartido(lines_vals).items()):
+            if not d['canales_disponibles']:
+                issues.append(make(n, 'V_CANAL_SIN_CONTROL',
+                                   'E20019: Para dejar la persiana sin control debe '
+                                   'existir otra persiana del mismo sistema en el '
+                                   'pedido con un control multicanal asignado.'))
+                continue
+            if d['canal_numero'] > d['canales_disponibles']:
+                issues.append(make(n, 'V_CANAL_FUERA_RANGO',
+                                   'E20020: El canal {canal} no existe en el control '
+                                   'compartido (tiene {max} canales).'.format(
+                                       canal=d['canal'], max=d['canales_disponibles'])))
+            if d['tomado_por']:
+                issues.append(make(n, 'V_CANAL_TOMADO',
+                                   'E20021: El canal {canal} ya está tomado por la '
+                                   'persiana {linea}.'.format(canal=d['canal'], linea=d['tomado_por'])))
+        return issues
+
+    @api.model
+    def _datos_canal_compartido(self, lines_vals):
+        """Hallazgo R-088: variable «canal_compartido» de las condiciones.
+        Para cada persiana con motor, «Sin control» y un canal elegido:
+        {canal (texto), canal_numero, canales_disponibles (los del control
+        multicanal más grande del mismo sistema en el pedido; 0 si no hay
+        ninguno), tomado_por (número de la persiana que ya usa ese canal; 0 si
+        está libre)}. {n: datos}; las demás persianas no aparecen."""
+
         def _canales_de(control_val):
             # Reunión 13-oct: solo un control MULTICANAL presta canales.
             n = self._canales_control(control_val)
             return n if n > 1 else 0
 
-        issues = []
         sin_control = ('', '0', 'sin', False, None)
         donors = {}      # system_id -> max canales entre los controles
         taken = {}       # system_id -> {canal: línea}
@@ -2580,6 +3007,7 @@ class SafraQuoteLine(models.Model):
                 donors[sysid] = max(donors.get(sysid, 0), _canales_de(ctrl))
                 if canal and canal != '0':
                     taken.setdefault(sysid, {}).setdefault(canal, n)
+        datos = {}
         for n, vals in enumerate(lines_vals, start=1):
             if not vals.get('has_motor') and not vals.get('motor'):
                 continue
@@ -2588,38 +3016,20 @@ class SafraQuoteLine(models.Model):
             if ctrl not in sin_control or not canal or canal == '0':
                 continue
             sysid = vals.get('system_id')
-            if not donors.get(sysid):
-                issue = make(n, 'V_CANAL_SIN_CONTROL',
-                             'E20019: Para dejar la persiana sin control debe '
-                             'existir otra persiana del mismo sistema en el '
-                             'pedido con un control multicanal asignado.')
-                if issue:
-                    issues.append(issue)
-                continue
             try:
                 canal_n = int(canal)
             except ValueError:
                 canal_n = 0
-            if canal_n > donors[sysid]:
-                issue = make(n, 'V_CANAL_FUERA_RANGO',
-                             'E20020: El canal {canal} no existe en el control '
-                             'compartido (tiene {max} canales).')
-                if issue:
-                    issue['message'] = issue['message'].format(
-                        canal=canal, max=donors[sysid])
-                    issues.append(issue)
+            d = datos[n] = {'canal': canal, 'canal_numero': canal_n,
+                            'canales_disponibles': donors.get(sysid) or 0, 'tomado_por': 0}
+            if not d['canales_disponibles']:
+                continue
             dueno = taken.get(sysid, {}).get(canal)
             if dueno and dueno != n:
-                issue = make(n, 'V_CANAL_TOMADO',
-                             'E20021: El canal {canal} ya está tomado por la '
-                             'persiana {linea}.')
-                if issue:
-                    issue['message'] = issue['message'].format(
-                        canal=canal, linea=dueno)
-                    issues.append(issue)
+                d['tomado_por'] = dueno
             else:
                 taken.setdefault(sysid, {}).setdefault(canal, n)
-        return issues
+        return datos
 
     @api.model
     def _rf_sin_interruptor(self, value):
@@ -2632,6 +3042,17 @@ class SafraQuoteLine(models.Model):
             return True
         line = self.env['safra.fabric.color']._linea_desde_valor(value)
         return bool(line) and not line.product_tmpl_id
+
+    @api.model
+    def _motor_requiere_rf(self, value):
+        """¿El motor elegido pide el Módulo de Control RF (su línea en
+        Referencias o, sin ella, el maestro del producto)?"""
+        line = self.env['safra.fabric.color']._linea_desde_valor(value)
+        if line and line.fabric_id.es_motor:
+            return line.requiere_rf
+        product = line.product_tmpl_id if line else self.env['product.template'].sudo().search(
+            ['|', ('safra_code', '=', str(value or '')), ('default_code', '=', str(value or ''))], limit=1)
+        return bool(product.safra_u_requiere_interruptor_rf)
 
     @api.model
     def _canales_control(self, value):
@@ -2660,7 +3081,37 @@ class SafraQuoteLine(models.Model):
         def make(n, code, default_msg):
             return {'line': n, 'code': code, 'severity': 'error', 'message': default_msg}
 
-        issues, con_motor, con_control = [], [], False
+        issues = []
+        datos = self._datos_control_pedido(lines_vals)
+        for n, d in sorted(datos.items()):
+            if not d['control']:
+                issues.append(make(n, 'V_CONTROL_REQUERIDO',
+                                   'E20030: La persiana lleva motor: elija el control '
+                                   '(o «Sin control» si usará un canal del control de '
+                                   'otra persiana).'))
+            elif d['pide_canal'] and not d['canal']:
+                issues.append(make(n, 'V_CANAL_REQUERIDO',
+                                   'E20032: Elija el canal del control para esta '
+                                   'persiana.'))
+        primera = next(iter(sorted(datos.values(), key=lambda d: d['primera'])), None)
+        if primera and not primera['hay_control']:
+            issues.append(make(primera['primera'], 'V_CONTROL_PEDIDO',
+                               'E20031: El pedido tiene persianas con motor pero '
+                               'ninguna lleva control: al menos una debe pedir el '
+                               'control.'))
+        return issues
+
+    @api.model
+    def _datos_control_pedido(self, lines_vals):
+        """Hallazgo R-088: variable «control_pedido» de las condiciones. Para
+        cada persiana con motor que pide control (tiene el campo Control y
+        no va «Sin interruptor» ni espera el Módulo RF): {control (el valor
+        elegido; '' sin elegir; '0' o 'sin' = «Sin control»), pide_canal (con
+        control multicanal o «Sin control», si el sistema tiene el campo
+        Canal), canal ('' sin elegir), hay_control (alguna persiana del pedido
+        lleva un control real), primera (número de la primera persiana con
+        motor del pedido)}. {n: datos}; las demás persianas no aparecen."""
+        datos = {}
         for n, vals in enumerate(lines_vals, start=1):
             if not vals.get('system_id'):
                 continue
@@ -2673,34 +3124,24 @@ class SafraQuoteLine(models.Model):
                 and motor not in ('', '0', 'sin', 'False')
             if not tiene_motor or self._rf_sin_interruptor(vals.get('interruptor_rf')):
                 continue
-            con_motor.append(n)
-            control = str(vals.get('control') or '')
-            if not control or control == 'False':
-                issue = make(n, 'V_CONTROL_REQUERIDO',
-                             'E20030: La persiana lleva motor: elija el control '
-                             '(o «Sin control» si usará un canal del control de '
-                             'otra persiana).')
-                if issue:
-                    issues.append(issue)
+            # Hallazgo R-078: el motor que pide Módulo de Control RF no
+            # ofrece el control hasta que se elija el interruptor.
+            if 'interruptor_rf' in codes and not vals.get('interruptor_rf') and self._motor_requiere_rf(motor):
                 continue
-            if control not in ('0', 'sin'):
-                con_control = True
+            control = str(vals.get('control') or '')
+            control = '' if control == 'False' else control
             canal = str(vals.get('control_channel') or '').strip()
-            pide_canal = control in ('0', 'sin') or self._canales_control(control) > 1
-            if pide_canal and 'control_channel' in codes and canal in ('', '0', 'False'):
-                issue = make(n, 'V_CANAL_REQUERIDO',
-                             'E20032: Elija el canal del control para esta '
-                             'persiana.')
-                if issue:
-                    issues.append(issue)
-        if con_motor and not con_control:
-            issue = make(con_motor[0], 'V_CONTROL_PEDIDO',
-                         'E20031: El pedido tiene persianas con motor pero '
-                         'ninguna lleva control: al menos una debe pedir el '
-                         'control.')
-            if issue:
-                issues.append(issue)
-        return issues
+            datos[n] = {
+                'control': control,
+                'pide_canal': bool(control) and 'control_channel' in codes and (
+                    control in ('0', 'sin') or self._canales_control(control) > 1),
+                'canal': '' if canal in ('0', 'False') else canal,
+            }
+        hay_control = any(d['control'] not in ('', '0', 'sin') for d in datos.values())
+        primera = min(datos) if datos else 0
+        for d in datos.values():
+            d.update(hay_control=hay_control, primera=primera)
+        return datos
 
     @api.model
     def _validate_sequences(self, lines_vals):
@@ -2848,13 +3289,22 @@ class SafraQuoteLine(models.Model):
         return issues
 
     @api.model
-    def _tramos_dependientes(self, lines_vals):
-        """Revisión cálculo de tubo (27-oct, error 3): variable «tramo» de las
-        condiciones. Para cada persiana unida a otras por soportes
-        dependientes, el tramo calculado como una sola persiana: {ancho,
-        alto, numeros, persianas (texto), tabla (el sistema tiene estructura),
-        tubo ('' si ninguno lo soporta), alto_maximo, alto_ok, peso, peso_ok,
-        carga}. Las reglas V_SECUENCIA_DEP_* lo usan en su condición."""
+    def _tramos_dependientes(self, lines_vals, contextos=None):
+        """Variable «tramo» de las condiciones: para cada persiana unida a
+        otras por soportes dependientes, los datos de todo el tramo.
+        Hallazgos R-086/R-087 (Safra): cada persiana se calcula con su
+        propio tubo (la secuencia queda con el mayor, _unificar_secuencias)
+        y el tramo suma el peso de todas sus persianas, para compararlo con
+        la carga máxima del mecanismo que lo mueve (el motor del tramo o, sin
+        motor, el mando). Ya no se calcula como una sola persiana del ancho
+        sumado: con tres o más persianas ningún tubo alcanzaba y las
+        validaciones del tramo no se revisaban.
+        {ancho (suma), alto (el mayor), numeros, persianas (texto), tabla
+        (el sistema tiene estructura), tubo (el de la secuencia; '' si a
+        alguna persiana no le alcanza ninguno), alto_maximo (el menor),
+        alto_ok, peso (suma, g), carga (g, la del mecanismo que lo mueve),
+        peso_ok}. `contextos` = {n: contexto de la persiana n} con su
+        «estructura»; sin él se calcula aquí."""
         grupos = {}
         for n, vals in enumerate(lines_vals, start=1):
             nombre = (vals.get('sequence_name') or '').strip().lower()
@@ -2864,15 +3314,39 @@ class SafraQuoteLine(models.Model):
         for grupo in grupos.values():
             for cadena in self._cadenas_dependientes([v for _n, v in grupo]):
                 numeros = [grupo[i][0] for i in cadena]
-                tiene, res, ancho, alto = self._estructura_cadena([grupo[i][1] for i in cadena])
-                lim = res['limites']
+                datos = []
+                for i in cadena:
+                    n, vals = grupo[i]
+                    if contextos and n in contextos:
+                        est = contextos[n]['estructura']
+                    else:
+                        line = self.new({k: v for k, v in vals.items() if k in self._fields})
+                        est = line._contexto_reglas(n, [], {})['estructura']
+                    datos.append((vals, est))
+                # Quién mueve el tramo: la persiana con motor o, sin motor,
+                # la del mando (la primera si no hay ninguna marcada).
+                traccion = next((d for d in datos if d[0].get('has_motor')), None) or next(
+                    (d for d in datos if 'MANDO' in (d[0].get('soporte_izq'), d[0].get('soporte_der'))),
+                    datos[0])
+                carga = traccion[1]['carga']
+                carga = None if carga is False else carga
+                altos = [(vals.get('height') or 0.0, est['alto_maximo']) for vals, est in datos]
+                maximos = [m for _h, m in altos if m is not False]
+                peso = round(sum(est['peso'] or 0.0 for _v, est in datos), 0)
+                sin_tubo = any(est['tabla'] and not est['tubo'] for _v, est in datos)
                 tramo = {
-                    'ancho': round(ancho, 3), 'alto': alto, 'numeros': numeros,
+                    'ancho': round(sum(vals.get('width') or 0.0 for vals, _e in datos), 3),
+                    'alto': max(h for h, _m in altos),
+                    'numeros': numeros,
                     'persianas': ', '.join('persiana %d' % n for n in numeros),
-                    'tabla': tiene, 'tubo': res['regla'].tubo or '' if res['regla'] else '',
-                    'alto_maximo': lim.get('alto_maximo'), 'alto_ok': lim.get('alto_ok'),
-                    'peso': lim.get('peso_total'), 'peso_ok': lim.get('peso_ok'),
-                    'carga': lim.get('carga_maxima'),
+                    'tabla': any(est['tabla'] for _v, est in datos),
+                    'tubo': '' if sin_tubo else (traccion[1]['tubo'] or ''),
+                    'alto_maximo': min(maximos) if maximos else None,
+                    'alto_ok': (all(h <= m for h, m in altos if m is not False)
+                                if maximos else None),
+                    'peso': peso,
+                    'carga': carga,
+                    'peso_ok': (peso <= carga) if (carga is not None and peso) else None,
                 }
                 for n in numeros:
                     tramos[n] = tramo
@@ -2880,6 +3354,11 @@ class SafraQuoteLine(models.Model):
 
     @api.model
     def _asignar_rollos(self, lines_vals):
+        """(issues, {n: lote}) del reparto de rollos (_repartir_rollos)."""
+        return self._repartir_rollos(lines_vals)[:2]
+
+    @api.model
+    def _repartir_rollos(self, lines_vals):
         """Pendiente 12.3 (rollos = lotes, confirmado por Safra el 5-oct):
         cada persiana necesita una pieza continua de tela de un solo rollo.
         Largo de la pieza = alto (o el ancho, si la tela se corta
@@ -2895,7 +3374,14 @@ class SafraQuoteLine(models.Model):
         - E20028 (V_ROLLO_ALINEADO, advertencia): las persianas alineadas de
           una misma tela y color no alcanzan a salir de un mismo rollo
           (acuerdo 17-sep: se deja pasar avisando, la planta lo revisa).
-        Los colores cuyo artículo no se controla por lotes se omiten."""
+        Los colores cuyo artículo no se controla por lotes se omiten.
+        Hallazgo R-088: también devuelve {n: datos} de la variable «rollo» de
+        las condiciones: {tela (referencia y color), largo (m de la pieza),
+        hay_rollos, sin_rollo (no cupo en ningún rollo), largo_sin_rollo,
+        libre_mas_largo (el rollo más largo que quedó), rollo_mas_largo,
+        alineadas (cuántas piezas alineadas de ese color), largo_alineadas
+        (lo que suman), primera_alineada (número de la primera persiana
+        alineada de ese color)}."""
         Rule = self.env['safra.structure.rule'].sudo()
 
         def make(n, code, default_msg, severity):
@@ -2920,6 +3406,7 @@ class SafraQuoteLine(models.Model):
                     alineadas.setdefault(color, []).append(largo)
 
         issues, sugeridos = [], {}
+        datos = {}
         for color, lista in piezas.items():
             rollos = color._rollos_disponibles()
             if rollos is None:
@@ -2927,9 +3414,9 @@ class SafraQuoteLine(models.Model):
             nombre = '%s %s' % (color.fabric_id.name, color._portal_label())
             mayor = max(rollos.values(), default=0.0)
             juntas = sum(alineadas.get(color, []))
+            n0 = next((n for n, v in enumerate(lines_vals, start=1)
+                       if v.get('aligned') and v.get('color_id') == color.id), 0)
             if len(alineadas.get(color, [])) > 1 and juntas > mayor:
-                n0 = next(n for n, v in enumerate(lines_vals, start=1)
-                          if v.get('aligned') and v.get('color_id') == color.id)
                 issue = make(n0, 'V_ROLLO_ALINEADO',
                              'E20028: Las persianas alineadas de %s necesitan '
                              '%.2f m de un mismo rollo y el rollo más largo '
@@ -2948,6 +3435,17 @@ class SafraQuoteLine(models.Model):
                 lote = min(aptos, key=lambda l: libres[l])
                 libres[lote] -= largo
                 sugeridos.setdefault(n, lote)
+            # Hallazgo R-088: variable «rollo» de las condiciones.
+            for n, _largo in lista:
+                datos.setdefault(n, {
+                    'tela': nombre, 'largo': round(max(l for m, l in lista if m == n), 4),
+                    'hay_rollos': bool(rollos), 'sin_rollo': n in sin_rollo,
+                    'largo_sin_rollo': round(sin_rollo.get(n, 0.0), 4),
+                    'libre_mas_largo': round(max(libres.values(), default=0.0), 4),
+                    'rollo_mas_largo': round(mayor, 4),
+                    'alineadas': len(alineadas.get(color, [])),
+                    'largo_alineadas': round(juntas, 4), 'primera_alineada': n0,
+                })
             for n, largo in sorted(sin_rollo.items()):
                 if rollos:
                     msg = ('E20027: No hay un rollo de %s con %.2f m libres '
@@ -2960,7 +3458,7 @@ class SafraQuoteLine(models.Model):
                 issue = make(n, 'V_ROLLO_DISPONIBLE', msg, 'warning')
                 if issue:
                     issues.append(issue)
-        return issues, sugeridos
+        return issues, sugeridos, datos
 
     @api.model
     def _cabezal_elegido(self):
@@ -3010,25 +3508,6 @@ class SafraQuoteLine(models.Model):
         return [c for c in cadenas if len(c) > 1]
 
     @api.model
-    def _estructura_cadena(self, grupo):
-        """El tramo de mando a terminal como una sola persiana (archivo de
-        Safra, misma ventana): ancho sumado, el mayor alto, la tela y el
-        perfil más pesados y motorizada si alguna lleva motor. Devuelve
-        (tiene tabla, resultado de elegir(), ancho, alto)."""
-        Rule = self.env['safra.structure.rule'].sudo()
-        lines = [self.new({k: v for k, v in vals.items() if k in self._fields}) for vals in grupo]
-        system = lines[0].system_id
-        ancho = sum(l.width or 0.0 for l in lines)
-        alto = max(l.height or 0.0 for l in lines)
-        todos = [l._params_estructura() for l in lines]
-        params = {k: max(p[k] for p in todos) for k in todos[0]}
-        tiene = bool(system) and bool(Rule.search_count([('system_ids', 'in', system.id)]))
-        res = Rule.elegir(system, ancho, alto, motorized=any(l.has_motor for l in lines),
-                          cabezal=lines[0]._cabezal_elegido()[0], **params) if tiene \
-            else {'base': Rule.browse(), 'regla': Rule.browse(), 'limites': {}, 'subio_de': None}
-        return tiene, res, ancho, alto
-
-    @api.model
     def _unificar_secuencias(self, lines_vals):
         """Sprint 1.3 (fila 73): en persianas con Mismo cabezal la
         Unificación Mando es obligatoria y automática: todas las de la
@@ -3062,12 +3541,10 @@ class SafraQuoteLine(models.Model):
                 orden = tubos if len(tubos) > len(orden) else orden
                 if line.has_motor and not motor:
                     motor = Rule.tubos_ordenados(system, motorized=True)
-            # Revisión 27-oct (error 3): cada tramo unido por soportes
-            # dependientes pide el tubo que necesita como una sola persiana.
-            for cadena in self._cadenas_dependientes(grupo):
-                res = self._estructura_cadena([grupo[i] for i in cadena])[1]
-                if res['regla']:
-                    pedidos.append(res['regla'].tubo)
+            # Hallazgo R-087 (Safra): cada persiana pide el tubo que necesita
+            # por sí sola y la secuencia va con el mayor; el tramo unido por
+            # soportes dependientes ya no se calcula como una sola persiana
+            # (su peso total se revisa en la variable «tramo»).
             conocidos = [t for t in bases + pedidos if t in orden]
             if not conocidos:
                 continue
@@ -3149,8 +3626,12 @@ class SafraQuoteLine(models.Model):
         todos = self._validate_order([vals], cross=False, pedido=pedido, momento='linea',
                                      reglas=reglas) if reglas else []
         avisos = [a for a in todos if a.get('code') not in self.REGLAS_FICHA]
-        tipo = self.new({k: v for k, v in vals.items() if k in self._fields})._corte_tela()['tipo']
+        linea = self.new({k: v for k, v in vals.items() if k in self._fields})
+        tipo = linea._corte_tela()['tipo']
         return {'tipo': tipo, 'avisos': avisos,
+                # Tarea 10524 (R-061): el aviso del corte para el resumen del
+                # pedido del cotizador, el mismo de «Mis cotizaciones».
+                'resumen': linea._aviso_corte_resumen(),
                 # Acta del 30-oct (Tubo, punto 8): van en la ficha técnica y no
                 # bloquean el formulario (sí guardar la línea si son error).
                 'avisos_ficha': [a for a in todos if a.get('code') in self.REGLAS_FICHA],
@@ -3206,10 +3687,59 @@ class SafraQuoteLine(models.Model):
         (plano y segmento en su propia línea). A nivel de pedido, cada plano
         usado debe traer todos sus segmentos (1..N según el catálogo), cada
         uno una sola vez; si falta alguno no se puede fabricar el cabezal."""
+        issues = []
+        for n, d in sorted(self._datos_plano_segmentos(lines_vals).items()):
+            for msg in self._mensajes_plano(d):
+                issues.append({'line': n, 'code': 'V_PLANO_SEGMENTOS', 'severity': 'error',
+                               'message': msg})
+        return issues
 
-        def make(n, default_msg):
-            return {'line': n, 'code': 'V_PLANO_SEGMENTOS', 'severity': 'error',
-                    'message': default_msg}
+    @api.model
+    def _mensajes_plano(self, d):
+        """Los mensajes E20022 de un segmento de cabezal (los mismos que arma
+        la condición de V_PLANO_SEGMENTOS)."""
+        res = []
+        if d['mezclados']:
+            return ['E20022: Todas las persianas de %s van en el mismo cabezal: deben tener el '
+                    'mismo Tipo de Plano y el mismo Segmento.' % d['nombre']]
+        if not d['segmentos']:
+            return []
+        if not d['segmento']:
+            return ['E20022: Con Tipo de Plano %s falta elegir el Segmento de %s.'
+                    % (d['plano'], d['nombre'])]
+        if d['segmento'] not in d['segmentos']:
+            res.append('E20022: El Plano %s tiene los segmentos %s; %s trae el segmento %s.'
+                       % (d['plano'], ', '.join(d['segmentos']), d['nombre'], d['segmento']))
+        elif d['usado_por']:
+            res.append('E20022: El segmento %s del Plano %s ya lo usa %s; %s debe ser otro '
+                       'segmento.' % (d['segmento'], d['plano'], d['usado_por'], d['nombre']))
+        if d['faltan']:
+            res.append('E20022: El Plano %s requiere en el pedido los segmentos %s (uno por '
+                       'secuencia o persiana); falta%s el %s.' % (
+                           d['plano'], ', '.join(d['segmentos']),
+                           'n' if len(d['faltan']) > 1 else '', ', '.join(d['faltan'])))
+        return res
+
+    @api.model
+    def _segmentos_por_plano(self):
+        """{valor del Tipo de Plano en mayúsculas: Segmentos del catálogo}
+        (variable «segmentos_plano»); los planos sin segmentos no salen."""
+        return {(o.value or '').strip().upper(): o.segmentos
+                for o in self.env['safra.field.option'].sudo().search(
+                    [('field_id.code', '=', 'tipo_plano')]) if o.segmentos}
+
+    @api.model
+    def _datos_plano_segmentos(self, lines_vals):
+        """Hallazgo R-088: variable «plano_segmentos» de las condiciones, en
+        la primera persiana de cada segmento de cabezal (una secuencia o una
+        persiana con Tipo de Plano): {nombre ('la secuencia «X»' o 'la
+        persiana N'), plano, segmento ('' sin elegir), mezclados (sus
+        persianas no tienen el mismo plano y segmento), segmentos (los que
+        tiene el plano en el catálogo: ['1', '2'…]; vacío si el plano no se
+        arma por segmentos), usado_por (otro segmento de cabezal que ya usa
+        ese segmento), faltan (los segmentos que no trae el pedido; solo en
+        el primer segmento de cabezal de cada plano)}. {n: datos}. Los
+        segmentos se cuentan por plano y Localización."""
 
         def attr(vals, key):
             return str((vals.get('attribute_values') or {}).get(key) or '').strip()
@@ -3221,7 +3751,7 @@ class SafraQuoteLine(models.Model):
                 requeridos[(opt.value or '').strip().upper()] = opt.segmentos
 
         # Segmentos de cabezal del pedido.
-        segmentos = {}
+        unidades = {}
         for n, vals in enumerate(lines_vals, start=1):
             if vals.get('same_header'):
                 key = ('secuencia', (vals.get('sequence_name') or '').strip().lower())
@@ -3229,11 +3759,10 @@ class SafraQuoteLine(models.Model):
                 key = ('linea', n)
             else:
                 continue
-            segmentos.setdefault(key, []).append((n, vals))
+            unidades.setdefault(key, []).append((n, vals))
 
-        issues = []
-        por_plano = {}
-        for key, lines in segmentos.items():
+        datos, por_plano = {}, {}
+        for key, lines in unidades.items():
             n0, v0 = lines[0]
             nombre = ('la secuencia «%s»' % (v0.get('sequence_name') or key[1])
                       if key[0] == 'secuencia' else 'la persiana %d' % n0)
@@ -3241,55 +3770,31 @@ class SafraQuoteLine(models.Model):
             segs = {attr(v, 'num_segmento') for _, v in lines} - {''}
             if not planos:
                 continue
-            if len(planos) > 1 or len(segs) > 1:
-                issue = make(n0, 'E20022: Todas las persianas de %s van en el '
-                                 'mismo cabezal: deben tener el mismo Tipo de '
-                                 'Plano y el mismo Segmento.' % nombre)
-                if issue:
-                    issues.append(issue)
-                continue
-            plano = planos.pop()
-            if plano not in requeridos:
-                continue
-            if not segs:
-                issue = make(n0, 'E20022: Con Tipo de Plano %s falta elegir '
-                                 'el Segmento de %s.' % (plano, nombre))
-                if issue:
-                    issues.append(issue)
-                continue
-            por_plano.setdefault(plano, []).append((n0, nombre, segs.pop()))
-
+            mezclados = len(planos) > 1 or len(segs) > 1
+            plano = sorted(planos)[0]
+            d = datos[n0] = {
+                'nombre': nombre, 'plano': plano, 'mezclados': mezclados,
+                'segmento': '' if mezclados or not segs else sorted(segs)[0],
+                'segmentos': [] if mezclados or plano not in requeridos else
+                [str(i) for i in range(1, requeridos[plano] + 1)],
+                'usado_por': '', 'faltan': [],
+            }
+            # Safra (14-dic): cada Localización arma su propio plano; el mismo
+            # plano en dos espacios no comparte segmentos.
+            espacio = (v0.get('location') or '').strip().lower()
+            if d['segmentos'] and d['segmento']:
+                por_plano.setdefault((plano, espacio), []).append((n0, d))
         for plano, units in por_plano.items():
-            esperados = [str(i) for i in range(1, requeridos[plano] + 1)]
             usados = {}
-            for n, nombre, seg in units:
-                if seg not in esperados:
-                    issue = make(n, 'E20022: El Plano %s tiene los segmentos '
-                                    '%s; %s trae el segmento %s.'
-                                 % (plano, ', '.join(esperados), nombre, seg))
-                    if issue:
-                        issues.append(issue)
+            for _n, d in units:
+                if d['segmento'] not in d['segmentos']:
                     continue
-                if seg in usados:
-                    issue = make(n, 'E20022: El segmento %s del Plano %s ya lo '
-                                    'usa %s; %s debe ser otro segmento.'
-                                 % (seg, plano, usados[seg], nombre))
-                    if issue:
-                        issues.append(issue)
+                if d['segmento'] in usados:
+                    d['usado_por'] = usados[d['segmento']]
                     continue
-                usados[seg] = nombre
-            faltan = [x for x in esperados if x not in usados]
-            if faltan:
-                issue = make(units[0][0],
-                             'E20022: El Plano %s requiere en el pedido los '
-                             'segmentos %s (uno por secuencia o persiana); '
-                             'falta%s el %s.' % (
-                                 plano, ', '.join(esperados),
-                                 'n' if len(faltan) > 1 else '',
-                                 ', '.join(faltan)))
-                if issue:
-                    issues.append(issue)
-        return issues
+                usados[d['segmento']] = d['nombre']
+            units[0][1]['faltan'] = [x for x in units[0][1]['segmentos'] if x not in usados]
+        return datos
 
     def _campos_formula(self):
         """Reunión 28-sep (fila 16): {código técnico: valor} de la línea para
@@ -3434,15 +3939,16 @@ class SafraQuoteLine(models.Model):
         campos_ref = system.with_context(active_test=False).mapping_ids.mapped('field_id').filtered(
             lambda f: f.field_type == 'ref_categoria') if system else []
         for field in campos_ref:
-            linea = Color._linea_desde_valor(self._valor_campo(field.code))
-            if not linea:
+            # Varias líneas pueden compartir el código (mismo producto con otra
+            # etiqueta, o líneas de referencias inactivas): solo se avisa si
+            # ninguna de las que el portal ofrece en este campo está activa.
+            lineas = Color._lineas_desde_valor(self._valor_campo(field.code), field, system)
+            if not lineas or lineas[0]._disponible_por_activo():
                 continue
-            producto = linea.product_tmpl_id.with_context(active_test=False)
-            if not linea.active or not linea.fabric_id.active or (producto and not producto.active):
-                falta(etiquetas.get(field.code, field.name),
-                      '«%s» (%s) fue inactivado' % (linea._portal_label(),
-                                                    etiquetas.get(field.code, field.name)),
-                      field.code, self._valor_campo(field.code), linea._portal_label())
+            linea = lineas[0]
+            falta(etiquetas.get(field.code, field.name),
+                  '«%s» (%s) fue inactivado' % (linea._portal_label(), etiquetas.get(field.code, field.name)),
+                  field.code, self._valor_campo(field.code), linea._portal_label())
         if self.custom_design and self.custom_design != 'OTROS':
             design = self.env['safra.design'].sudo().with_context(active_test=False).search(
                 [('code', '=', self.custom_design)], limit=1)
@@ -3455,8 +3961,14 @@ class SafraQuoteLine(models.Model):
         if fabric and (self.custom_design or self.design_print) and not fabric.is_printable:
             falta('Diseño de impresión', 'la referencia %s ya no permite estampación' % fabric.name,
                   'design_print')
+        elif fabric and (self.custom_design or self.design_print) and self.color_id.sudo().no_estampable:
+            falta('Diseño de impresión', 'el color %s ya no permite estampación' % self.color_id.sudo().name,
+                  'design_print')
         if fabric and (self.attribute_values or {}).get('textura_design') and not fabric.is_texturable:
             falta('Textura', 'la referencia %s ya no es texturizable' % fabric.name,
+                  'textura_design')
+        elif fabric and (self.attribute_values or {}).get('textura_design') and self.color_id.sudo().no_texturizable:
+            falta('Textura', 'el color %s ya no permite textura' % self.color_id.sudo().name,
                   'textura_design')
         return out
 
@@ -3486,7 +3998,13 @@ class SafraQuoteLine(models.Model):
         con «Orden en el resumen», como el portal actual de Safra."""
         self.ensure_one()
         maps = self.system_id.sudo().mapping_ids.filtered(lambda m: m.active and m.field_id.active)
-        excluir = self._RESUMEN_EN_NOMBRE if resumen else ()
+        # R-074: en el resumen el nombre de la secuencia sale primero y
+        # resaltado (`secuencia` del resumen), no entre las características.
+        excluir = (self._RESUMEN_EN_NOMBRE | {'sequence_name'}) if resumen else ()
+        # R-091: con telas combinadas o lamas por tela, cada tela con sus
+        # lamas y su coordinado va en el Nombre: no se repiten aquí.
+        if resumen and self._telas_detalle():
+            excluir = excluir | self._RESUMEN_TELAS
 
         def orden(m):
             if resumen and m.field_id.resumen_sequence:
@@ -3495,13 +4013,22 @@ class SafraQuoteLine(models.Model):
 
         # Como el formulario: un campo con «Requiere flag de tela» solo se ve
         # si la tela tiene esa marca (barrido de la matriz, fila 124).
-        banderas = self.fabric_id.sudo()._banderas_portal() if self.fabric_id else {}
+        banderas = self._banderas_tela()
+        # Sistema sin tela: la marca de la referencia no aplica (como en el portal).
+        con_tela = not self.system_id._sin_tela()
         filas = []
         for m in maps.sorted(orden):
             field = m.field_id
+            # Safra (14-dic): con motor, el resumen dice de qué lado va el
+            # mando del motor («Motor con mando izquierdo»), según la secuencia.
+            if resumen and field.code == 'mando_position' and self._con_motor():
+                lado = self._lado_mando_motor(self._campo_visible(m, maps))
+                if lado:
+                    filas.append((m.label_override or field.name, 'Motor con mando %s' % lado))
+                    continue
             if field.code == 'system_id' or field.code in excluir or not self._campo_visible(m, maps):
                 continue
-            if field.fabric_flag and not banderas.get(field.fabric_flag):
+            if con_tela and field.fabric_flag and not banderas.get(field.fabric_flag):
                 continue
             valor = self._valor_campo(field.code)
             if not valor:
@@ -3522,11 +4049,59 @@ class SafraQuoteLine(models.Model):
             filas.append((m.label_override or field.name, texto))
         return filas
 
+    @api.model
+    def _limpiar_soportes_sin_secuencia(self):
+        """Safra (14-dic), una vez por base: las persianas que salieron de
+        una secuencia («Mismo cabezal» apagado) y quedaron con los soportes
+        del configurador los pierden, como al guardarlas ahora."""
+        self.sudo().with_context(active_test=False).search([
+            ('same_header', '=', False),
+            '|', ('soporte_izq', '!=', False), ('soporte_der', '!=', False),
+        ]).write({'soporte_izq': False, 'soporte_der': False})
+        return True
+
+    def _lado_mando_motor(self, mando_visible=True):
+        """Lado del mando de una persiana con motor: en una secuencia, el
+        del soporte con la pieza Motor; sin secuencia, la Posición del mando
+        elegida (si el campo se ve). '' si no se sabe."""
+        self.ensure_one()
+        if self.same_header:
+            return ('izquierdo' if self.soporte_izq == 'MOTOR'
+                    else 'derecho' if self.soporte_der == 'MOTOR' else '')
+        if not mando_visible:
+            return ''
+        return {'izquierda': 'izquierdo', 'derecha': 'derecho'}.get(self.mando_position or '', '')
+
+    def _aviso_corte_resumen(self):
+        """Safra (14-dic): el aviso del corte de la tela en el resumen del
+        pedido, como el portal anterior: (texto, resaltado) o None."""
+        self.ensure_one()
+        if self.system_id.calculo_corte not in ('persiana', 'cortina'):
+            return None
+        try:
+            corte = self._corte_tela()
+        except Exception:  # noqa: BLE001 — sin cálculo del corte, sin aviso
+            return None
+        producto = 'Cortina' if self.system_id.calculo_corte == 'cortina' else 'Persiana'
+        base = 'Por las medidas de la %s y ancho del rollo, la tela se Cortará ' % producto
+        if corte['tipo'] == 'atravesado':
+            return base, 'Atravesada'
+        if corte['tipo'] == 'anadido':
+            n = corte['anadidos']
+            return base, 'Atravesada con %d añadido%s' % (n, '' if n == 1 else 's')
+        if corte['tipo'] == 'panos':
+            return base, 'a %d paños' % corte['panos']
+        return None
+
     # Barrido de la matriz (fila 124): lo que el resumen muestra en la
     # columna «Nombre» y no se repite en «Características».
     _RESUMEN_EN_NOMBRE = frozenset(
         ['width', 'height', 'quantity', 'fabric_id', 'color_id']
         + ['%s_%d' % (c, n) for c in ('fabric_id', 'color_id') for n in range(2, 6)])
+    # R-091: lo que va con cada tela en el Nombre del resumen.
+    _RESUMEN_TELAS = frozenset(
+        ['quantity_lamas', 'coordinado'] + ['lamas_tela_%d' % n for n in range(1, 6)]
+        + ['coordinado_tela_%d' % n for n in range(2, 6)])
 
     def _nombre_portal(self):
         """«Persiana ENROLLABLE Blackout Pinpoint Blanco + …»: el producto
@@ -3541,6 +4116,10 @@ class SafraQuoteLine(models.Model):
         for n in range(2, 6):
             if self['fabric_id_%d' % n]:
                 nombre += ' + ' + tela(self['fabric_id_%d' % n], self['color_id_%d' % n])
+        # 24-nov (hallazgo R-011): sin tela (riel armado, motor ensamblado) el
+        # producto es el sistema, como en el formulario del portal.
+        if not self.fabric_id:
+            return nombre.strip()
         return ('Persiana ' + nombre).strip()
 
     def _resumen_portal(self):
@@ -3558,10 +4137,74 @@ class SafraQuoteLine(models.Model):
             'ancho': self.width,
             'alto': self.height,
             'cantidad': self.quantity,
+            'secuencia': (self.sequence_name or '').strip() if self.same_header else '',
             'caracteristicas': self._detalle_portal(resumen=True),
+            'telas_detalle': self._telas_detalle(),
+            'total_lamas': self._total_lamas_resumen() if self._telas_detalle() else None,
             'mecanismo': mecanismo,
             'precio': self.price_total,
+            'corte': self._aviso_corte_resumen(),
         }
+
+    def _total_lamas_resumen(self):
+        """R-091: (etiqueta, valor) del total de lamas/telos de la persiana,
+        que en el resumen va en el Nombre junto a sus telas; None sin valor."""
+        self.ensure_one()
+        valor = self._valor_campo('quantity_lamas')
+        if not valor:
+            return None
+        m = self.system_id.sudo().mapping_ids.filtered(
+            lambda x: x.active and x.field_id.code == 'quantity_lamas')[:1]
+        return (m.label_override or m.field_id.name or 'Cantidad de lamas', valor)
+
+    def _telas_detalle(self):
+        """R-060: en los sistemas con lamas/telos por tela (Panel Japonés…), cada
+        tela de la persiana con su cantidad de lamas y su perfil: [{'tela',
+        'lamas', 'perfil'}]. El perfil es el tipo elegido en el color
+        (Coordinado) de esa tela. R-091: también en las persianas con telas
+        combinadas (2 en 1…), aunque no lleven lamas. Vacío en las demás."""
+        self.ensure_one()
+        codigos = set(self.system_id.sudo().mapping_ids.filtered(
+            lambda m: m.active and m.field_id.active).mapped('field_id.code'))
+        con_lamas = any(c.startswith('lamas_tela_') for c in codigos)
+        combinadas = any(self['fabric_id_%d' % n] for n in range(2, 6))
+        if not con_lamas and not combinadas:
+            return []
+        campo_perfil = self.env['safra.field'].sudo().search([('code', '=', 'perfil')], limit=1)
+        valor_perfil = self._valor_campo('perfil')
+        perfil = ''
+        if campo_perfil and valor_perfil:
+            perfil = self._etiqueta_y_ref(campo_perfil, valor_perfil, self.env['safra.system.field'])[0] or ''
+        filas = []
+        for n in range(1, 6):
+            fabric = self['fabric_id'] if n == 1 else self['fabric_id_%d' % n]
+            if not fabric:
+                continue
+            color = self['color_id'] if n == 1 else self['color_id_%d' % n]
+            lamas = self._valor_campo('lamas_tela_%d' % n)
+            codigo_coord = 'coordinado' if n == 1 else 'coordinado_tela_%d' % n
+            coordinado = self._valor_campo(codigo_coord)
+            if coordinado:
+                campo = self.env['safra.field'].sudo().search([('code', '=', codigo_coord)], limit=1)
+                coordinado = campo.option_ids.filtered(lambda o: o.value == coordinado)[:1].name or coordinado
+            filas.append({
+                'tela': ' '.join(p for p in (fabric.name, color._portal_label() if color else '') if p),
+                'lamas': lamas,
+                'perfil': ' '.join(p for p in (perfil, coordinado) if p),
+            })
+        if not combinadas and not any(f['lamas'] for f in filas):
+            return []
+        # R-091: «N lamas/telos · Perfil Coordinado», lo que va tras la tela.
+        for f in filas:
+            partes = []
+            if f['lamas']:
+                partes.append('%s lamas/telos' % f['lamas'])
+            elif con_lamas:
+                partes.append('— lamas/telos')
+            if f['perfil']:
+                partes.append(f['perfil'])
+            f['detalle'] = ' · '.join(partes)
+        return filas
 
     @api.model
     def _depende_ok(self, actual, depends_value, eti='', ref=''):
@@ -3587,6 +4230,53 @@ class SafraQuoteLine(models.Model):
         hit = any(coincide(v) for v in valores)
         return not hit if negado else hit
 
+    # Campos que el portal oculta por lógica (no por
+    # su dependencia): el motor (interruptor, cargador), la cadena extra con
+    # motor, la aceptación del corte y el plano en una secuencia (lo pone el
+    # configurador). El color solo cuando la persiana no tiene tela.
+    _CARGUE_SIN_REQUERIDO = frozenset([
+        'interruptor_rf', 'requires_charger', 'extra_chain', 'acepta_atravesado', 'color_id',
+        'tipo_plano', 'num_segmento'])
+    _CARGUE_TELA_N = re.compile(r'^(fabric_id|color_id|coordinado_tela|lamas_tela|sesgo_tela)_([2-5])$')
+
+    def _errores_cargue(self):
+        """Lo que el formulario del portal no deja pasar
+        y el cargue masivo sí dejaba: los campos obligatorios vacíos (de los
+        que se ven con lo elegido) y la opción de Referencias que no sirve
+        con la tela o está sin existencias. Devuelve los mensajes."""
+        self.ensure_one()
+        maps = self.system_id.sudo().mapping_ids.filtered(lambda m: m.active and m.field_id.active)
+        banderas = self._banderas_tela()
+        con_tela = not self.system_id._sin_tela()
+        errores = []
+        for m in maps.sorted(lambda x: (x.sequence, x.id)):
+            field = m.field_id
+            if field.code == 'system_id' or not self._campo_visible(m, maps) or \
+                    (con_tela and field.fabric_flag and not banderas.get(field.fabric_flag)):
+                continue
+            nombre = m.label_override or field.name
+            tela_n = self._CARGUE_TELA_N.match(field.code or '')
+            if tela_n and not self._valor_campo('fabric_id_%s' % tela_n.group(2)):
+                continue
+            valor = self._valor_campo(field.code)
+            if not valor:
+                # Safra (21-dic): la tela texturizable también lleva color.
+                sin_requerido = field.code in self._CARGUE_SIN_REQUERIDO and not (
+                    field.code == 'color_id' and self.fabric_id)
+                if (field.required or m.required) and field.field_type != 'boolean' and not sin_requerido:
+                    errores.append('falta «%s» (obligatorio).' % nombre)
+                continue
+            if field.field_type == 'ref_categoria' and str(valor) not in ('0', 'sin'):
+                lineas = self._lineas_opcion(field, valor)
+                if not lineas:
+                    continue
+                if self.fabric_id and all(self.fabric_id in l.tela_excluida_ids for l in lineas):
+                    errores.append('«%s» en %s no sirve con la tela %s.' % (
+                        lineas[:1]._portal_label(), nombre, self.fabric_id.name))
+                elif not any(not l.product_tmpl_id or l._is_available_for_portal() for l in lineas):
+                    errores.append('«%s» en %s está sin existencias.' % (lineas[:1]._portal_label(), nombre))
+        return errores
+
     def _campo_visible(self, m, maps, vistos=None):
         """El campo del sistema se muestra con lo elegido (su dependencia
         y la de su padre, como el portal)."""
@@ -3598,6 +4288,10 @@ class SafraQuoteLine(models.Model):
             return True
         vistos = (vistos or set()) | {m.field_id.id}
         padre_map = maps.filtered(lambda x: x.field_id == padre)[:1]
+        # 24-nov (hallazgo R-004): sin el campo padre en el sistema, la
+        # dependencia no aplica (como en el portal).
+        if not padre_map.filtered('active'):
+            return True
         if padre.id in vistos or (padre_map and not self._campo_visible(padre_map, maps, vistos)):
             return False
         actual = self._valor_campo(padre.code)
@@ -3612,6 +4306,36 @@ class SafraQuoteLine(models.Model):
         eti, ref = self._etiqueta_y_ref(padre, actual, maps)
         return self._depende_ok(actual, valor, eti=eti, ref=ref)
 
+    # Tarea 10524 (hallazgo R-053): campos de perfilería de la persiana.
+    _CAMPOS_PERFILERIA = ('perfil', 'perfil_sheer', 'perfileria2')
+
+    def _perfileria_portal(self):
+        """Nombres de los perfiles elegidos en la persiana (Tipo de Perfil,
+        perfil del Sheer, perfilería 2), como los ve el portal."""
+        self.ensure_one()
+        maps = self.system_id.sudo().mapping_ids
+        nombres = []
+        for m in maps.filtered(lambda x: x.field_id.code in self._CAMPOS_PERFILERIA):
+            valor = self._valor_campo(m.field_id.code)
+            nombre = (self._etiqueta_y_ref(m.field_id, valor, maps)[0] or '').strip() if valor else ''
+            if nombre and nombre not in nombres:
+                nombres.append(nombre)
+        return nombres
+
+    def _banderas_tela(self):
+        """Marcas de la tela de la persiana, como en el portal: un color «No
+        estampable» (Safra, 15-dic) apaga la marca Estampable de su referencia,
+        y uno «No texturizable» (21-dic), la marca Texturizable."""
+        self.ensure_one()
+        if not self.fabric_id:
+            return {}
+        banderas = self.fabric_id.sudo()._banderas_portal()
+        if banderas.get('printable') and self.color_id.sudo().no_estampable:
+            banderas['printable'] = False
+        if banderas.get('texturable') and self.color_id.sudo().no_texturizable:
+            banderas['texturable'] = False
+        return banderas
+
     def _etiqueta_y_ref(self, field, valor, maps):
         """Etiqueta y código de referencia de lo elegido en un campo (para
         las dependencias eti:/ref:)."""
@@ -3623,6 +4347,85 @@ class SafraQuoteLine(models.Model):
         m = maps.filtered(lambda x: x.field_id == field)[:1]
         opt = (m.option_ids or field.option_ids).filtered(lambda o: o.value == valor)[:1]
         return opt.name or '', ''
+
+    def _condicion_referencia_falla(self, linea_ref, maps):
+        """Hallazgo R-034: el campo de la primera condición de la línea de
+        Referencias («Se activa con»; se cumplen todas) que lo
+        elegido en la persiana no cumple; vacío si se cumplen todas."""
+        self.ensure_one()
+        for padre, dep_valor in linea_ref._condiciones():
+            actual = self._valor_campo(padre.code)
+            eti, ref = self._etiqueta_y_ref(padre, actual, maps)
+            if not self._depende_ok(actual, dep_valor, eti=eti, ref=ref):
+                return padre
+        return self.env['safra.field']
+
+    @api.model
+    def _resolver_referencias(self, vals):
+        """Hallazgo R-034 (felpa del Cover Light): el portal muestra como una
+        sola opción las líneas de Referencias con la misma etiqueta («Si»). Si
+        la elegida no cumple sus condiciones («Se activa con») y otra con la
+        misma etiqueta sí, se guarda esa (p. ej. la felpa que va con el Perfil
+        elegido). También en el cargue masivo, que elige por la etiqueta.
+        Modifica `vals` (columna propia o attribute_values)."""
+        system = self.env['safra.system'].sudo().browse(vals.get('system_id') or 0).exists()
+        if not system:
+            return vals
+        attrs = vals.get('attribute_values') if isinstance(vals.get('attribute_values'), dict) else {}
+        maps = system.mapping_ids.filtered(
+            lambda m: m.active and m.field_id.active and m.field_id.field_type == 'ref_categoria'
+            and m.field_id.ref_category_id)
+        if not maps:
+            return vals
+        columnas = {k: v for k, v in vals.items() if k in self._fields and k != 'id'}
+        linea = self.new(columnas)
+        todos = system.mapping_ids.filtered(lambda m: m.active and m.field_id.active)
+        for m in maps:
+            field = m.field_id
+            donde = vals if field.code in vals else attrs
+            valor = str(donde.get(field.code) or '')
+            if not valor or valor in ('0', 'sin'):
+                continue
+            elegidas = linea._lineas_opcion(field, valor)
+            if not elegidas.filtered(lambda l: l._condiciones()) or any(
+                    not linea._condicion_referencia_falla(l, todos) for l in elegidas):
+                continue
+            etiqueta = (elegidas[:1]._portal_label() or '').strip().lower()
+            otra = elegidas[:1].search([
+                ('fabric_id.category_id', '=', field.ref_category_id.id), ('active', '=', True),
+                ('id', 'not in', elegidas.ids)]).filtered(
+                lambda c: (c._portal_label() or '').strip().lower() == etiqueta
+                and (not c.system_ids or system in c.system_ids)
+                and (not c.fabric_id.system_ids or system in c.fabric_id.system_ids)
+                and not linea._condicion_referencia_falla(c, todos))[:1]
+            if otra:
+                repetido = otra.search_count([('fabric_id.category_id', '=', field.ref_category_id.id),
+                                              ('code', '=', otra.code)]) > 1
+                donde[field.code] = 'ref-%d' % otra.id if (repetido or not otra.code) else otra.code
+                if donde is vals:
+                    linea[field.code] = donde[field.code]
+                else:
+                    linea.attribute_values = dict(linea.attribute_values or {}, **{field.code: donde[field.code]})
+        return vals
+
+    def _telas_precio(self):
+        """Sprint 2.1: [(tela, color)] de la persiana (hasta 5 telas)."""
+        self.ensure_one()
+        attrs = self.attribute_values or {}
+        Fabric, Color = self.env['safra.fabric'].sudo(), self.env['safra.fabric.color'].sudo()
+        res = []
+        for n in range(1, 6):
+            sufijo = '' if n == 1 else '_%d' % n
+            fabric, color = self['fabric_id' + sufijo], self['color_id' + sufijo]
+            if not fabric:
+                try:
+                    fabric = Fabric.browse(int(attrs.get('fabric_id' + sufijo) or 0)).exists()
+                    color = Color.browse(int(attrs.get('color_id' + sufijo) or 0)).exists()
+                except (TypeError, ValueError):
+                    continue
+            if fabric:
+                res.append((fabric, color))
+        return res
 
     def _ancho_rollo(self):
         """Ancho del rollo de la tela elegida: U_Ancho del producto del color.
@@ -3695,7 +4498,8 @@ class SafraQuoteLine(models.Model):
         if apertura is None:
             ap = str((self.attribute_values or {}).get('apertura') or '')
             apertura = {'1': 'derecha', '2': 'izquierda', '3': 'extremos', '4': 'centro'}.get(ap, ap)
-        lamas = self.env['safra.lamas.rule'].sudo()._regla_max(system, apertura, con_motor)
+        lamas = self.env['safra.lamas.rule'].sudo()._regla_max(system, apertura, con_motor,
+                                                               campos=self._campos_formula())
         if lamas.formula_code:
             usa('la fórmula del máximo de lamas', lamas.formula_code,
                 {c: dato_sin_digitar(lamas, c) for c in ('aux', 'divisor', 'adicional')
@@ -3738,7 +4542,8 @@ class SafraQuoteLine(models.Model):
                 dato += ' (ni el «%s» del producto)' % nombres[0]
             vacias[var] = dato
         if self.fabric_id:
-            for var, campo in (('peso_tela', 'peso_gm2'), ('grosor_tela', 'grosor_mm')):
+            for var, campo in (('peso_tela', 'peso_gm2'), ('grosor_tela', 'grosor_mm'),
+                               ('espacio_util', 'espacio_util')):
                 if ctx.get(var) is False:
                     vacias[var] = dato_sin_digitar(self.fabric_id, campo)
         if ctx.get('peso_perfil') is False:
@@ -3803,7 +4608,7 @@ class SafraQuoteLine(models.Model):
             base['ancho_max_%s' % m.field_id.code] = False if productos and all(
                 vacio_en(p, 'safra_u_ancho_max') for p in productos) else max(
                 [p.safra_u_ancho_max or 0.0 for p in productos] or [0.0])
-        return dict(base, **variables_formulario(self._campos_formula(), base))
+        return dict(base, **variables_formulario(self._campos_formula(), base, tipos_campos(self.env)))
 
     def _formulas_opciones(self):
         """Por campo del sistema con opciones que tienen fórmulas:
@@ -3864,8 +4669,11 @@ class SafraQuoteLine(models.Model):
     def _lineas_opcion(self, field, valor):
         """Líneas de referencia que corresponden al valor elegido en un
         campo «Referencia (categoría)» (código de la línea, su id o
-        'ref-<id>'). Puede haber varias si comparten código."""
-        Color = self.env['safra.fabric.color'].sudo()
+        'ref-<id>'). Puede haber varias si comparten código. Solo las
+        activas, aunque el contexto traiga active_test=False (p. ej. «Probar»
+        desde Validaciones, que muestra también las reglas archivadas): una
+        línea archivada con el mismo código no tiene la etiqueta de la nueva."""
+        Color = self.env['safra.fabric.color'].sudo().with_context(active_test=True)
         valor = str(valor or '')
         if not valor or not field.ref_category_id:
             return Color
@@ -3905,10 +4713,35 @@ class SafraQuoteLine(models.Model):
                     'E20038: El tubo {tubo} no está disponible: no hay '
                     'existencias de {insumos}.',
                     tubo=tubo, insumos=', '.join(faltan.mapped('display_name')))
+        datos = self._opciones_tela_tubo(tubo)
+        for o in datos['opciones_tela']:
+            add('V_OPCION_TELA', 'error',
+                'E20039: La opción «{opcion}» de {campo} no aplica con la '
+                'tela {tela}.', opcion=o['opcion'], campo=o['campo'], tela=o['telas'],
+                campo_code=o['campo_code'])
+        for o in datos['opciones_tubo']:
+            add('V_OPCION_TUBO', 'error',
+                'E20040: La opción «{opcion}» de {campo} no se fabrica con '
+                'el tubo {tubo}.', opcion=o['opcion'], campo=o['campo'], tubo=tubo,
+                campo_code=o['campo_code'])
+
+    def _opciones_tela_tubo(self, tubo):
+        """Hallazgo R-088: las opciones de Referencias elegidas que no sirven
+        con las telas de la persiana («Solo con estas telas», reunión 28-oct)
+        o con su tubo («Tubos» del maestro del producto, reunión 15-oct):
+        {'opciones_tela': [{campo, opcion, telas}], 'opciones_tubo': [{campo,
+        opcion, tubo}]}. Qué sirve con qué se configura en Referencias y en el
+        maestro de productos."""
+        self.ensure_one()
+        res = {'opciones_tela': [], 'opciones_tubo': []}
+        system = self.system_id
+        if not system:
+            return res
         telas = self.fabric_id | self.fabric_id_2
         maps = self.env['safra.system.field'].sudo().search([
             ('system_id', '=', system.id), ('field_id.active', '=', True),
             ('field_id.field_type', '=', 'ref_categoria')])
+        nombre = (tubo or '').strip().lower()
         for m in maps:
             field = m.field_id
             lineas = self._lineas_opcion(field, self._valor_campo(field.code))
@@ -3919,28 +4752,35 @@ class SafraQuoteLine(models.Model):
             # Reunión 28-oct: las telas no compatibles de la línea y las de
             # su referencia.
             if not any(l._sirve_con_telas(telas) for l in lineas):
-                add('V_OPCION_TELA', 'error',
-                    'E20039: La opción «{opcion}» de {campo} no aplica con la '
-                    'tela {tela}.', opcion=opcion, campo=campo,
-                    tela=', '.join(telas.mapped('name')))
-            nombre = (tubo or '').strip().lower()
+                res['opciones_tela'].append({'campo': campo, 'opcion': opcion, 'campo_code': field.code,
+                                             'telas': ', '.join(telas.mapped('name'))})
             if nombre and all(
                     l.product_tmpl_id.safra_tubo_ids and nombre not in [
                         (t.name or '').strip().lower() for t in l.product_tmpl_id.safra_tubo_ids]
                     for l in lineas):
-                add('V_OPCION_TUBO', 'error',
-                    'E20040: La opción «{opcion}» de {campo} no se fabrica con '
-                    'el tubo {tubo}.', opcion=opcion, campo=campo, tubo=tubo)
+                res['opciones_tubo'].append({'campo': campo, 'opcion': opcion, 'campo_code': field.code,
+                                             'tubo': tubo})
+        return res
 
-    def _validaciones_sprint15(self, add, attrs, w, lamas):
+    def _opciones_no_aplican(self, maps=None):
+        """Hallazgo R-088: las opciones elegidas que no aplican, para las
+        variables de las condiciones (lo que manda está en el Catálogo de
+        Campos y en Campos por sistema):
+        - opciones_dependencia: la opción depende de otro campo («Solo con el
+          campo», filas 97 y 112) y lo elegido allí no es lo que pide.
+        - opcion_automatica: con estas medidas el campo debe llevar una opción
+          que se elige sola (ajustes 20 y 22-oct: riel o cenefa dividida).
+        - opciones_formula: la opción tiene fórmula y no aplica con estas
+          medidas (fila 118).
+        Cada una [{campo, opcion, campo_code, …}]."""
         self.ensure_one()
+        res = {'opciones_dependencia': [], 'opcion_automatica': [], 'opciones_formula': []}
         system = self.system_id
         if not system:
-            return
-        maps = self.env['safra.system.field'].sudo().search([
-            ('system_id', '=', system.id), ('field_id.active', '=', True)])
-        codigos = set(maps.mapped('field_id.code'))
-
+            return res
+        if maps is None:
+            maps = self.env['safra.system.field'].sudo().search([
+                ('system_id', '=', system.id), ('field_id.active', '=', True)])
         # E20033 (filas 97 y 112): la opción elegida depende de otro campo
         # (p. ej. «Centro frente» solo con la apertura Centro).
         for m in maps:
@@ -3950,19 +4790,37 @@ class SafraQuoteLine(models.Model):
             valor = self._valor_campo(field.code)
             if not valor:
                 continue
+            # Hallazgo R-034: la línea de Referencias elegida también puede
+            # depender de otro campo (p. ej. la felpa según el Perfil); no
+            # aplica si ninguna de las líneas con ese valor cumple.
+            if field.field_type == 'ref_categoria' and field.ref_category_id \
+                    and valor not in ('0', 'sin'):
+                lineas = self._lineas_opcion(field, valor)
+                if lineas.filtered(lambda l: l._condiciones()) and self._campo_visible(m, maps):
+                    fallas = [self._condicion_referencia_falla(l, maps) for l in lineas]
+                    if all(fallas):
+                        padre_map = maps.filtered(lambda x, p=fallas[0]: x.field_id == p)[:1]
+                        res['opciones_dependencia'].append({
+                            'opcion': lineas[:1]._portal_label(), 'campo': m.label_override or field.name,
+                            'padre': padre_map.label_override or fallas[0].name, 'campo_code': field.code})
+                    continue
             opt = (m.option_ids or field.option_ids).filtered(lambda o: o.value == valor)[:1]
-            if not opt or not opt.depends_field_id:
+            if not opt:
                 continue
-            padre = opt.depends_field_id
-            valor_padre = self._valor_campo(padre.code)
-            eti, ref = self._etiqueta_y_ref(padre, valor_padre, maps)
-            if not self._depende_ok(valor_padre, opt.depends_value, eti=eti, ref=ref):
-                padre_map = maps.filtered(lambda x: x.field_id == padre)[:1]
-                add('V_OPCION_DEPENDENCIA', 'error',
-                    'E20033: La opción «{opcion}» de {campo} no aplica con lo '
-                    'elegido en {padre}.',
-                    opcion=opt.name, campo=m.label_override or field.name,
-                    padre=padre_map.label_override or padre.name)
+            # Tarea 13104 (punto 4): la opción puede tener una segunda
+            # condición (p. ej. Bastón con la apertura 1 o 2 y sin motor).
+            for padre, dep_valor in ((opt.depends_field_id, opt.depends_value),
+                                     (opt.depends2_field_id, opt.depends2_value)):
+                if not padre:
+                    continue
+                valor_padre = self._valor_campo(padre.code)
+                eti, ref = self._etiqueta_y_ref(padre, valor_padre, maps)
+                if not self._depende_ok(valor_padre, dep_valor, eti=eti, ref=ref):
+                    padre_map = maps.filtered(lambda x, p=padre: x.field_id == p)[:1]
+                    res['opciones_dependencia'].append({
+                        'opcion': opt.name, 'campo': m.label_override or field.name,
+                        'padre': padre_map.label_override or padre.name, 'campo_code': field.code})
+                    break
 
         # E20037 (fila 118): la opción elegida tiene fórmula y no aplica con
         # estas medidas (p. ej. un dobladillo que no cabe en el rollo).
@@ -3975,18 +4833,92 @@ class SafraQuoteLine(models.Model):
             m = maps.filtered(lambda x: x.field_id.code == code)[:1]
             if auto and valor != auto and self._campo_visible(m, maps):
                 opt = (m.option_ids or m.field_id.option_ids).filtered(lambda o: o.value == auto)[:1]
-                add('V_OPCION_AUTO', 'error',
-                    'E20042: Con estas medidas {campo} debe ser «{opcion}». {aviso}',
-                    campo=m.label_override or m.field_id.name, opcion=opt.name or auto,
-                    aviso=opt.aviso or '')
+                res['opcion_automatica'].append({
+                    'campo': m.label_override or m.field_id.name, 'opcion': opt.name or auto,
+                    'aviso': opt.aviso or '', 'campo_code': code})
                 continue
             if valor and valor not in ofrecidas:
                 opt = (m.option_ids or m.field_id.option_ids).filtered(lambda o: o.value == valor)[:1]
-                add('V_OPCION_FORMULA', 'error',
-                    'E20037: La opción «{opcion}» de {campo} no aplica con estas '
-                    'medidas (alto {alto} m, ancho del rollo {rollo} m).',
-                    opcion=opt.name or valor, campo=m.label_override or m.field_id.name,
-                    alto=self.height or 0, rollo=round(self._ancho_rollo(), 3))
+                res['opciones_formula'].append({
+                    'opcion': opt.name or valor, 'campo': m.label_override or m.field_id.name,
+                    'campo_code': code})
+        return res
+
+    def _datos_panel(self):
+        """Panel Track (P19, fórmula Best Fit) y hallazgo R-088: datos de la
+        combinación de ancho, traslape y telos para la variable «panel» de
+        las condiciones. Vacío si el sistema no tiene tabla de lamas (los que
+        tienen el Tamaño del Traslape) o faltan el ancho o los telos.
+        {lamas, traslape, libre (Apertura Libre o Doble función: no sale de
+        la tabla de combinaciones), apertura (valor elegido), apertura_nombre,
+        apertura_codigo, combinaciones (nombres de las aperturas posibles),
+        aperturas_validas (sus códigos), telo_cm, telo_min_cm, telo_max_cm,
+        telos_max, ancho_max, libre_cumple}."""
+        self.ensure_one()
+        attrs = self.attribute_values or {}
+        system, w = self.system_id, self.width or 0.0
+        try:
+            lamas = int(attrs.get('quantity_lamas') or 0)
+        except (TypeError, ValueError):
+            lamas = 0
+        if not (lamas and w and system and 'tamano_traslape' in self._system_field_codes()):
+            return {}
+        try:
+            traslape = float(str(attrs.get('tamano_traslape') or 0.08).replace(',', '.'))
+        except (TypeError, ValueError):
+            traslape = 0.08
+        Track = self.env['safra.panel.track']
+        # Sprint 1.7: la Doble función de Panel Duo (6) tampoco sale de la
+        # tabla de combinaciones (dos rieles); se revisa como la libre.
+        ap_libre = {'libre': 'libre', '5': 'libre', '6': 'doble función'}
+        apertura = str(attrs.get('apertura') or '')
+        libre = apertura in ap_libre
+        campos = self._campos_formula()
+        configs = [] if libre else Track.compute_configs(w, traslape, lamas, campos=campos, system=system)
+        medidas = Track.medidas_libre(w, traslape, lamas, campos=campos, system=system)
+        # Valores globales ('derecha'…) y numéricos del override de Panel
+        # Japonés (1=Derecha, 2=Izquierda, 3=Extremos, 4=Centro, 5=Libre).
+        ap_map = {'derecha': 'unilateral_derecha', '1': 'unilateral_derecha',
+                  'izquierda': 'unilateral_izquierda', '2': 'unilateral_izquierda',
+                  'extremos': 'extremos', '3': 'extremos',
+                  'centro': 'centro', '4': 'centro',
+                  'libre': 'libre', '5': 'libre'}
+        return {
+            'lamas': lamas, 'traslape': traslape, 'libre': libre,
+            'apertura': apertura, 'apertura_nombre': ap_libre.get(apertura, apertura),
+            'apertura_codigo': ap_map.get(apertura, ''),
+            'combinaciones': sorted({c['tipo_apertura'] for c in configs}),
+            'aperturas_validas': sorted({c['codigo_apertura'] for c in configs}),
+            'telo_cm': medidas['telo_cm'], 'telo_min_cm': medidas['min_cm'],
+            'telo_max_cm': medidas['max_cm'], 'telos_max': medidas['max_telos'],
+            'ancho_max': medidas['ancho_max'], 'libre_cumple': medidas['cumple'],
+        }
+
+    def _validaciones_sprint15(self, add, attrs, w, lamas):
+        self.ensure_one()
+        system = self.system_id
+        if not system:
+            return
+        maps = self.env['safra.system.field'].sudo().search([
+            ('system_id', '=', system.id), ('field_id.active', '=', True)])
+        codigos = set(maps.mapped('field_id.code'))
+
+        datos = self._opciones_no_aplican(maps)
+        for o in datos['opciones_dependencia']:
+            add('V_OPCION_DEPENDENCIA', 'error',
+                'E20033: La opción «{opcion}» de {campo} no aplica con lo '
+                'elegido en {padre}.',
+                opcion=o['opcion'], campo=o['campo'], padre=o['padre'], campo_code=o['campo_code'])
+        for o in datos['opcion_automatica']:
+            add('V_OPCION_AUTO', 'error',
+                'E20042: Con estas medidas {campo} debe ser «{opcion}». {aviso}',
+                campo=o['campo'], opcion=o['opcion'], aviso=o['aviso'], campo_code=o['campo_code'])
+        for o in datos['opciones_formula']:
+            add('V_OPCION_FORMULA', 'error',
+                'E20037: La opción «{opcion}» de {campo} no aplica con estas '
+                'medidas (alto {alto} m, ancho del rollo {rollo} m).',
+                opcion=o['opcion'], campo=o['campo'],
+                alto=self.height or 0, rollo=round(self._ancho_rollo(), 3), campo_code=o['campo_code'])
 
         # E20034 (fila 97): con 7 o 12 telos la Posición Telo Fijo es
         # obligatoria (cambia el alto de corte).
@@ -4003,33 +4935,54 @@ class SafraQuoteLine(models.Model):
                 'del bolsillo o elija otra tela.', tela=self.fabric_id.name)
 
         # E20036 (fila 112): segmentos del Riel curvo de las cortinas.
+        riel = self._datos_riel_curvo(maps)
+        if riel and not all(riel['partes']):
+            add('V_SEGMENTOS_CORTINA', 'error',
+                'E20036: Complete los segmentos del Riel curvo ({plano}).',
+                plano=riel['plano'])
+        elif riel and len(riel['partes']) > 1 and w and abs(sum(riel['partes']) - w) > 0.005:
+            add('V_SEGMENTOS_CORTINA', 'error',
+                'E20036: Los segmentos del Riel curvo ({plano}) suman '
+                '{suma} m y el ancho es {ancho} m: deben sumar el ancho total.',
+                plano=riel['plano'], suma=riel['suma'], ancho=w)
+
+    def _datos_riel_curvo(self, maps=None):
+        """Hallazgo R-088: el Riel curvo de las cortinas para la variable
+        «riel_curvo» de las condiciones: {plano (nombre), partes (las medidas
+        que suman el ancho, en m; 0 = sin digitar), suma}. Vacío si la
+        persiana no tiene Tipo de plano de cortina o el plano no se arma por
+        segmentos."""
+        self.ensure_one()
+        attrs = self.attribute_values or {}
+        system = self.system_id
         plano = attrs.get('tipoplano_cortina')
-        if plano and 'segmento_2' in codigos:
-            def num(code):
-                try:
-                    return float(str(attrs.get(code) or 0).replace(',', '.'))
-                except (TypeError, ValueError):
-                    return 0.0
+        if not (plano and system):
+            return {}
+        if maps is None:
+            maps = self.env['safra.system.field'].sudo().search([
+                ('system_id', '=', system.id), ('field_id.active', '=', True)])
+        if 'segmento_2' not in set(maps.mapped('field_id.code')):
+            return {}
 
-            def curva(code):
-                valor = attrs.get(code)
-                return num(code + '_m') if valor == 'mas' else num(code)
+        def num(code):
+            try:
+                return float(str(attrs.get(code) or 0).replace(',', '.'))
+            except (TypeError, ValueError):
+                return 0.0
 
-            # Reunión 22-oct (fila 101): en el Plano U, Segmento 1 (curva
-            # izquierda) + Segmento 2 (tramo) + Segmento 3 (curva derecha).
-            partes = self._partes_riel_curvo(plano, num, curva)
-            plano_opt = maps.filtered(lambda x: x.field_id.code == 'tipoplano_cortina')[:1]
-            nombre_plano = ((plano_opt.option_ids or plano_opt.field_id.option_ids)
-                            .filtered(lambda o: o.value == plano)[:1].name or plano)
-            if partes is not None and not all(partes):
-                add('V_SEGMENTOS_CORTINA', 'error',
-                    'E20036: Complete los segmentos del Riel curvo ({plano}).',
-                    plano=nombre_plano)
-            elif partes and len(partes) > 1 and w and abs(sum(partes) - w) > 0.005:
-                add('V_SEGMENTOS_CORTINA', 'error',
-                    'E20036: Los segmentos del Riel curvo ({plano}) suman '
-                    '{suma} m y el ancho es {ancho} m: deben sumar el ancho total.',
-                    plano=nombre_plano, suma=round(sum(partes), 3), ancho=w)
+        def curva(code):
+            valor = attrs.get(code)
+            return num(code + '_m') if valor == 'mas' else num(code)
+
+        # Reunión 22-oct (fila 101): en el Plano U, Segmento 1 (curva
+        # izquierda) + Segmento 2 (tramo) + Segmento 3 (curva derecha).
+        partes = self._partes_riel_curvo(plano, num, curva)
+        if partes is None:
+            return {}
+        plano_opt = maps.filtered(lambda x: x.field_id.code == 'tipoplano_cortina')[:1]
+        nombre = ((plano_opt.option_ids or plano_opt.field_id.option_ids)
+                  .filtered(lambda o: o.value == plano)[:1].name or plano)
+        return {'plano': nombre, 'partes': partes, 'suma': round(sum(partes), 3)}
 
     @api.model
     def _partes_riel_curvo(self, plano, num, curva):
@@ -4043,6 +4996,60 @@ class SafraQuoteLine(models.Model):
         }.get(plano)
 
     @api.model
+    def _riel_panel(self):
+        """24-nov (R-006): datos para la validación V_PANEL_RIEL, cuya
+        condición y mensaje están en Validaciones. `elegido`: vías del Tipo de
+        Riel (número, 'velcrado' o None si no se cruza, como «Auto»);
+        `combinacion`: los rieles de la combinación de ancho, telos y apertura
+        (con Apertura Libre, los de todas las combinaciones de esos telos);
+        `nombre`, `combinacion_texto` y `apertura`, para el mensaje."""
+        self.ensure_one()
+        res = {'elegido': None, 'nombre': '', 'combinacion': [], 'combinacion_texto': '', 'apertura': ''}
+        attrs = self.attribute_values or {}
+        system, w = self.system_id, self.width or 0.0
+        try:
+            lamas = int(attrs.get('quantity_lamas') or 0)
+        except (TypeError, ValueError):
+            lamas = 0
+        ap = str(attrs.get('apertura') or '')
+        if not (lamas and w and system and ap and attrs.get('riel_tipo')
+                and 'tamano_traslape' in self._system_field_codes()):
+            return res
+        try:
+            traslape = float(str(attrs.get('tamano_traslape') or 0.08).replace(',', '.'))
+        except (TypeError, ValueError):
+            traslape = 0.08
+        Track = self.env['safra.panel.track']
+        campos = self._campos_formula()
+        try:
+            configs = Track.compute_configs(w, traslape, lamas, campos=campos, system=system)
+            if ap in ('libre', '5'):
+                # Con telos fuera de medida avisa V_PANEL_LAMAS; el riel no se revisa.
+                if Track.revisar_libre(w, traslape, lamas, campos=campos, system=system):
+                    return res
+                apertura = 'apertura libre'
+            elif ap == '6':
+                # Doble función de Panel Duo: dos rieles, sin combinación.
+                return res
+            else:
+                codigo = {'derecha': 'unilateral_derecha', '1': 'unilateral_derecha',
+                          'izquierda': 'unilateral_izquierda', '2': 'unilateral_izquierda',
+                          'extremos': 'extremos', '3': 'extremos',
+                          'centro': 'centro', '4': 'centro'}.get(ap)
+                configs = [c for c in configs if c['codigo_apertura'] == codigo]
+                apertura = configs[0]['tipo_apertura'] if configs else ''
+        except Exception:  # noqa: BLE001 — fórmula de combinaciones con error
+            return res
+        permitidos = [r for r in dict.fromkeys(self._riel_de_combinacion(c) for c in configs) if r]
+        res.update({
+            'elegido': self._riel_tipo_info(attrs.get('riel_tipo')),
+            'nombre': self._riel_tipo_label(attrs.get('riel_tipo')),
+            'combinacion': permitidos,
+            'combinacion_texto': ' o '.join(sorted(self._riel_nombre(r) for r in permitidos)),
+            'apertura': apertura,
+        })
+        return res
+
     def _riel_de_combinacion(self, config):
         if config.get('codigo_condicion') == 'riel_velcrado':
             return 'velcrado'

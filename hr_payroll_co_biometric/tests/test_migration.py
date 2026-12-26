@@ -25,25 +25,21 @@ class TestBiometricMigration(TransactionCase):
         })
 
     def _punches(self):
-        return self.env['biometric.raw.punch'].create([
-            {'biometric_id': '099123', 'device_id': self.device.id, 'punch_time': timestamp}
-            for timestamp in ('2026-09-25 03:00:00', '2026-09-25 11:00:00')
-        ])
+        ZKLog = self.env['zk.machine.attendance']
+        return ZKLog.create([{
+            'employee_id': self.employee.id, 'device_id_num': '99123',
+            'punching_time': timestamp, 'source_device_id': self.device.id,
+            'hash_key': ZKLog.compute_hash(self.employee.id, '99123', datetime.fromisoformat(timestamp)),
+        } for timestamp in ('2026-09-25 03:00:00', '2026-09-25 11:00:00')])
 
-    def test_import_is_idempotent_and_database_rejects_duplicates(self):
-        punches = self._punches()
-        punches.action_process_imported_punches()
-        punches.action_process_imported_punches()
-        logs = self.env['zk.machine.attendance'].search([('employee_id', '=', self.employee.id)])
-        self.assertEqual(len(logs), 2)
-        self.assertEqual(set(punches.mapped('zk_attendance_id').ids), set(logs.ids))
-        self.assertEqual(punches.mapped('biometric_id'), ['99123', '99123'])
+    def test_database_rejects_duplicate_punches(self):
+        logs = self._punches()
         with mute_logger('odoo.sql_db'), self.assertRaises(IntegrityError), self.cr.savepoint():
             logs[0].copy()
             self.env.flush_all()
 
     def test_night_shift_processing_is_idempotent(self):
-        self._punches().action_process_imported_punches()
+        self._punches()
         schedule = self.env['hr.shift.schedule'].create({
             'date_start': '2026-09-24', 'date_end': '2026-09-25',
         })

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="account_report_form_statement_cw" model="ir.ui.view">
+        <field name="name">account.report.form.statement.cw</field>
+        <field name="model">account.report</field>
+        <field name="inherit_id" ref="account_reports.account_report_form"/>
+        <field name="arch" type="xml">
+            <field name="custom_handler_model_id" position="after">
+                <field name="custom_handler_model_name" invisible="1"/>
+            </field>
+            <xpath expr="//field[@name='column_ids']/list/field[@name='expression_label']" position="before">
+                <field name="statement_field_id"
+                       column_invisible="parent.custom_handler_model_name != 'account.statement.report.handler'"
+                       context="{'statement_field_search': True}"
+                       options="{'no_create': True}"/>
+                <field name="statement_field_name"
+                       column_invisible="parent.custom_handler_model_name != 'account.statement.report.handler'"
+                       optional="show"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

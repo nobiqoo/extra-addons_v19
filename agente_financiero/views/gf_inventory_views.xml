@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="gf_inventory_line_view_list" model="ir.ui.view">
+        <field name="name">gf.inventory.line.list</field>
+        <field name="model">gf.inventory.line</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0"
+                  decoration-danger="signal == 'comprar_ya'" decoration-warning="signal in ('comprar_justo', 'subir_precio')"
+                  decoration-info="signal == 'vender'">
+                <field name="product_id"/>
+                <field name="categ_id" optional="hide"/>
+                <field name="signal" widget="badge" decoration-danger="signal == 'comprar_ya'" decoration-warning="signal in ('comprar_justo', 'subir_precio')" decoration-info="signal == 'vender'" decoration-success="signal == 'mantener'"/>
+                <field name="abc_xyz"/>
+                <field name="qty"/>
+                <field name="value" sum="Total"/>
+                <field name="coverage"/>
+                <field name="days_inventory" optional="hide"/>
+                <field name="idle_days" optional="show"/>
+                <field name="lead" optional="show"/>
+                <field name="reorder" optional="show"/>
+                <field name="suggested"/>
+                <field name="cost" optional="hide"/>
+                <field name="replacement" optional="show"/>
+                <field name="sale_price" optional="hide"/>
+                <field name="margin_replacement" optional="show"/>
+                <field name="reason" optional="show"/>
+                <field name="currency_id" column_invisible="True"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="gf_inventory_line_view_form" model="ir.ui.view">
+        <field name="name">gf.inventory.line.form</field>
+        <field name="model">gf.inventory.line</field>
+        <field name="arch" type="xml">
+            <form create="0" edit="0">
+                <header>
+                    <button name="action_ask" type="object" string="Preguntar al Agente Financiero" class="btn-primary" icon="fa-comments"/>
+                    <button name="action_open_product" type="object" string="Ver producto"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="product_id"/></h1></div>
+                    <group>
+                        <group string="Señal">
+                            <field name="signal"/>
+                            <field name="reason"/>
+                            <field name="abc"/>
+                            <field name="xyz"/>
+                        </group>
+                        <group string="Existencias y demanda">
+                            <field name="qty"/>
+                            <field name="value"/>
+                            <field name="daily"/>
+                            <field name="consumption"/>
+                            <field name="coverage"/>
+                            <field name="rotation"/>
+                            <field name="idle_days"/>
+                        </group>
+                        <group string="Reposición">
+                            <field name="lead"/>
+                            <field name="safety"/>
+                            <field name="reorder"/>
+                            <field name="incoming"/>
+                            <field name="suggested"/>
+                        </group>
+                        <group string="Costos, precio y TRM">
+                            <field name="cost"/>
+                            <field name="foreign"/>
+                            <field name="foreign_currency" invisible="not foreign"/>
+                            <field name="foreign_price" invisible="not foreign"/>
+                            <field name="replacement"/>
+                            <field name="sale_price"/>
+                            <field name="margin_current"/>
+                            <field name="margin_replacement"/>
+                            <field name="currency_id" invisible="1"/>
+                        </group>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="gf_inventory_line_view_search" model="ir.ui.view">
+        <field name="name">gf.inventory.line.search</field>
+        <field name="model">gf.inventory.line</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="product_id"/>
+                <field name="categ_id"/>
+                <filter name="buy" string="Comprar" domain="[('signal', 'in', ('comprar_ya', 'comprar_justo'))]"/>
+                <filter name="price" string="Subir precio" domain="[('signal', '=', 'subir_precio')]"/>
+                <filter name="sell" string="Vender o liquidar" domain="[('signal', '=', 'vender')]"/>
+                <separator/>
+                <filter name="imported" string="Importados" domain="[('foreign', '=', True)]"/>
+                <filter name="class_a" string="Clase A" domain="[('abc', '=', 'A')]"/>
+                <group>
+                    <filter name="group_signal" string="Señal" context="{'group_by': 'signal'}"/>
+                    <filter name="group_abc_xyz" string="ABC-XYZ" context="{'group_by': 'abc_xyz'}"/>
+                    <filter name="group_categ" string="Categoría" context="{'group_by': 'categ_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="gf_inventory_line_action" model="ir.actions.act_window">
+        <field name="name">Inventario y TRM</field>
+        <field name="res_model">gf.inventory.line</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Sin análisis de inventario todavía</p>
+            <p>Se recalcula cada noche, o con «Recalcular inventario» en el tablero.</p>
+        </field>
+    </record>
+
+    <record id="gf_inventory_action_refresh" model="ir.actions.server">
+        <field name="name">Recalcular análisis de inventario</field>
+        <field name="model_id" ref="model_gf_inventory_line"/>
+        <field name="binding_model_id" ref="model_gf_inventory_line"/>
+        <field name="binding_view_types">list</field>
+        <field name="state">code</field>
+        <field name="code">model.action_refresh_company(env.company.id)
+action = env['ir.actions.act_window']._for_xml_id('agente_financiero.gf_inventory_line_action')</field>
+    </record>
+
+</odoo>

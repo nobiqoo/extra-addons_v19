@@ -110,13 +110,13 @@ class TestRevisionTubo(SafraCommon):
 
     def test_tramo_dependiente_con_motor_usa_la_tabla_motorizada(self):
         """Motor de 1,00 m y manual de 1,60 m unidas por soportes
-        dependientes: un tramo de 2,60 m que mueve el motor. Las dos van con
-        el R24 de la tabla motorizada (mecanismo MOTOR), aunque el R24 también
-        está en la tabla manual."""
+        dependientes: el motor mueve la manual. Hallazgo R-087: cada una pide
+        su tubo (T40 el motor, R8 la manual) y la secuencia va con el mayor;
+        la manual queda con el T40 de la tabla motorizada (mecanismo MOTOR)."""
         lineas = self.secuencia((1.0, True), (1.6, False), union='DEP')
-        self.assertEqual(self.unificados(lineas), ['R24', 'R24'])
+        self.assertEqual(self.unificados(lineas), [None, 'T40'])
         self.assertTrue(lineas[1]['attribute_values'].get('unificacion_motor'))
-        self.assertEqual(self.Line.new(lineas[1])._estructura_linea()[1], self.m_r24_motor)
+        self.assertEqual(self.Line.new(lineas[1])._estructura_linea()[1], self.m_t40)
         # Con soportes independientes la manual se queda con su tabla.
         sueltas = self.secuencia((1.0, True), (3.4, False))
         self.unificados(sueltas)
@@ -335,13 +335,43 @@ class TestRevisionTuboFormulas(SafraCommon):
 
     # --- Error 3 y hoja 4: soportes dependientes y cabezal ---------------
 
-    def test_tramo_dependiente_como_una_persiana(self):
-        """Dos persianas de 1,50 m unidas por DEP son una de 3,00 m: las dos
-        van con el tubo de 3,00 m (R24), no con el R8 de cada una."""
+    def test_tramo_cada_persiana_con_su_tubo(self):
+        """Hallazgo R-087: cada persiana unida por DEP toma el tubo que
+        necesita por sí sola y la secuencia va con el mayor. Dos de 1,50 m
+        siguen en R8 (antes subían al R24 de una persiana de 3,00 m)."""
         lineas = self.secuencia(1.5, 1.5, height=2.0)
         self.validar(lineas)
         self.assertEqual([l['attribute_values'].get('unificacion_mando') for l in lineas],
-                         ['R24', 'R24'])
+                         [None, None])
+        lineas = self.secuencia(1.5, 2.5, 1.5, height=2.0)
+        self.validar(lineas)
+        self.assertEqual([l['attribute_values'].get('unificacion_mando') for l in lineas],
+                         ['R16', None, 'R16'])
+
+    def test_tramo_suma_el_peso_de_sus_persianas(self):
+        """Hallazgo R-086: con tres o más persianas unidas por DEP el tramo
+        tiene tubo y peso (antes, calculado como una sola persiana de 4,50 m,
+        ningún tubo alcanzaba y las validaciones no se revisaban). El peso es
+        la suma de las persianas y la carga, la del mando."""
+        lineas = self.secuencia(1.5, 1.5, 1.5, height=2.0)
+        _lines, _h, ctx = self.Line._preparar_reglas(lineas)
+        tramo = ctx[2]['tramo']
+        pesos = [ctx[n]['estructura']['peso'] for n in (1, 2, 3)]
+        self.assertTrue(all(pesos))
+        self.assertEqual((tramo['tubo'], tramo['numeros']), ('R8', [1, 2, 3]))
+        self.assertEqual(tramo['peso'], round(sum(pesos)))
+        self.assertEqual(tramo['carga'], 2000)
+        self.assertEqual(tramo['peso_ok'], sum(pesos) <= 2000)
+        # Una regla como la BLO-0001 de Safra se revisa con el peso del tramo.
+        regla = self.env['safra.validation.rule'].create({
+            'code': 'ZT_PESO_TRAMO', 'name': 'Peso del tramo', 'momento': 'pedido',
+            'condition_code': "maximo = %d\nresult = bool(tramo) and tramo['peso'] > maximo"
+                              % (round(sum(pesos[:2])) + 1),
+            'message': '{tramo[persianas]} pesan {tramo[peso]:.0f} g.'})
+        avisos = self.mensajes(lineas, regla.code)
+        self.assertEqual([a['message'] for a in avisos],
+                         ['persiana 1, persiana 2, persiana 3 pesan %d g.' % tramo['peso']])
+        self.assertFalse(self.mensajes(self.secuencia(1.5, 1.5, height=2.0), regla.code))
 
     def test_tope_entre_dependientes(self):
         avisos = self.mensajes(self.secuencia(1.5, 1.5, 1.5, height=2.0), 'V_SECUENCIA_DEP_ANCHO')
@@ -362,8 +392,13 @@ class TestRevisionTuboFormulas(SafraCommon):
         self.assertFalse(self.mensajes(self.secuencia(1.5, 1.5, 1.5, height=2.0), 'V_SECUENCIA_DEP_ANCHO'))
 
     def test_tramo_sin_tubo(self):
-        avisos = self.mensajes(self.secuencia(1.8, 1.8, height=2.0), 'V_SECUENCIA_DEP_TUBO')
+        """Sin tubo cuando a una de las persianas no le alcanza ninguno."""
+        self.env['safra.validation.rule'].with_context(active_test=False).search(
+            [('code', '=', 'V_SECUENCIA_DEP_TUBO')]).active = True
+        avisos = self.mensajes(self.secuencia(1.8, 3.2, height=2.0), 'V_SECUENCIA_DEP_TUBO')
         self.assertTrue(avisos and 'No hay tubo' in avisos[0]['message'])
+        # Hallazgo R-087: cada una con su tubo; dos de 1,00 m no pasan la carga.
+        self.assertFalse(self.mensajes(self.secuencia(1.0, 1.0, height=2.0), 'V_SECUENCIA_DEP_TUBO'))
 
     def test_independiente_no_suma(self):
         """Con soporte independiente cada persiana va por su cuenta."""

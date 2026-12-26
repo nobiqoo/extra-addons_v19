@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="view_partner_form_approval" model="ir.ui.view">
+        <field name="name">res.partner.form.approval</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_partner_form"/>
+        <field name="arch" type="xml">
+            <div name="button_box" position="inside">
+                <button name="action_open_partner_approval_requests" type="object" class="oe_stat_button"
+                        icon="fa-check-square-o" invisible="not partner_approval_request_count">
+                    <field name="partner_approval_request_count" widget="statinfo" string="Aprobaciones"/>
+                </button>
+            </div>
+            <div name="button_box" position="after">
+                <field name="partner_approval_enabled" invisible="1"/>
+                <field name="sagrilaft_enabled" invisible="1"/>
+                <widget name="web_ribbon" title="Por aprobar" bg_color="text-bg-warning"
+                        invisible="not partner_approval_enabled or parent_id or partner_approval_state != 'to_approve'"/>
+                <widget name="web_ribbon" title="En aprobación" bg_color="text-bg-info"
+                        invisible="not partner_approval_enabled or parent_id or partner_approval_state != 'pending'"/>
+                <widget name="web_ribbon" title="Rechazado" bg_color="text-bg-danger"
+                        invisible="not partner_approval_enabled or parent_id or partner_approval_state != 'refused'"/>
+            </div>
+            <xpath expr="//page[@name='sales_purchases']" position="after">
+                <page string="Aprobación y SAGRILAFT" name="partner_approval"
+                      invisible="parent_id or not (partner_approval_enabled or sagrilaft_enabled)">
+                    <group>
+                        <group string="Aprobación" invisible="not partner_approval_enabled">
+                            <field name="partner_approval_state" readonly="1"/>
+                            <field name="sale_approved" readonly="1"/>
+                            <field name="purchase_approved" readonly="1"/>
+                            <div colspan="2">
+                                <button name="action_request_partner_approval" type="object"
+                                        string="Solicitar aprobación" class="btn-primary"
+                                        invisible="partner_approval_state == 'pending' or (sale_approved and purchase_approved)"/>
+                            </div>
+                        </group>
+                        <group string="SAGRILAFT" invisible="not sagrilaft_enabled">
+                            <field name="sagrilaft_missing" string="Pendientes" readonly="1"
+                                   decoration-danger="sagrilaft_missing"/>
+                            <div colspan="2">
+                                <button name="action_sagrilaft_load_documents" type="object"
+                                        string="Agregar los documentos que se piden" class="btn-secondary"/>
+                            </div>
+                        </group>
+                    </group>
+                    <field name="sagrilaft_document_ids" invisible="not sagrilaft_enabled">
+                        <list editable="bottom" decoration-danger="state != 'valid' and required"
+                              decoration-muted="not required and state == 'missing'">
+                            <field name="type_id" options="{'no_create': True}"/>
+                            <field name="required" column_invisible="True"/>
+                            <field name="file" filename="file_name" widget="binary"/>
+                            <field name="file_name" column_invisible="True"/>
+                            <field name="document_date"/>
+                            <field name="expiry_date"/>
+                            <field name="state" widget="badge" decoration-success="state == 'valid'"
+                                   decoration-danger="state == 'expired'" decoration-warning="state == 'missing'"/>
+                            <field name="uploaded_by_id" optional="show"/>
+                            <field name="uploaded_on" optional="hide"/>
+                            <field name="note" optional="show"/>
+                        </list>
+                    </field>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_partner_tree_approval" model="ir.ui.view">
+        <field name="name">res.partner.list.approval</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_partner_tree"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='email']" position="before">
+                <field name="partner_approval_state" optional="show" widget="badge"
+                       decoration-warning="partner_approval_state == 'to_approve'"
+                       decoration-info="partner_approval_state == 'pending'"
+                       decoration-success="partner_approval_state == 'approved'"
+                       decoration-danger="partner_approval_state == 'refused'"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_res_partner_filter_approval" model="ir.ui.view">
+        <field name="name">res.partner.select.approval</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_res_partner_filter"/>
+        <field name="arch" type="xml">
+            <xpath expr="//search" position="inside">
+                <separator/>
+                <filter name="partner_to_approve" string="Terceros por aprobar"
+                        domain="[('partner_approval_state', 'in', ('to_approve', 'pending', 'refused')), ('parent_id', '=', False)]"/>
+                <filter name="partner_not_sale" string="No habilitados para ventas" domain="[('sale_approved', '=', False)]"/>
+                <filter name="partner_not_purchase" string="No habilitados para compras" domain="[('purchase_approved', '=', False)]"/>
+            </xpath>
+        </field>
+    </record>
+
+</odoo>

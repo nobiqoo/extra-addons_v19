@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <t t-name="agente_financiero.GfTabSummary">
+        <div class="o_gf_tab o_gf_tab_summary">
+            <div class="row g-3">
+                <!-- Health score -->
+                <div class="col-12 col-lg-4">
+                    <div class="o_gf_card card h-100">
+                        <div class="card-body">
+                            <h2 class="o_gf_section_title">Salud financiera</h2>
+                            <GfChart option="healthOption" height="230" ariaLabel="healthAria"/>
+                            <div class="text-center">
+                                <span class="o_gf_zone_badge badge rounded-pill fs-6" t-attf-class="o_gf_zone_bg_{{health.zone or 'sin_dato'}}">
+                                    <i t-attf-class="fa {{zoneIcon(health.zone)}} me-1" aria-hidden="true"/>
+                                    <t t-esc="zoneLabel(health.zone)"/>
+                                </span>
+                                <p class="small text-muted mt-2 mb-0">
+                                    Puntaje de 0 a 100: menos de 40 es riesgo, de 40 a 70 pide atención y desde 70 es sano.
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <!-- Categories -->
+                <div class="col-12 col-lg-8">
+                    <div class="o_gf_card card h-100">
+                        <div class="card-body">
+                            <h2 class="o_gf_section_title">¿Cómo está cada área?</h2>
+                            <div class="o_gf_grid o_gf_grid_sm">
+                                <t t-foreach="categories" t-as="category" t-key="category.code">
+                                    <div class="o_gf_category border rounded p-2" t-attf-class="o_gf_zone_{{category.zone or 'sin_dato'}}"
+                                         role="button" tabindex="0" t-on-click="() => props.api.goTab('indicators')"
+                                         title="Ver los indicadores">
+                                        <div class="d-flex justify-content-between align-items-center">
+                                            <span class="fw-semibold" t-esc="category.name"/>
+                                            <i t-attf-class="fa {{zoneIcon(category.zone)}}" t-attf-style="color: {{zoneColor(category.zone)}}"
+                                               t-att-title="zoneLabel(category.zone)" role="img" t-att-aria-label="zoneLabel(category.zone)"/>
+                                        </div>
+                                        <div class="d-flex align-items-baseline gap-1 mt-1">
+                                            <span class="fs-4 fw-bold" t-esc="scoreText(category.score)"/>
+                                            <span class="small text-muted">/ 100 · <t t-esc="zoneLabel(category.zone)"/></span>
+                                        </div>
+                                        <div class="progress o_gf_progress mt-1" role="progressbar"
+                                             t-att-aria-valuenow="category.score" aria-valuemin="0" aria-valuemax="100">
+                                            <div class="progress-bar" t-att-style="barStyle(category)"/>
+                                        </div>
+                                        <div t-if="weightText(category.weight)" class="small text-muted mt-1">
+                                            Peso en el puntaje: <t t-esc="weightText(category.weight)"/>
+                                        </div>
+                                    </div>
+                                </t>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Headline KPIs -->
+            <div t-if="headline.length" class="o_gf_grid o_gf_grid_headline mt-3">
+                <t t-foreach="headline" t-as="kpi" t-key="kpi.code">
+                    <GfKpiCard kpi="kpi" compact="true" expert="props.expert" glossary="glossary" onOpen="props.api.openKpi"/>
+                </t>
+            </div>
+
+            <div class="row g-3 mt-0">
+                <!-- Recommendations -->
+                <div class="col-12 col-lg-7">
+                    <div class="o_gf_card card h-100">
+                        <div class="card-body">
+                            <h2 class="o_gf_section_title"><i class="fa fa-lightbulb-o me-2 text-warning" aria-hidden="true"/>Qué puedo hacer</h2>
+                            <p t-if="!recommendations.length" class="text-muted mb-0">
+                                No hay recomendaciones urgentes: los indicadores principales están sanos.
+                            </p>
+                            <ul t-else="" class="list-unstyled mb-0">
+                                <t t-foreach="recommendations" t-as="rec" t-key="rec_index">
+                                    <li class="o_gf_reco d-flex gap-3 py-2" t-attf-class="o_gf_zone_{{rec.zone or 'atencion'}}">
+                                        <i t-attf-class="fa {{zoneIcon(rec.zone)}} mt-1" t-attf-style="color: {{zoneColor(rec.zone)}}"
+                                           role="img" t-att-aria-label="zoneLabel(rec.zone)"/>
+                                        <div class="flex-grow-1">
+                                            <div class="d-flex flex-wrap justify-content-between gap-2">
+                                                <span class="fw-semibold" t-esc="rec.title"/>
+                                                <span t-if="rec.impact_fmt" class="badge text-bg-light border text-nowrap">
+                                                    Impacto: <t t-esc="rec.impact_fmt"/>
+                                                </span>
+                                            </div>
+                                            <div class="small" t-esc="rec.text"/>
+                                        </div>
+                                    </li>
+                                </t>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+                <!-- Alerts and questions -->
+                <div class="col-12 col-lg-5">
+                    <div class="o_gf_card card mb-3">
+                        <div class="card-body">
+                            <h2 class="o_gf_section_title"><i class="fa fa-bell-o me-2" aria-hidden="true"/>Alertas abiertas</h2>
+                            <p t-if="!alerts.length" class="text-muted mb-0">No hay alertas nuevas.</p>
+                            <ul t-else="" class="list-unstyled mb-0">
+                                <t t-foreach="alerts" t-as="alert" t-key="alert.id">
+                                    <li class="d-flex gap-2 py-1 border-bottom">
+                                        <i t-attf-class="fa {{zoneIcon(alert.zone)}} mt-1" t-attf-style="color: {{zoneColor(alert.zone)}}"
+                                           role="img" t-att-aria-label="zoneLabel(alert.zone)"/>
+                                        <div>
+                                            <div class="fw-semibold small" t-esc="alert.name"/>
+                                            <div class="small text-muted" t-esc="alert.message"/>
+                                        </div>
+                                    </li>
+                                </t>
+                            </ul>
+                        </div>
+                    </div>
+                    <div t-if="questions.length" class="o_gf_card card">
+                        <div class="card-body">
+                            <h2 class="o_gf_section_title"><i class="fa fa-comments-o me-2" aria-hidden="true"/>Preguntas sugeridas</h2>
+                            <div class="d-flex flex-wrap gap-2">
+                                <t t-foreach="questions" t-as="question" t-key="question_index">
+                                    <button type="button" class="btn btn-sm btn-outline-primary o_gf_chip text-start"
+                                            t-on-click="() => props.api.ask(question)" t-esc="question"/>
+                                </t>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </t>
+
+</templates>

@@ -44,6 +44,21 @@
         </field>
     </record>
 
+    <record id="stock_picking_view_kanban_barcode_delivery_comment_arthome" model="ir.ui.view">
+        <field name="name">stock.picking.kanban.barcode.delivery.comment.arthome</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock_barcode.stock_picking_view_kanban"/>
+        <field name="arch" type="xml">
+            <xpath expr="//button[@name='action_open_picking_client_action']" position="after">
+                <field name="order_info_applicable" invisible="1"/>
+                <field name="delivery_comment" invisible="1"/>
+                <i t-if="record.order_info_applicable.raw_value and record.delivery_comment.raw_value"
+                   class="o_delivery_comment_arthome_icon fa fa-info-circle text-warning ms-2 mt-1"
+                   role="img" t-att-title="record.delivery_comment.raw_value" aria-label="Has dispatch instruction"/>
+            </xpath>
+        </field>
+    </record>
+
     <record id="vpicktree_delivery_slip_arthome" model="ir.ui.view">
         <field name="name">stock.picking.list.delivery.slip.arthome</field>
         <field name="model">stock.picking</field>
@@ -68,19 +83,6 @@
                 <field name="lot_import_applicable" invisible="1"/>
                 <button name="action_open_lot_import_arthome" type="object" string="Import Serial/Lot Numbers"
                         invisible="not lot_import_applicable or state in ('draft', 'done', 'cancel')"
-                        groups="stock.group_production_lot"/>
-            </xpath>
-        </field>
-    </record>
-
-    <record id="view_purchase_import_form_lot_import_arthome" model="ir.ui.view">
-        <field name="name">purchase.import.form.lot.import.arthome</field>
-        <field name="model">purchase.import</field>
-        <field name="inherit_id" ref="purchase_import.view_purchase_import_form"/>
-        <field name="arch" type="xml">
-            <xpath expr="//header/button[@name='action_lines']" position="after">
-                <button name="action_open_lot_import_arthome" type="object" string="Import Serial/Lot Numbers"
-                        invisible="state not in ('draft', 'confirm')"
                         groups="stock.group_production_lot"/>
             </xpath>
         </field>

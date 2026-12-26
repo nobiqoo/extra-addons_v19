@@ -1,0 +1,204 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_bi_dashboard_widget_list" model="ir.ui.view">
+        <field name="name">bi.dashboard.widget.list</field>
+        <field name="model">bi.dashboard.widget</field>
+        <field name="arch" type="xml">
+            <list editable="bottom">
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="widget_type"/>
+                <field name="data_source_id"/>
+                <field name="dimension_field_id" optional="show"/>
+                <field name="measure_field_id" optional="show"/>
+                <field name="aggregation"/>
+                <field name="span" optional="show"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_bi_dashboard_widget_form" model="ir.ui.view">
+        <field name="name">bi.dashboard.widget.form</field>
+        <field name="model">bi.dashboard.widget</field>
+        <field name="arch" type="xml">
+            <form string="Componente BI">
+                <sheet>
+                    <div class="oe_title"><h1><field name="name" placeholder="Título del componente"/></h1></div>
+                    <group>
+                        <group string="Visualización">
+                            <field name="dashboard_id"/>
+                            <field name="page_id" domain="[('dashboard_id', '=', dashboard_id)]"/>
+                            <field name="widget_type"/>
+                            <field name="finance_metric" invisible="widget_type == 'financial_statement'"/>
+                            <field name="finance_compare" invisible="finance_metric != 'ar_aging' and widget_type not in ['financial_statement', 'measure_matrix']"/>
+                            <field name="finance_cutoff_date" invisible="finance_metric != 'ar_aging'" required="finance_compare == 'two_cutoffs'" placeholder="Usar la fecha Hasta del tablero"/>
+                            <field name="finance_second_cutoff_date" invisible="finance_metric != 'ar_aging' or finance_compare != 'two_cutoffs'" required="finance_compare == 'two_cutoffs'"/>
+                            <field name="matrix_rows" invisible="widget_type != 'measure_matrix'"/>
+                            <field name="matrix_date_field_id" invisible="widget_type != 'measure_matrix'" domain="[('source_id', '=', data_source_id), ('field_type', 'in', ['date', 'datetime'])]"/>
+                            <field name="finance_account_prefixes" invisible="widget_type != 'financial_statement'" groups="odone_bi_dashboard.group_bi_manager"/>
+                            <field name="filter_style" invisible="widget_type != 'filter'"/>
+                            <field name="filter_multi" invisible="widget_type != 'filter'"/>
+                            <field name="filter_search" invisible="widget_type != 'filter'"/>
+                            <field name="filter_scope" invisible="widget_type != 'filter'"/>
+                            <field name="world_map_style" invisible="widget_type != 'world_map'"/>
+                            <field name="map_level" invisible="widget_type != 'world_map'"/>
+                            <field name="map_city_field_id" domain="[('source_id', '=', data_source_id)]" invisible="widget_type != 'world_map'"/>
+                            <field name="span"/>
+                            <field name="sequence"/>
+                            <field name="color" widget="color"/>
+                            <field name="show_legend" invisible="widget_type in ['kpi', 'table', 'filter', 'button', 'text']"/>
+                            <field name="show_values" invisible="widget_type in ['kpi', 'button', 'text']"/>
+                            <field name="text_content" invisible="widget_type != 'text'"/>
+                            <field name="button_action" invisible="widget_type != 'button'"/>
+                            <field name="target_page_id" domain="[('dashboard_id', '=', dashboard_id)]" invisible="widget_type != 'button' or button_action != 'go_to_page'"/>
+                            <field name="button_url" invisible="widget_type != 'button' or button_action != 'open_url'"/>
+                        </group>
+                        <group string="Datos">
+                            <field name="data_source_id"/>
+                            <field name="table_mode" invisible="widget_type != 'table'"/>
+                            <div class="text-muted" invisible="widget_type != 'table'">Agregue, renombre y ordene las columnas desde el diseñador visual.</div>
+                            <field name="dimension_field_id" invisible="widget_type in ['kpi', 'button', 'text', 'scatter', 'gaussian']"/>
+                            <field name="dimension_field_id" string="Campo numérico" invisible="widget_type not in ['scatter', 'gaussian']"
+                                   domain="[('source_id', '=', data_source_id), ('field_type', 'in', ['integer', 'float', 'monetary']), ('calculation_kind', '!=', 'measure')]"/>
+                            <field name="measure_field_id" invisible="aggregation == 'count' or widget_type in ['filter', 'button', 'text', 'scatter', 'gaussian']"/>
+                            <field name="measure_field_id" string="Eje Y numérico" invisible="widget_type != 'scatter'"
+                                   domain="[('source_id', '=', data_source_id), ('field_type', 'in', ['integer', 'float', 'monetary']), ('calculation_kind', '!=', 'measure'), ('id', '!=', dimension_field_id)]"/>
+                            <field name="series_field_id" invisible="widget_type not in ['bar', 'horizontal_bar', 'line', 'area']"/>
+                            <field name="series_field_id" string="Color por grupo" invisible="widget_type != 'scatter'"
+                                   domain="[('source_id', '=', data_source_id), ('field_type', 'in', ['char', 'boolean', 'many2one', 'selection']), ('calculation_kind', '!=', 'measure')]"/>
+                            <field name="bar_mode" invisible="widget_type not in ['bar', 'horizontal_bar']"/>
+                            <field name="aggregation" invisible="widget_type in ['button', 'text', 'scatter', 'gaussian']"/>
+                            <field name="date_interval" invisible="not dimension_field_id or dimension_field_id.field_type not in ['date', 'datetime']"/>
+                            <field name="limit" invisible="widget_type in ['kpi', 'button', 'text']"/>
+                            <field name="finance_metric" invisible="1"/>
+                            <field name="value_unit" invisible="finance_metric in ['ar_turnover', 'ar_days']"/>
+                            <field name="currency_field" placeholder="COP" invisible="value_unit != 'none' or finance_metric in ['ar_turnover', 'ar_days']"/>
+                            <field name="number_units" invisible="value_unit != 'none' or finance_metric in ['ar_turnover', 'ar_days']"/>
+                            <field name="decimal_places"/>
+                        </group>
+                    </group>
+                    <group string="Filtro adicional">
+                        <field name="domain"/>
+                    </group>
+                    <group string="Tamaño de tabla" invisible="widget_type != 'table'">
+                        <field name="table_fit_width"/><field name="table_wrap_text"/>
+                        <field name="table_font_size"/><field name="table_cell_padding"/>
+                    </group>
+                    <group string="Apariencia">
+                        <group>
+                            <field name="background_color"/><field name="text_color"/>
+                            <field name="border_color"/><field name="border_width"/><field name="border_radius"/>
+                            <field name="font_size"/><field name="text_align"/><field name="show_title"/>
+                        </group>
+                        <group>
+                            <field name="chart_grid"/><field name="grid_color"/>
+                            <field name="line_width"/><field name="line_style"/><field name="smooth_line"/>
+                            <field name="button_icon" invisible="widget_type != 'button'"/>
+                            <field name="button_text_color" invisible="widget_type != 'button'"/>
+                        </group>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_bi_dashboard_list" model="ir.ui.view">
+        <field name="name">bi.dashboard.list</field>
+        <field name="model">bi.dashboard</field>
+        <field name="arch" type="xml">
+            <list decoration-muted="not active">
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="user_id"/>
+                <field name="can_manage_access" column_invisible="True"/>
+                <field name="company_id" groups="base.group_multi_company"/>
+                <field name="widget_count"/>
+                <field name="is_published" widget="boolean_toggle" readonly="not can_manage_access"/>
+                <field name="active" widget="boolean_toggle" readonly="not can_manage_access"/>
+                <button name="action_open_dashboard" type="object" string="Abrir" class="btn-link"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_bi_dashboard_form" model="ir.ui.view">
+        <field name="name">bi.dashboard.form</field>
+        <field name="model">bi.dashboard</field>
+        <field name="arch" type="xml">
+            <form string="Tablero BI">
+                <header>
+                    <button name="action_open_dashboard" type="object" string="Abrir diseñador visual" class="btn-primary"/>
+                </header>
+                <sheet>
+                    <widget name="web_ribbon" title="Archivado" bg_color="text-bg-danger" invisible="active"/>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_open_dashboard" type="object" class="oe_stat_button" icon="fa-bar-chart">
+                            <field name="widget_count" widget="statinfo" string="Componentes"/>
+                        </button>
+                    </div>
+                    <div class="oe_title"><h1><field name="name" placeholder="Nombre del tablero"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="active" invisible="1"/>
+                            <field name="can_manage_access" invisible="1"/>
+                            <field name="user_id" readonly="not can_manage_access"/>
+                            <field name="administrator_ids" widget="many2many_tags" readonly="not can_manage_access"
+                                   options="{'no_create': True, 'no_open': True}"/>
+                            <field name="company_id" readonly="not can_manage_access" groups="base.group_multi_company"/>
+                        </group>
+                        <group>
+                            <field name="is_published" readonly="not can_manage_access"/>
+                            <field name="refresh_interval"/>
+                            <field name="sequence"/>
+                        </group>
+                    </group>
+                    <field name="description" placeholder="Objetivo y alcance del tablero..."/>
+                    <notebook>
+                        <page string="Hojas">
+                            <field name="page_ids">
+                                <list editable="bottom">
+                                    <field name="sequence" widget="handle"/><field name="name"/>
+                                    <field name="background_color"/><field name="show_grid"/><field name="grid_color"/>
+                                    <field name="visibility"/><field name="allowed_user_ids" widget="many2many_tags" optional="hide"/>
+                                    <field name="is_locked"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Componentes">
+                            <field name="widget_ids" context="{'default_dashboard_id': id}" mode="list,form"/>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_bi_dashboard_search" model="ir.ui.view">
+        <field name="name">bi.dashboard.search</field>
+        <field name="model">bi.dashboard</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="user_id"/>
+                <filter name="my_dashboards" string="Mis tableros" domain="['|', ('user_id', '=', uid), ('administrator_ids', 'in', [uid])]"/>
+                <filter name="published" string="Publicados" domain="[('is_published', '=', True)]"/>
+                <group>
+                    <filter name="group_owner" string="Propietario" context="{'group_by': 'user_id'}"/>
+                    <filter name="group_company" string="Compañía" context="{'group_by': 'company_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_bi_dashboard" model="ir.actions.act_window">
+        <field name="name">Diseñador de tableros</field>
+        <field name="res_model">bi.dashboard</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_bi_dashboard_search"/>
+    </record>
+
+    <record id="action_bi_dashboard_client" model="ir.actions.client">
+        <field name="name">Tableros BI</field>
+        <field name="tag">odone_bi_dashboard.dashboard</field>
+    </record>
+</odoo>

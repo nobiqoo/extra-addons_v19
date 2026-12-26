@@ -1,0 +1,261 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<odoo>
+    <record id="project_kpi_snapshot_view_tree" model="ir.ui.view">
+        <field name="name">project.kpi.snapshot.view.tree</field>
+        <field name="model">project.kpi.snapshot</field>
+        <field name="arch" type="xml">
+            <list string="Foto semanal" create="false" edit="false" delete="false">
+                <field name="week_start"/>
+                <field name="snapshot_type"/>
+                <field name="employee_id" optional="show"/>
+                <field name="project_id" optional="show"/>
+                <field name="process_id" optional="show"/>
+                <field name="manager_user_id" optional="hide"/>
+                <field name="allocation_rate" optional="show"/>
+                <field name="is_overloaded" optional="hide"/>
+                <field name="is_bench" optional="hide"/>
+                <field name="project_count" optional="hide"/>
+                <field name="gap_hours" optional="hide"/>
+                <field name="utilization_rate" optional="show"/>
+                <field name="billability_rate" optional="show"/>
+                <field name="unplanned_rate" optional="hide"/>
+                <field name="registration_ok" optional="hide"/>
+                <field name="estimation_deviation" optional="hide"/>
+                <field name="plan_compliance_rate" optional="hide"/>
+                <field name="reschedule_rate" optional="hide"/>
+                <field name="spi" optional="show" decoration-danger="spi and spi &lt; 0.95"/>
+                <field name="phases_on_time_rate" optional="hide"/>
+                <field name="average_delay_days" optional="hide"/>
+                <field name="cpi" optional="show" decoration-danger="cpi and cpi &lt; 1"/>
+                <field name="margin_rate" optional="hide"/>
+                <field name="consumed_sold_ratio" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="project_kpi_snapshot_view_form" model="ir.ui.view">
+        <field name="name">project.kpi.snapshot.view.form</field>
+        <field name="model">project.kpi.snapshot</field>
+        <field name="arch" type="xml">
+            <form string="Foto semanal" create="false" edit="false" delete="false">
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="week_start"/>
+                            <field name="snapshot_type"/>
+                            <field name="employee_id" invisible="snapshot_type != 'consultant'"/>
+                            <field name="project_id" invisible="snapshot_type != 'project'"/>
+                            <field name="process_id"/>
+                            <field name="manager_user_id"/>
+                        </group>
+                    </group>
+                    <group invisible="snapshot_type != 'consultant'">
+                        <group string="Asignación">
+                            <field name="net_capacity"/>
+                            <field name="planned_hours"/>
+                            <field name="allocation_rate"/>
+                            <field name="is_overloaded"/>
+                            <field name="is_bench"/>
+                            <field name="project_count"/>
+                        </group>
+                        <group string="Productividad y eficiencia">
+                            <field name="registered_hours"/>
+                            <field name="utilization_rate"/>
+                            <field name="billability_rate"/>
+                            <field name="unplanned_rate"/>
+                            <field name="registration_ok"/>
+                            <field name="plan_compliance_rate"/>
+                        </group>
+                    </group>
+                    <group invisible="snapshot_type != 'project'">
+                        <group string="Eficiencia y cronograma">
+                            <field name="estimation_deviation"/>
+                            <field name="reschedule_rate"/>
+                            <field name="spi"/>
+                            <field name="phases_on_time_rate"/>
+                            <field name="average_delay_days"/>
+                            <field name="delayed_phase_count"/>
+                        </group>
+                        <group string="Rentabilidad">
+                            <field name="cpi"/>
+                            <field name="margin_rate"/>
+                            <field name="consumed_sold_ratio"/>
+                        </group>
+                    </group>
+                    <group invisible="snapshot_type != 'process'">
+                        <group string="Brecha (12 semanas)">
+                            <field name="demand_hours"/>
+                            <field name="free_hours"/>
+                            <field name="gap_hours"/>
+                        </group>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="project_kpi_snapshot_view_graph" model="ir.ui.view">
+        <field name="name">project.kpi.snapshot.view.graph</field>
+        <field name="model">project.kpi.snapshot</field>
+        <field name="arch" type="xml">
+            <graph string="Tendencia" type="line" sample="1">
+                <field name="week_start" interval="week"/>
+                <field name="allocation_rate" type="measure"/>
+            </graph>
+        </field>
+    </record>
+
+    <record id="project_kpi_snapshot_view_pivot" model="ir.ui.view">
+        <field name="name">project.kpi.snapshot.view.pivot</field>
+        <field name="model">project.kpi.snapshot</field>
+        <field name="arch" type="xml">
+            <pivot string="Foto semanal" sample="1">
+                <field name="employee_id" type="row"/>
+                <field name="week_start" interval="week" type="col"/>
+                <field name="allocation_rate" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="project_kpi_snapshot_view_search" model="ir.ui.view">
+        <field name="name">project.kpi.snapshot.view.search</field>
+        <field name="model">project.kpi.snapshot</field>
+        <field name="arch" type="xml">
+            <search string="Foto semanal">
+                <field name="employee_id"/>
+                <field name="project_id"/>
+                <field name="process_id"/>
+                <field name="manager_user_id"/>
+                <filter string="Consultores" name="consultants" domain="[('snapshot_type', '=', 'consultant')]"/>
+                <filter string="Proyectos" name="projects" domain="[('snapshot_type', '=', 'project')]"/>
+                <filter string="Especialidades" name="processes" domain="[('snapshot_type', '=', 'process')]"/>
+                <separator/>
+                <filter string="Últimas 12 semanas" name="last_weeks"
+                    domain="[('week_start', '&gt;=', 'today -12w')]"/>
+                <filter string="Semana" name="filter_week" date="week_start"/>
+                <group>
+                    <filter string="Semana" name="group_week" context="{'group_by': 'week_start:week'}"/>
+                    <filter string="Consultor" name="group_employee" context="{'group_by': 'employee_id'}"/>
+                    <filter string="Proyecto" name="group_project" context="{'group_by': 'project_id'}"/>
+                    <filter string="Especialidad" name="group_process" context="{'group_by': 'process_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_project_kpi_snapshot" model="ir.actions.act_window">
+        <field name="name">Foto semanal de indicadores</field>
+        <field name="res_model">project.kpi.snapshot</field>
+        <field name="view_mode">graph,pivot,list,form</field>
+        <field name="search_view_id" ref="project_kpi_snapshot_view_search"/>
+        <field name="context">{'search_default_consultants': 1, 'search_default_last_weeks': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                La foto se toma cada viernes al cierre de la semana
+            </p>
+        </field>
+    </record>
+
+    <menuitem
+        name="Foto semanal"
+        id="menu_planning_kpi_snapshot"
+        parent="planning.planning_menu_reporting"
+        action="action_project_kpi_snapshot"
+        groups="planning.group_planning_manager,project.group_project_manager"
+        sequence="32"/>
+
+    <record id="planning_slot_assignment_tree_view" model="ir.ui.view">
+        <field name="name">planning.slot.assignment.tree.view</field>
+        <field name="model">planning.slot</field>
+        <field name="inherit_id" ref="project_odone.planning_slot_task_tree_view"/>
+        <field name="arch" type="xml">
+            <field name="task_id" position="after">
+                <field name="assignment_state" widget="badge" optional="show"
+                    decoration-success="assignment_state == 'active'"
+                    decoration-muted="assignment_state == 'finished'"
+                    decoration-info="assignment_state == 'planned'"/>
+                <field name="reschedule_count" optional="hide"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="planning_slot_assignment_form_view" model="ir.ui.view">
+        <field name="name">planning.slot.assignment.form.view</field>
+        <field name="model">planning.slot</field>
+        <field name="inherit_id" ref="project_odone.planning_slot_task_project_form_view"/>
+        <field name="arch" type="xml">
+            <field name="task_id" position="after">
+                <field name="assignment_state" widget="badge" groups="project.group_project_user"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="planning_slot_assignment_search_view" model="ir.ui.view">
+        <field name="name">planning.slot.assignment.search.view</field>
+        <field name="model">planning.slot</field>
+        <field name="inherit_id" ref="project_odone.planning_slot_task_search_view"/>
+        <field name="arch" type="xml">
+            <filter name="group_by_task" position="after">
+                <filter name="group_by_assignment_state" string="Estado de la asignación" context="{'group_by': 'assignment_state'}"/>
+            </filter>
+        </field>
+    </record>
+
+    <record id="planning_role_process_form_view" model="ir.ui.view">
+        <field name="name">planning.role.process.tree.view</field>
+        <field name="model">planning.role</field>
+        <field name="inherit_id" ref="planning.planning_role_view_tree"/>
+        <field name="arch" type="xml">
+            <field name="name" position="after">
+                <field name="process_id" options="{'no_create': True}"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="planning_role_occupancy_view_tree" model="ir.ui.view">
+        <field name="name">planning.role.occupancy.view.tree</field>
+        <field name="model">planning.role</field>
+        <field name="inherit_id" ref="planning.planning_role_view_tree"/>
+        <field name="arch" type="xml">
+            <field name="resource_ids" position="after">
+                <field name="occupancy_ignored_tag_ids" widget="many2many_tags" options="{'no_create': True, 'color_field': 'color'}" optional="show"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="planning_role_occupancy_view_form" model="ir.ui.view">
+        <field name="name">planning.role.occupancy.view.form</field>
+        <field name="model">planning.role</field>
+        <field name="inherit_id" ref="planning.planning_role_view_form"/>
+        <field name="arch" type="xml">
+            <field name="resource_ids" position="after">
+                <field name="occupancy_ignored_tag_ids" widget="many2many_tags" options="{'no_create': True, 'color_field': 'color'}"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="project_task_plan_real_form_view" model="ir.ui.view">
+        <field name="name">project.task.plan.real.form.view</field>
+        <field name="model">project.task</field>
+        <field name="inherit_id" ref="project_odone.project_task_phase_form_view"/>
+        <field name="arch" type="xml">
+            <field name="phase_effective_hours" position="before">
+                <field name="planned_slot_hours" widget="float_time"/>
+            </field>
+            <field name="phase_progress" position="after">
+                <field name="planned_real_ratio"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="project_task_phase_plan_real_tree_view" model="ir.ui.view">
+        <field name="name">project.task.phase.plan.real.tree.view</field>
+        <field name="model">project.task</field>
+        <field name="inherit_id" ref="project_odone.project_task_phase_tree_view"/>
+        <field name="arch" type="xml">
+            <field name="phase_effective_hours" position="before">
+                <field name="planned_slot_hours" widget="float_time" optional="show"/>
+            </field>
+        </field>
+    </record>
+</odoo>

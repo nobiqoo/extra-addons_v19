@@ -2,6 +2,7 @@
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
+from odoo.tools import format_amount
 from datetime import timedelta
 
 
@@ -98,6 +99,8 @@ class HrExpenseBaseline(models.Model):
     )
     expense_ids = fields.One2many(
         'hr.expense', 'advance_id', string='Expenses')
+    expense_sheet_ids = fields.One2many(
+        'hr.expense.sheet', 'expense_advance_id', string='Reportes de gastos')
 
     paid_expense_ids = fields.Many2many(
         'hr.expense',
@@ -181,20 +184,70 @@ class HrExpenseBaseline(models.Model):
                 vals['account_payable'] = journal.default_account_id.id
         return super(HrExpenseBaseline, self).write(vals)
 
-    def action_send(self):
-        template = self.env.ref(
-            'hr_expense_baseline.mail_template_advance_notification')
+    def _get_approval_users(self):
+        """Usuarios que pueden aprobar el anticipo: los aprobadores del empleado y su monitor (coach)."""
+        self.ensure_one()
+        employee = self.employee_id.sudo()
+        return (employee.approvers_ids | employee.coach_id.user_id).filtered('active')
 
+    def _get_approval_partners(self):
+        """Destinatarios del correo de aprobación: los aprobadores y el monitor (con o sin usuario)."""
+        self.ensure_one()
+        partners = self._get_approval_users().partner_id
+        coach = self.employee_id.sudo().coach_id
+        if coach and not coach.user_id and coach.work_contact_id:
+            partners |= coach.work_contact_id
+        return partners.filtered('email')
+
+    def action_send(self):
+        template = self.env.ref('hr_expense_baseline.mail_template_advance_approval_request')
         for advance in self:
-            advance.write({
-                'state': 'pending_approval'
-            })
-            template.send_mail(advance.id, force_send=True)
+            approvers = advance._get_approval_users()
+            if not approvers and not advance.employee_id.sudo().coach_id:
+                raise UserError(_(
+                    "El empleado %s no tiene aprobadores ni monitor: configure el campo Aprobador(es) en su ficha "
+                    "para poder enviar el anticipo.", advance.employee_id.name))
+            advance.write({'state': 'pending_approval'})
+            # Una actividad por aprobador (las anteriores, si se reenvía, se reemplazan)
+            advance._unlink_approval_activities()
+            # Sin el correo genérico de "Te asignaron una actividad": el aprobador recibe el correo detallado de abajo
+            for user in approvers:
+                advance.sudo().with_context(mail_activity_quick_update=True).activity_schedule(
+                    'hr_expense_baseline.mail_activity_type_advance_approval',
+                    user_id=user.id,
+                    summary=_("Aprobar anticipo %s", advance.name),
+                    note=_("%(employee)s solicita un anticipo por %(amount)s.%(reason)s",
+                           employee=advance.employee_id.name,
+                           amount=format_amount(self.env, advance.amount, advance.currency_id),
+                           reason=(" " + _("Motivo: %s", advance.description)) if advance.description else ""),
+                )
+            # El correo se publica en el historial del anticipo y desde ahí se envía: queda en el chatter
+            # aunque el envío falle, con el estado por destinatario (y la opción de reenviar).
+            partners = advance._get_approval_partners()
+            if partners:
+                advance.message_post_with_source(
+                    template,
+                    message_type='comment',
+                    subtype_xmlid='mail.mt_comment',
+                    partner_ids=partners.ids,
+                )
+            else:
+                advance.message_post(body=_(
+                    "Anticipo enviado a aprobación. No se envió correo: los aprobadores no tienen correo "
+                    "electrónico. Se crearon actividades para: %s.",
+                    ", ".join(approvers.mapped('name')) or '-',
+                ))
+
+    def _unlink_approval_activities(self):
+        self.sudo().activity_unlink(['hr_expense_baseline.mail_activity_type_advance_approval'])
+
+    def _close_approval_activities(self, feedback):
+        self.sudo().activity_feedback(['hr_expense_baseline.mail_activity_type_advance_approval'], feedback=feedback)
 
     def action_approved(self):
         for advance in self:
             if (
-                self.env.user != advance.employee_id.coach_id
+                self.env.user != advance.employee_id.sudo().coach_id.user_id
                 and self.env.user not in advance.employee_id.approvers_ids
             ):
                 raise UserError(
@@ -202,17 +255,27 @@ class HrExpenseBaseline(models.Model):
                 )
             advance.state = 'generate_advance'
             advance.approval_date = fields.Date.context_today(self)
+            advance._close_approval_activities(_("Aprobado por %s", self.env.user.name))
 
     def action_decline(self):
         for advance in self:
             if (
-                self.env.user != advance.employee_id.coach_id
+                self.env.user != advance.employee_id.sudo().coach_id.user_id
                 and self.env.user not in advance.employee_id.approvers_ids
             ):
                 raise UserError(
                     _('You are not allowed to decline this advance.')
                 )
             advance.state = 'expired'
+            advance._close_approval_activities(_("Rechazado por %s", self.env.user.name))
+            if advance.employee_id.user_id:
+                advance.sudo().activity_schedule(
+                    'mail.mail_activity_data_todo',
+                    user_id=advance.employee_id.user_id.id,
+                    summary=_("Anticipo %s rechazado", advance.name),
+                    note=_("%s rechazó el anticipo.", self.env.user.name),
+                )
+            advance.message_post(body=_("Anticipo rechazado por %s.", self.env.user.name))
 
     def action_generate_advance(self):
         AccountMove = self.env['account.move']
@@ -261,6 +324,7 @@ class HrExpenseBaseline(models.Model):
     def action_draft(self):
         for advance in self:
             advance.state = 'draft'
+        self._unlink_approval_activities()
 
     def check_and_update_expired_advances(self):
         today = fields.Date.context_today(self)

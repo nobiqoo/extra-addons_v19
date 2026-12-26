@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_move_form_transit" model="ir.ui.view">
+        <field name="name">account.move.form.transit</field>
+        <field name="model">account.move</field>
+        <field name="inherit_id" ref="account.view_move_form" />
+        <field name="arch" type="xml">
+            <xpath expr="//sheet" position="before">
+                <field name="transit_rate_warning" invisible="1" />
+                <div class="alert alert-warning mb-0" role="alert" invisible="not transit_rate_warning">
+                    Esta factura en moneda extranjera tiene tasa 1,0000 y es mercancía de una
+                    importación con control de tránsito: el valor que pasará a la cuenta de tránsito
+                    sale de esa tasa. Verifique la tasa antes de publicar.
+                </div>
+            </xpath>
+            <xpath expr="//group[@id='header_left_group']" position="inside">
+                <field name="purchase_import_advanced" invisible="1" />
+                <field name="packing_picking_ids" widget="many2many_tags"
+                    invisible="move_type != 'in_invoice' or (not purchase_import_advanced and not packing_picking_ids)"
+                    readonly="state != 'draft'"
+                    options="{'no_create': True}"
+                    domain="[('picking_type_code', '=', 'incoming'), ('state', 'not in', ('done', 'cancel')), ('partner_id', 'child_of', commercial_partner_id)]" />
+            </xpath>
+            <xpath expr="//field[@name='invoice_line_ids']/list/field[@name='quantity']" position="before">
+                <field name="import_cost_scope"
+                    column_invisible="parent.move_type != 'in_invoice' or not parent.purchase_import_advanced"
+                    invisible="not is_landed_costs_line" optional="show" />
+                <field name="import_zf_eligible" column_invisible="1" />
+                <field name="import_zf_transfer_id"
+                    column_invisible="parent.move_type != 'in_invoice' or not parent.import_zf_mode"
+                    invisible="not import_zf_eligible"
+                    required="import_zf_eligible and import_cost_scope == 'specific' and parent.state == 'draft'"
+                    domain="[('import_id', 'in', parent.imports_ids), ('state', '!=', 'cancel')]"
+                    options="{'no_create': True}" optional="show" />
+            </xpath>
+            <xpath expr="//field[@name='invoice_line_ids']" position="before">
+                <field name="import_zf_mode" invisible="1" />
+            </xpath>
+            <xpath expr="//group[@id='header_left_group']" position="inside">
+                <field name="import_zf_transfer_id"
+                    invisible="move_type not in ('in_invoice', 'in_refund') or not import_zf_mode"
+                    readonly="state != 'draft'" options="{'no_create': True}" />
+            </xpath>
+            <xpath expr="//page[@id='aml_tab']//field[@name='line_ids']/list/field[@name='name']" position="after">
+                <field name="import_names" optional="show"
+                    column_invisible="not parent.purchase_import_advanced" />
+            </xpath>
+            <xpath expr="//field[@name='ref']" position="after">
+                <field name="import_names" invisible="not purchase_import_advanced or not import_names" />
+            </xpath>
+            <xpath expr="//notebook" position="inside">
+                <page string="Tránsito" name="transit"
+                    invisible="move_type not in ('in_invoice', 'in_refund') or not (transit_line_ids or transit_release_ids)">
+                    <separator string="Mercancía en tránsito" invisible="not transit_line_ids" />
+                    <field name="transit_line_ids" readonly="1" invisible="not transit_line_ids"
+                        context="{'list_view_ref': 'purchase_import.view_purchase_import_transit_line_list'}" />
+                    <separator string="Mercancía recibida antes de la factura" invisible="not transit_release_ids" />
+                    <field name="transit_release_ids" readonly="1" invisible="not transit_release_ids"
+                        context="{'list_view_ref': 'purchase_import.view_purchase_import_transit_release_list'}" />
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_move_line_tree_import" model="ir.ui.view">
+        <field name="name">account.move.line.list.import</field>
+        <field name="model">account.move.line</field>
+        <field name="inherit_id" ref="account.view_move_line_tree" />
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='name']" position="after">
+                <field name="import_names" optional="show" />
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_account_move_line_filter_import" model="ir.ui.view">
+        <field name="name">account.move.line.search.import</field>
+        <field name="model">account.move.line</field>
+        <field name="inherit_id" ref="account.view_account_move_line_filter" />
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='partner_id']" position="after">
+                <field name="import_names" />
+            </xpath>
+        </field>
+    </record>
+</odoo>

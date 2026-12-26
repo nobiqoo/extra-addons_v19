@@ -87,13 +87,11 @@ class SaleOrder(models.Model):
         help='Número correspondiente a la guía nieta, cuando aplique.',
     )
     webflor_delivery_date = fields.Date(
-        string='Fecha de Entrega WebFlor',
-        help='Fecha programada o efectiva de entrega al cliente. '
-             'Se nombra distinto al campo estándar "Fecha de Entrega" '
-             '(grupo Entrega) para evitar dos campos con la misma etiqueta '
-             'en el mismo formulario.',
+        string='Fecha de Entrega',
+        help='Fecha programada o efectiva de entrega al cliente '
+             '(sección Logística - Despacho Internacional).',
     )
     webflor_dispatch_date = fields.Date(
-        string='Fecha de Despacho WebFlor',
+        string='Fecha de Despacho',
         help='Fecha en la que se realiza el despacho de la mercancía.',
     )

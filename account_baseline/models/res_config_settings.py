@@ -50,5 +50,6 @@ class ResConfigSettings(models.TransientModel):
     )
     promotion_gift_cogs_analytic_distribution = fields.Json(
         related='company_id.promotion_gift_cogs_analytic_distribution',
+        string='Analítica COGS obsequios (opcional)',
         readonly=False,
     )

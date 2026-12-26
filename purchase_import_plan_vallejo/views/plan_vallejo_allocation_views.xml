@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <record id="view_plan_vallejo_allocation_list" model="ir.ui.view">
+        <field name="name">plan.vallejo.allocation.list</field>
+        <field name="model">plan.vallejo.allocation</field>
+        <field name="arch" type="xml">
+            <list string="Asignaciones Plan Vallejo"
+                  decoration-muted="state in ('closed', 'cancel')"
+                  decoration-danger="available_amount &lt; 0">
+                <field name="code" />
+                <field name="name" />
+                <field name="date_start" />
+                <field name="date_end" />
+                <field name="currency_id" column_invisible="1" />
+                <field name="amount_assigned" />
+                <field name="committed_amount" />
+                <field name="used_amount" />
+                <field name="available_amount" />
+                <field name="used_percent" optional="show" />
+                <field name="last_update" optional="show" />
+                <field name="company_id" groups="base.group_multi_company" optional="hide" />
+                <field name="state" widget="badge" decoration-info="state == 'draft'"
+                       decoration-success="state == 'active'"
+                       decoration-warning="state == 'closed'"
+                       decoration-danger="state == 'cancel'" />
+            </list>
+        </field>
+    </record>
+
+    <record id="view_plan_vallejo_allocation_form" model="ir.ui.view">
+        <field name="name">plan.vallejo.allocation.form</field>
+        <field name="model">plan.vallejo.allocation</field>
+        <field name="arch" type="xml">
+            <form string="Asignación Plan Vallejo">
+                <header>
+                    <button name="action_activate" type="object" string="Activar"
+                            class="oe_highlight" invisible="state != 'draft'" />
+                    <button name="action_close" type="object" string="Cerrar"
+                            invisible="state != 'active'" />
+                    <button name="action_cancel" type="object" string="Cancelar"
+                            invisible="state not in ('draft', 'active')"
+                            confirm="¿Cancelar la asignación?" />
+                    <button name="action_draft" type="object" string="Volver a borrador"
+                            invisible="state not in ('closed', 'cancel', 'active')" />
+                    <field name="state" widget="statusbar" statusbar_visible="draft,active,closed" />
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_details" type="object" class="oe_stat_button"
+                                icon="fa-list">
+                            <field name="detail_count" widget="statinfo" string="Detalle" />
+                        </button>
+                    </div>
+                    <div class="oe_title">
+                        <label for="name" />
+                        <h1><field name="name" placeholder="Ej. Plan Vallejo 1T 2027"
+                                   readonly="state in ('closed', 'cancel')" /></h1>
+                    </div>
+                    <group>
+                        <group string="Programa">
+                            <field name="code" readonly="state in ('closed', 'cancel')" />
+                            <field name="company_id" groups="base.group_multi_company"
+                                   readonly="state != 'draft'" options="{'no_create': True}" />
+                            <field name="currency_id" readonly="state != 'draft'"
+                                   options="{'no_create': True}" />
+                            <field name="amount_assigned" readonly="state in ('closed', 'cancel')" />
+                        </group>
+                        <group string="Vigencia">
+                            <field name="date_start" readonly="state in ('closed', 'cancel')" />
+                            <field name="date_end" readonly="state in ('closed', 'cancel')" />
+                        </group>
+                    </group>
+                    <group string="Control de cupo">
+                        <group>
+                            <field name="committed_amount" />
+                            <field name="used_amount" />
+                        </group>
+                        <group>
+                            <field name="available_amount" decoration-danger="available_amount &lt; 0"
+                                   class="fw-bold" />
+                            <field name="used_percent" />
+                            <field name="last_update" />
+                        </group>
+                    </group>
+                </sheet>
+                <chatter />
+            </form>
+        </field>
+    </record>
+
+    <record id="view_plan_vallejo_allocation_search" model="ir.ui.view">
+        <field name="name">plan.vallejo.allocation.search</field>
+        <field name="model">plan.vallejo.allocation</field>
+        <field name="arch" type="xml">
+            <search string="Asignaciones Plan Vallejo">
+                <field name="name" />
+                <field name="code" />
+                <filter name="active" string="Activas" domain="[('state', '=', 'active')]" />
+                <filter name="draft" string="Borrador" domain="[('state', '=', 'draft')]" />
+                <filter name="negative" string="Saldo negativo"
+                        domain="[('available_amount', '&lt;', 0)]" />
+                <group>
+                    <filter name="group_state" string="Estado" context="{'group_by': 'state'}" />
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_plan_vallejo_allocation" model="ir.actions.act_window">
+        <field name="name">Asignaciones Plan Vallejo</field>
+        <field name="res_model">plan.vallejo.allocation</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_active': 1}</field>
+    </record>
+</odoo>

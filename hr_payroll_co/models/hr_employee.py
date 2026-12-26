@@ -19,7 +19,7 @@ class HrEmployee(models.Model):
         comodel_name='res.partner', string='Contacto', required=True,
         domain="['|', ('company_id', '=', False), ('company_id', '=', company_id)]")
 
-    name = fields.Char(string="Nombre", related='partner_id.name',
+    name = fields.Char(string="Nombre del empleado", related='partner_id.name',
                        store=True, readonly=False, tracking=True)
     user_id = fields.Many2one(
         'res.users', related='', compute="_compute_res_user", store=True, readonly=True)
@@ -43,7 +43,7 @@ class HrEmployee(models.Model):
     emergency_contact_ids = fields.One2many(
         comodel_name='res.partner', inverse_name='employee2emergency_id', string='Contactos de emergencia')
     bank_account_id = fields.Many2one(
-        'res.partner.bank', 'Cuenta Bancaria',
+        'res.partner.bank', 'Cuenta Bancaria', groups='hr.group_hr_user',
         tracking=True, help='Employee bank salary account')
     # domain="[('partner_id', '=', partner_id), ('company_id', '=', company_id)]",
     identification_id = fields.Char(

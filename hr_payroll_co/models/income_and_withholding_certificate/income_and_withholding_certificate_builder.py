@@ -182,6 +182,7 @@ class IncomeAndWithholdingCertificateBuilder(models.TransientModel):
                                  HNT.name,
                                  HLT.name,
                                  HOT.name,
+                                 HHLT.name,
                                  HPL.name,
                                  '-') AS name,
                         CASE
@@ -189,6 +190,7 @@ class IncomeAndWithholdingCertificateBuilder(models.TransientModel):
                             WHEN HNT.id IS NOT NULL THEN 'novelty'
                             WHEN HLT.id IS NOT NULL THEN 'leave'
                             WHEN HOT.id IS NOT NULL THEN 'overtime'
+                            WHEN HHLT.id IS NOT NULL THEN 'hour_leave'
                             ELSE 'external'
                         END AS type,
                         COALESCE(HPL.total, 0) AS total
@@ -201,6 +203,8 @@ class IncomeAndWithholdingCertificateBuilder(models.TransientModel):
                 LEFT JOIN hr_leave_type AS HLT ON HLT.id = HL.leave_type_id
                 LEFT JOIN hr_overtime AS HO ON HO.id = HPL.overtime_id
                 LEFT JOIN hr_overtime_type AS HOT ON HOT.id = HO.overtime_type_id
+                LEFT JOIN hr_hour_leave AS HHL ON HHL.id = HPL.hour_leave_id
+                LEFT JOIN hr_hour_leave_type AS HHLT ON HHLT.id = HHL.hour_leave_type_id
 
             ),
             concept_mapping AS (

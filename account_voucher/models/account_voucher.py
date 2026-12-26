@@ -3,7 +3,8 @@
 import logging
 
 from odoo import api, fields, models, _
-from odoo.exceptions import ValidationError
+from odoo.exceptions import UserError, ValidationError
+from odoo.tools.misc import formatLang
 
 _logger = logging.getLogger(__name__)
 
@@ -215,7 +216,7 @@ class AccountVoucher(models.Model):
             self.update(values)
 
         if self.partner_id and self.voucher_type == 'advance':
-            self.account_id = self.partner_id.account_advance_id
+            self.account_id = self.partner_id.with_company(self.company_id).property_account_advance_id
 
     @api.onchange('journal_id')
     def _onchange_journal_id(self):
@@ -246,7 +247,36 @@ class AccountVoucher(models.Model):
         for vals in vals_list:
             code = 'account.voucher.%s' % vals.get('partner_type')
             vals['name'] = Sequence.next_by_code(code) or _('New')
-        return super(AccountVoucher, self).create(vals_list)
+        vouchers = super(AccountVoucher, self).create(vals_list)
+        vouchers._apply_voucher_type_rules()
+        return vouchers
+
+    def write(self, vals):
+        res = super().write(vals)
+        if 'voucher_type' in vals:
+            self._apply_voucher_type_rules()
+        return res
+
+    def _apply_voucher_type_rules(self):
+        """ Deja el comprobante coherente con su tipo, en el servidor.
+
+        El onchange de voucher_type solo actua en la pantalla: si las lineas ya
+        estaban guardadas (p. ej. tras «Calcular») y la pestaña queda oculta,
+        sobreviven y alteran la diferencia (HT13455). Reglas por tipo:
+        - Anticipo: sin lineas de documentos ni de ajuste; todo el valor queda
+          abierto en la cuenta de anticipos.
+        - Cruce: no mueve dinero (amount = 0).
+        """
+        for voucher in self.filtered(lambda v: v.state == 'draft'):
+            if voucher.voucher_type == 'advance':
+                lines = (voucher.line_active_ids | voucher.line_passive_ids
+                         | voucher.line_reconcile_ids)
+                if lines:
+                    lines.unlink()
+                if voucher.writeoff_option != 'without_writeoff':
+                    voucher.write({'writeoff_option': 'without_writeoff'})
+            elif voucher.voucher_type == 'cross' and voucher.amount:
+                voucher.write({'amount': 0.0})
 
     @api.depends('line_active_ids.amount', 'line_passive_ids.amount', 'line_reconcile_ids.amount')
     def _compute_amount(self):
@@ -271,12 +301,22 @@ class AccountVoucher(models.Model):
                 'amount_voucher': amount_voucher
             })
 
-    @api.depends('amount', 'amount_active', 'amount_passive')
+    @api.depends('voucher_type', 'amount', 'amount_active', 'amount_passive')
     def _compute_writeoff(self):
+        """ Lo que queda sin aplicar, coherente con las lineas que van al asiento
+        (_prepare_move_line_id):
+        - Pago: dinero + partidas a favor - documentos pagados.
+        - Anticipo: todo el dinero (no aplica documentos).
+        - Cruce: partidas a favor - documentos (no hay dinero).
+        """
         for voucher in self:
-            amount_active = voucher.amount + voucher.amount_active
-            amount_passive = voucher.amount_passive
-            writeoff_amount = amount_active - amount_passive
+            if voucher.voucher_type == 'advance':
+                writeoff_amount = voucher.amount
+            elif voucher.voucher_type == 'cross':
+                writeoff_amount = voucher.amount_active - voucher.amount_passive
+            else:
+                writeoff_amount = (voucher.amount + voucher.amount_active
+                                   - voucher.amount_passive)
             voucher.update({
                 'writeoff_amount': writeoff_amount
             })
@@ -306,6 +346,13 @@ class AccountVoucher(models.Model):
         return {'account_id': account_id.id}
 
     def compute_line_ids(self):
+        advances = self.filtered(lambda v: v.voucher_type == 'advance')
+        if advances:
+            raise UserError(_(
+                'Los anticipos no se aplican a documentos (%s). Para aplicar un '
+                'anticipo use un comprobante de tipo Pago o Cruce.',
+                ', '.join(advances.mapped('display_name'))
+            ))
         for voucher in self:
             voucher._compute_line_ids()
 
@@ -439,27 +486,50 @@ class AccountVoucher(models.Model):
     def _action_post(self):
         Move = self.env['account.move']
         self.ensure_one()
+        self._apply_voucher_type_rules()
         self._check_post()
 
         move_vals = self._prepare_move_id()
         move_id = Move.with_context(check_move_validity=False).create(move_vals)
-        # Balance debit with credit
-        debits = sum(x.debit for x in move_id.line_ids)
-        credits = sum(x.credit for x in move_id.line_ids)
-        if debits != credits:
-            if debits > credits:
-                difference = debits - credits
-                line = move_id.line_ids.filtered(lambda x: x.credit > 0)[0]
-                line.with_context(check_move_validity=False).write({'credit': line.credit + difference})
-            else:
-                difference = credits - debits
-                line = move_id.line_ids.filtered(lambda x: x.debit > 0)[0]
-                line.with_context(check_move_validity=False).write({'debit': line.debit + difference})
+        self._balance_move_rounding(move_id)
         move_id.action_post()
         self.write({
             'move_id': move_id,
             'state': 'posted',
         })
+
+    def _balance_move_rounding(self, move):
+        """ Cuadra solo el redondeo de la conversion por TRM (cada apunte se
+        convierte por separado y puede diferir en un centavo). Un descuadre mayor
+        es una inconsistencia del comprobante: se bloquea en vez de absorberlo
+        en un apunte, que es como el CE00786 quedo inflado (HT13455).
+        """
+        self.ensure_one()
+        currency = self.company_id.currency_id
+        debits = sum(move.line_ids.mapped('debit'))
+        credits = sum(move.line_ids.mapped('credit'))
+        difference = currency.round(debits - credits)
+        if currency.is_zero(difference):
+            return
+        tolerance = currency.rounding * len(move.line_ids)
+        if currency.compare_amounts(abs(difference), tolerance) > 0:
+            raise ValidationError(_(
+                'El asiento del comprobante %(voucher)s no cuadra: débitos %(debits)s, '
+                'créditos %(credits)s (diferencia %(difference)s). Revise el valor, las '
+                'líneas aplicadas y los ajustes del comprobante.',
+                voucher=self.display_name,
+                debits=formatLang(self.env, debits, currency_obj=currency),
+                credits=formatLang(self.env, credits, currency_obj=currency),
+                difference=formatLang(self.env, abs(difference), currency_obj=currency),
+            ))
+        if difference > 0:
+            line = move.line_ids.filtered(lambda x: x.credit > 0)[:1]
+            line.with_context(check_move_validity=False).write(
+                {'credit': line.credit + difference})
+        else:
+            line = move.line_ids.filtered(lambda x: x.debit > 0)[:1]
+            line.with_context(check_move_validity=False).write(
+                {'debit': line.debit - difference})
 
     def _check_post(self):
         self.ensure_one()
@@ -551,7 +621,8 @@ class AccountVoucher(models.Model):
     def _prepare_move_line_id(self):
         line_ids = []
         sign = self.partner_type == 'customer' and 1 or -1
-        if self.amount:
+        # Un cruce no mueve dinero: sin linea de banco aunque quede un valor
+        if self.amount and self.voucher_type != 'cross':
             amount = self.amount * sign
             amount_currency = amount
             amount = amount_currency * self.exchange_rate
@@ -634,6 +705,9 @@ class AccountVoucher(models.Model):
                         # 'analytic_account_id': line.analytic_id.id,
                         # 'analytic_tag_ids': [(6, id, line.analytic_tag_ids.ids)]
                     }
+                    if line.city_id and 'city_id' in self.env['account.move.line']._fields:
+                        # La ciudad del apunte la define account_tax (ReteICA por municipio)
+                        lined['city_id'] = line.city_id.id
                     if line.analytic_distribution:
                         lined['analytic_distribution'] = line.analytic_distribution
                     line_ids.append((0, 0, lined))
@@ -642,9 +716,13 @@ class AccountVoucher(models.Model):
     def _prepare_reconcile_id(self):
         sign = self.partner_type == 'customer' and 1 or -1
         accounts = self.journal_id._prepare_voucher_data()
-        amount = self.writeoff_amount * sign
+        # Solo lo que falta por repartir y en la misma convencion de las lineas
+        # que digita el usuario (default_amount = writeoff_amount): el signo del
+        # tercero se aplica al armar el asiento. Antes se guardaba
+        # writeoff * sign y en cruces de proveedor el ajuste quedaba invertido.
+        amount = self.writeoff_amount - self.amount_reconcile
         account_id = accounts.get(
-            'account_debit') if amount > 0 else accounts.get('account_credit')
+            'account_debit') if amount * sign > 0 else accounts.get('account_credit')
         if not account_id:
             raise ValidationError(
                 _('No hay cuentas de Recibos de gastos y/o comprobantes de gastos registrados en el diario %s.',
@@ -890,6 +968,12 @@ class AccountVoucherLine(models.Model):
         string='Reconcile',
         ondelete='cascade'
     )
+    city_id = fields.Many2one('res.city', string='Ciudad')
+
+    @api.onchange('partner_id')
+    def _onchange_partner_id_city(self):
+        if self.partner_id:
+            self.city_id = self.partner_id.city_id
 
     @api.onchange('reconcile')
     def _onchange_reconcile(self):

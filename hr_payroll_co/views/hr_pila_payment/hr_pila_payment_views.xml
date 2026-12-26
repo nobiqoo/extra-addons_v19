@@ -1,0 +1,299 @@
+<?xml version='1.0' encoding='utf-8'?>
+<odoo>
+    <data>
+
+        <record id="hr_pila_payment_form" model="ir.ui.view">
+            <field name="name">hr.pila.payment.form</field>
+            <field name="model">hr.pila.payment</field>
+            <field name="arch" type="xml">
+                <form string="Pago PILA">
+                    <header>
+                        <button name="action_consolidate" string="Consolidar" type="object"
+                            class="btn-primary" invisible="state != 'draft'"
+                            groups="hr_payroll_co.group_pila_payment_consolidator"/>
+                        <button name="action_consolidate" string="Volver a consolidar" type="object"
+                            invisible="state != 'consolidated'"
+                            groups="hr_payroll_co.group_pila_payment_consolidator"/>
+                        <button name="action_approve" string="Aprobar" type="object"
+                            class="btn-primary" invisible="state != 'consolidated'"
+                            groups="hr_payroll_co.group_pila_payment_approver"/>
+                        <button name="action_pay" string="Pagar PILA" type="object"
+                            class="btn-primary" invisible="state != 'approved'"
+                            groups="hr_payroll_co.group_pila_payment_payer"
+                            confirm="Se creará y publicará el comprobante de egreso al operador. ¿Continuar?"/>
+                        <button name="action_reset_to_draft" string="Pasar a borrador" type="object"
+                            invisible="state not in ('consolidated', 'approved')"
+                            groups="hr_payroll_co.group_pila_payment_consolidator"/>
+                        <button name="action_cancel" string="Anular" type="object"
+                            invisible="state == 'cancel'"
+                            groups="hr_payroll_co.group_pila_payment_payer"
+                            confirm="Se anulará el pago PILA y su comprobante de egreso; los pasivos quedarán abiertos. ¿Continuar?"/>
+                        <field name="state" widget="statusbar"
+                            statusbar_visible="draft,consolidated,approved,paid"/>
+                    </header>
+                    <div class="alert alert-warning mb-0" role="alert"
+                        invisible="not late_payment_warning">
+                        PPG-10: La fecha de pago es posterior al vencimiento de la planilla y no hay intereses de mora registrados.
+                    </div>
+                    <div class="alert alert-warning mb-0" role="alert"
+                        invisible="pending_line_count == 0 or state != 'consolidated'">
+                        Hay <field name="pending_line_count" class="oe_inline"/> diferencias por entidad pendientes de tratamiento.
+                    </div>
+                    <div class="alert alert-info mb-0" role="alert"
+                        invisible="pending_employee_count == 0 or state not in ('consolidated', 'approved')">
+                        Hay <field name="pending_employee_count" class="oe_inline"/> diferencias por empleado pendientes de aprobación del jefe de nómina.
+                    </div>
+                    <sheet>
+                        <div class="oe_button_box" name="button_box">
+                            <button name="action_view_voucher" type="object" class="oe_stat_button"
+                                icon="fa-money" invisible="not voucher_id">
+                                <div class="o_stat_info">
+                                    <span class="o_stat_text">Egreso</span>
+                                    <field name="voucher_id" readonly="1" class="o_stat_value"/>
+                                </div>
+                            </button>
+                            <button name="action_view_forms" type="object" class="oe_stat_button"
+                                icon="fa-list" string="Planillas"/>
+                        </div>
+                        <div class="oe_title">
+                            <h1><field name="name" readonly="1"/></h1>
+                        </div>
+                        <group>
+                            <group>
+                                <field name="contribution_form_ids" widget="many2many_tags"
+                                    readonly="state != 'draft'"/>
+                                <field name="operator_partner_id" readonly="state not in ('draft', 'consolidated')"/>
+                                <field name="journal_id" readonly="state in ('paid', 'cancel')"/>
+                                <field name="payment_date" readonly="state in ('paid', 'cancel')"/>
+                                <field name="due_date"/>
+                                <field name="payment_reference" readonly="state in ('paid', 'cancel')"/>
+                                <field name="late_interest" readonly="state not in ('draft', 'consolidated')"/>
+                            </group>
+                            <group>
+                                <field name="company_id" groups="base.group_multi_company"
+                                    readonly="state != 'draft'"/>
+                                <field name="currency_id" invisible="1"/>
+                                <field name="total_form"/>
+                                <field name="total_liability"/>
+                                <field name="total_difference"/>
+                                <field name="amount_to_pay" class="fw-bold"/>
+                                <field name="move_id" invisible="not move_id"/>
+                            </group>
+                        </group>
+                        <notebook>
+                            <page name="page_lines" string="Entidades">
+                                <field name="line_ids" readonly="state != 'consolidated'">
+                                    <list editable="bottom" create="0" delete="0"
+                                        decoration-danger="treatment == 'pending'"
+                                        decoration-muted="treatment == 'none'">
+                                        <field name="currency_id" column_invisible="1"/>
+                                        <field name="state" column_invisible="1"/>
+                                        <field name="subsystem" readonly="1"/>
+                                        <field name="partner_id" readonly="1"/>
+                                        <field name="employee_amount" readonly="1" sum="Total"/>
+                                        <field name="company_amount" readonly="1" sum="Total"/>
+                                        <field name="prior_amount" readonly="1" sum="Total" optional="hide"/>
+                                        <field name="liability_amount" sum="Total"/>
+                                        <field name="form_amount" readonly="1" sum="Total"/>
+                                        <field name="difference" sum="Total"/>
+                                        <field name="employee_difference" sum="Total" optional="show"/>
+                                        <field name="residual_difference" sum="Total"/>
+                                        <field name="within_tolerance" optional="hide"/>
+                                        <field name="treatment"/>
+                                        <field name="justification"/>
+                                        <button name="action_view_move_lines" type="object"
+                                            icon="fa-search" title="Ver pasivos"/>
+                                    </list>
+                                </field>
+                            </page>
+                            <page name="page_employees" string="Diferencias por empleado">
+                                <field name="employee_line_ids" readonly="state not in ('consolidated', 'approved')">
+                                    <list editable="bottom" create="0" delete="0"
+                                        decoration-info="state == 'proposed'"
+                                        decoration-muted="state == 'cancel'">
+                                        <field name="currency_id" column_invisible="1"/>
+                                        <field name="payment_state" column_invisible="1"/>
+                                        <field name="employee_id" readonly="1"/>
+                                        <field name="subsystem" readonly="1"/>
+                                        <field name="entity_partner_id" readonly="1"/>
+                                        <field name="form_employee_amount" readonly="1" sum="Total"/>
+                                        <field name="payslip_amount" readonly="1" sum="Total"/>
+                                        <field name="difference" readonly="1" sum="Total"/>
+                                        <field name="liability_effect" readonly="1" optional="hide"/>
+                                        <field name="employee_active" readonly="1" optional="show"/>
+                                        <field name="treatment" readonly="payment_state != 'consolidated'"/>
+                                        <field name="justification" readonly="payment_state != 'consolidated'"/>
+                                        <field name="state" readonly="1"/>
+                                        <field name="approved_by" readonly="1" optional="show"/>
+                                        <field name="input_id" readonly="1" optional="show"/>
+                                        <button name="action_approve" type="object" icon="fa-check"
+                                            title="Aprobar" invisible="state != 'proposed'"
+                                            groups="hr_payroll_co.manager_payslip"/>
+                                    </list>
+                                </field>
+                            </page>
+                            <page name="page_audit" string="Auditoría">
+                                <group>
+                                    <group>
+                                        <field name="consolidated_by"/>
+                                        <field name="consolidated_date"/>
+                                        <field name="approved_by"/>
+                                        <field name="second_approved_by"/>
+                                        <field name="approved_date"/>
+                                    </group>
+                                    <group>
+                                        <field name="paid_by"/>
+                                        <field name="paid_date"/>
+                                        <field name="cancelled_by"/>
+                                    </group>
+                                </group>
+                                <field name="consolidation_log" placeholder="Sin observaciones"/>
+                            </page>
+                        </notebook>
+                    </sheet>
+                    <chatter/>
+                </form>
+            </field>
+        </record>
+
+        <record id="hr_pila_payment_list" model="ir.ui.view">
+            <field name="name">hr.pila.payment.list</field>
+            <field name="model">hr.pila.payment</field>
+            <field name="arch" type="xml">
+                <list decoration-muted="state == 'cancel'" decoration-info="state in ('draft', 'consolidated')">
+                    <field name="name"/>
+                    <field name="contribution_form_ids" widget="many2many_tags"/>
+                    <field name="operator_partner_id"/>
+                    <field name="payment_date"/>
+                    <field name="currency_id" column_invisible="1"/>
+                    <field name="total_form" sum="Total"/>
+                    <field name="total_difference" sum="Total" optional="show"/>
+                    <field name="amount_to_pay" sum="Total"/>
+                    <field name="voucher_id" optional="show"/>
+                    <field name="company_id" groups="base.group_multi_company" optional="show"/>
+                    <field name="state" widget="badge"/>
+                </list>
+            </field>
+        </record>
+
+        <record id="hr_pila_payment_search" model="ir.ui.view">
+            <field name="name">hr.pila.payment.search</field>
+            <field name="model">hr.pila.payment</field>
+            <field name="arch" type="xml">
+                <search>
+                    <field name="name"/>
+                    <field name="contribution_form_ids"/>
+                    <field name="operator_partner_id"/>
+                    <field name="voucher_id"/>
+                    <filter name="filter_to_approve" string="Por aprobar" domain="[('state', '=', 'consolidated')]"/>
+                    <filter name="filter_to_pay" string="Por pagar" domain="[('state', '=', 'approved')]"/>
+                    <filter name="filter_paid" string="Pagados" domain="[('state', '=', 'paid')]"/>
+                    <separator/>
+                    <filter name="group_state" string="Estado" context="{'group_by': 'state'}"/>
+                    <filter name="group_operator" string="Operador" context="{'group_by': 'operator_partner_id'}"/>
+                </search>
+            </field>
+        </record>
+
+        <record id="hr_pila_payment_action" model="ir.actions.act_window">
+            <field name="name">Pagos de PILA</field>
+            <field name="res_model">hr.pila.payment</field>
+            <field name="view_mode">list,form</field>
+        </record>
+
+        <menuitem id="hr_pila_payment_menu" name="Pagos de PILA"
+            parent="contribution_menu_categ" action="hr_pila_payment_action" sequence="2"
+            groups="hr_payroll_co.group_pila_payment_viewer,hr_payroll_co.manager_payslip"/>
+
+        <record id="hr_pila_payment_employee_line_list" model="ir.ui.view">
+            <field name="name">hr.pila.payment.employee.line.list</field>
+            <field name="model">hr.pila.payment.employee.line</field>
+            <field name="arch" type="xml">
+                <list create="0" decoration-info="state == 'proposed'">
+                    <field name="currency_id" column_invisible="1"/>
+                    <field name="payment_id"/>
+                    <field name="employee_id"/>
+                    <field name="subsystem"/>
+                    <field name="entity_partner_id"/>
+                    <field name="form_employee_amount" sum="Total"/>
+                    <field name="payslip_amount" sum="Total"/>
+                    <field name="difference" sum="Total"/>
+                    <field name="treatment"/>
+                    <field name="justification"/>
+                    <field name="state"/>
+                    <field name="input_id"/>
+                    <button name="action_approve" type="object" icon="fa-check"
+                        title="Aprobar" invisible="state != 'proposed'"
+                        groups="hr_payroll_co.manager_payslip"/>
+                </list>
+            </field>
+        </record>
+
+        <record id="hr_pila_payment_employee_line_search" model="ir.ui.view">
+            <field name="name">hr.pila.payment.employee.line.search</field>
+            <field name="model">hr.pila.payment.employee.line</field>
+            <field name="arch" type="xml">
+                <search>
+                    <field name="employee_id"/>
+                    <field name="payment_id"/>
+                    <field name="entity_partner_id"/>
+                    <filter name="filter_proposed" string="Por aprobar" domain="[('state', '=', 'proposed')]"/>
+                    <filter name="filter_settlement" string="Pendiente liquidación" domain="[('treatment', '=', 'settlement')]"/>
+                    <separator/>
+                    <filter name="group_employee" string="Empleado" context="{'group_by': 'employee_id'}"/>
+                </search>
+            </field>
+        </record>
+
+        <record id="hr_pila_payment_employee_line_action" model="ir.actions.act_window">
+            <field name="name">Diferencias de aportes por empleado</field>
+            <field name="res_model">hr.pila.payment.employee.line</field>
+            <field name="view_mode">list</field>
+            <field name="context">{'search_default_filter_proposed': 1}</field>
+        </record>
+
+        <menuitem id="hr_pila_payment_employee_line_menu" name="Diferencias de aportes por empleado"
+            parent="contribution_menu_categ" action="hr_pila_payment_employee_line_action" sequence="3"
+            groups="hr_payroll_co.group_pila_payment_viewer,hr_payroll_co.manager_payslip"/>
+
+        <!-- Cuentas por subsistema -->
+        <record id="hr_pila_account_map_list" model="ir.ui.view">
+            <field name="name">hr.pila.account.map.list</field>
+            <field name="model">hr.pila.account.map</field>
+            <field name="arch" type="xml">
+                <list editable="bottom">
+                    <field name="sequence" widget="handle"/>
+                    <field name="subsystem"/>
+                    <field name="account_ids" widget="many2many_tags"
+                        domain="[('reconcile', '=', True)]"/>
+                    <field name="company_id" groups="base.group_multi_company"/>
+                </list>
+            </field>
+        </record>
+
+        <record id="hr_pila_account_map_action" model="ir.actions.act_window">
+            <field name="name">Cuentas de pasivo PILA</field>
+            <field name="res_model">hr.pila.account.map</field>
+            <field name="view_mode">list</field>
+        </record>
+
+        <menuitem id="hr_pila_account_map_menu" name="Cuentas de pasivo PILA"
+            parent="setup_payslip_menu_categ" action="hr_pila_account_map_action" sequence="50"
+            groups="hr_payroll_co.manager_payslip,hr_payroll_co.group_pila_payment_viewer"/>
+
+        <!-- Límite de aprobación por usuario -->
+        <record id="view_users_form_pila_approval_limit" model="ir.ui.view">
+            <field name="name">res.users.form.pila.approval.limit</field>
+            <field name="model">res.users</field>
+            <field name="inherit_id" ref="base.view_users_form"/>
+            <field name="arch" type="xml">
+                <xpath expr="//page[@name='access_rights']" position="inside">
+                    <group string="Pago de PILA">
+                        <field name="pila_approval_limit"/>
+                    </group>
+                </xpath>
+            </field>
+        </record>
+
+    </data>
+</odoo>

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <record id="mail_template_safety_incident" model="mail.template">
+            <field name="name">SST: notificación de evento</field>
+            <field name="model_id" ref="model_safety_incident"/>
+            <field name="subject">Evento de SST {{ object.reference }}: {{ object.name }}</field>
+            <field name="email_from">{{ (user.email_formatted or object.company_id.email_formatted) }}</field>
+            <field name="description">Notifica un evento de SST a los seguidores.</field>
+            <field name="body_html" type="html">
+<div style="margin: 0; padding: 0; font-size: 13px;">
+    <p>Se reportó el siguiente evento de seguridad y salud en el trabajo:</p>
+    <table style="border-collapse: collapse;">
+        <tr><td style="padding: 2px 8px;"><strong>Referencia</strong></td><td t-out="object.reference or ''"/></tr>
+        <tr><td style="padding: 2px 8px;"><strong>Fecha</strong></td><td t-out="format_datetime(object.date, tz=user.tz)"/></tr>
+        <tr><td style="padding: 2px 8px;"><strong>Tipo</strong></td><td t-out="dict(object._fields['incident_type']._description_selection(object.env)).get(object.incident_type)"/></tr>
+        <tr><td style="padding: 2px 8px;"><strong>Severidad</strong></td><td t-out="dict(object._fields['severity']._description_selection(object.env)).get(object.severity)"/></tr>
+        <tr><td style="padding: 2px 8px;"><strong>Ubicación</strong></td><td t-out="object.location_id.complete_name or object.location_detail or ''"/></tr>
+        <tr><td style="padding: 2px 8px;"><strong>Departamento</strong></td><td t-out="object.department_id.name or ''"/></tr>
+    </table>
+    <p><strong>Descripción:</strong></p>
+    <div t-out="object.description or ''"/>
+    <p>Reportado por <t t-out="object.reporter_id.name or ''"/>.</p>
+</div>
+            </field>
+            <field name="auto_delete" eval="True"/>
+        </record>
+    </data>
+</odoo>

@@ -8,7 +8,7 @@ wrong answer can only leave the invoice as a draft.
 import json
 from functools import wraps
 
-from odoo import _, models
+from odoo import Command, _, models
 from odoo.exceptions import AccessError, UserError
 
 
@@ -57,7 +57,7 @@ class DianDocument(models.Model):
     def _ai_responsibilities(self):
         """Compare the responsibilities of the issuer in the XML with those of the vendor."""
         self.ensure_one()
-        partner = self.purchase_id.partner_id
+        partner = self.move_id.partner_id or self._ai_vendor()
         odoo_types = partner.dian_obligation_type_ids or partner.property_account_position_id.dian_obligation_type_ids
         odoo_codes = {code for code in odoo_types.mapped('dian_code') if code}
         xml_codes = {code.strip() for code in (self.xml_tax_level_codes or '').split(';') if code.strip()}
@@ -102,7 +102,7 @@ class DianDocument(models.Model):
                 'taxes': [{'scheme': tax.tax_scheme_id, 'percent': tax.percent, 'amount': tax.tax_amount}
                           for tax in line.tax_total_ids],
             } for line in self.invoice_line_ids.sorted('line_number')],
-            'purchase_order': {
+            'purchase_order': None if not order else {
                 'name': order.name,
                 'vendor': order.partner_id.name,
                 'currency': order.currency_id.name,
@@ -115,6 +115,13 @@ class DianDocument(models.Model):
                     'taxes': line.tax_ids.mapped('name'),
                 } for line in order.order_line.filtered(lambda l: not l.display_type)],
             },
+            'purchase_order_candidates': [] if order else self._ai_po_candidates().mapped('name'),
+            'purchase_order_match': order and self.ai_po_match and {
+                'how': dict(self._fields['ai_po_match'].selection)[self.ai_po_match],
+                'detail': self.ai_po_match_detail,
+            },
+            'vendor': self._ai_vendor().display_name,
+            'vendor_fiscal_position': self._ai_fiscal_position().display_name,
             'invoice': self.move_id.display_name,
             'vendor_responsibilities': self._ai_responsibilities(),
             'company_responsibilities': self.company_id.partner_id.dian_obligation_type_ids.mapped('dian_code'),
@@ -134,6 +141,12 @@ class DianDocument(models.Model):
             self._ai_to_exception(code, detail)
             return {'stop': True, 'reason': detail}
         order = self.purchase_id
+        if not order:
+            if self._ai_po_pending_decision():
+                raise UserError(_(
+                    'El proveedor tiene órdenes de compra abiertas: compáralas con la herramienta de buscar '
+                    'órdenes y asocia la que corresponda, o indica que ninguna corresponde, antes de crear la factura.'))
+            return self._ai_bill_vals(self._ai_create_bill_without_order())
         before = order.invoice_ids
         try:
             order.action_create_invoice()
@@ -146,6 +159,9 @@ class DianDocument(models.Model):
             raise UserError(_('Crear factura de la orden %s no generó una sola factura.', order.name))
         self.move_id = move
         self._ai_complete_bill(move)
+        return self._ai_bill_vals(move)
+
+    def _ai_bill_vals(self, move):
         return {
             'invoice': move.display_name,
             'invoice_id': move.id,
@@ -159,6 +175,39 @@ class DianDocument(models.Model):
             } for line in move.invoice_line_ids.filtered(lambda l: l.display_type == 'product')],
             'amount_total': move.amount_total,
         }
+
+    def _ai_create_bill_without_order(self):
+        """The company does not require an order for this vendor: one bill line per XML line.
+        Accounts and taxes come from the product, mapped by the fiscal position of the vendor."""
+        self.ensure_one()
+        lines = []
+        for xml_line in self.invoice_line_ids.sorted('line_number'):
+            quantity = xml_line.invoiced_quantity or 1.0
+            unit_price = xml_line.price_amount / (xml_line.base_quantity or 1.0)
+            gross = quantity * unit_price
+            discount = 0.0
+            if gross and xml_line.line_extension_amount < gross:
+                discount = (1 - xml_line.line_extension_amount / gross) * 100
+            lines.append(Command.create({
+                'product_id': self._ai_xml_line_product(xml_line).id,
+                'name': xml_line.description or xml_line.name,
+                'quantity': quantity,
+                'price_unit': unit_price,
+                'discount': discount,
+            }))
+        move = self.env['account.move'].create({
+            'move_type': 'in_invoice',
+            'company_id': self.company_id.id,
+            'partner_id': self._ai_vendor().id,
+            'currency_id': (self.currency_id or self.company_id.currency_id).id,
+            'invoice_line_ids': lines,
+        })
+        self.move_id = move
+        self._ai_complete_bill(move)
+        move.message_post(body=_(
+            'Agente de causación: factura creada desde el XML del documento %s, sin orden de '
+            'compra, según la política de la compañía.', self.name))
+        return move
 
     def _ai_to_exception(self, code, detail):
         self.ensure_one()
@@ -188,6 +237,55 @@ class DianDocument(models.Model):
             if payment_option:
                 vals['fe_payment_option_id'] = payment_option.id
         move.write(vals)
+        self._ai_apply_fiscal_position(move)
+
+    # ── Posición fiscal ──────────────────────────────────────────────────────
+
+    def _ai_fiscal_position(self, partner=None):
+        """Fiscal position of the vendor, as Odoo assigns it to a new bill."""
+        self.ensure_one()
+        partner = partner or self.move_id.partner_id or self._ai_vendor()
+        if not partner:
+            return self.env['account.fiscal.position']
+        return self.env['account.fiscal.position'].with_company(self.company_id)._get_fiscal_position(partner)
+
+    @staticmethod
+    def _ai_tax_allowed(tax, fiscal_position):
+        """Whether a tax can stay on a bill with this fiscal position, as Odoo maps them: it
+        is not replaced by the position, and it is domestic or belongs to this position."""
+        if not fiscal_position:
+            # Without a position there is no tax mapping to check against
+            return True
+        if tax.id in (fiscal_position.tax_map or {}):
+            return False
+        return not tax.fiscal_position_ids or tax.is_domestic or fiscal_position in tax.fiscal_position_ids
+
+    @staticmethod
+    def _ai_map_taxes(taxes, old_position, new_position):
+        """Taxes mapped by a fiscal position, back to the domestic ones, then mapped by another."""
+        domestic = taxes.browse()
+        for tax in taxes:
+            replaced = tax.original_tax_ids if old_position and old_position in tax.fiscal_position_ids else None
+            domestic |= replaced or tax
+        return new_position.map_tax(domestic) if new_position else domestic
+
+    def _ai_apply_fiscal_position(self, move):
+        """The bill takes the fiscal position of the vendor, not the one of the order, and its
+        taxes are mapped again with the tax mapping of that position."""
+        self.ensure_one()
+        position = self._ai_fiscal_position(move.partner_id)
+        previous = move.fiscal_position_id
+        if position == previous:
+            return
+        lines = move.invoice_line_ids.filtered(lambda line: line.display_type == 'product')
+        taxes = {line: line.tax_ids for line in lines}
+        move.fiscal_position_id = position
+        for line in lines:
+            line.tax_ids = self._ai_map_taxes(taxes[line], previous, position)
+        move.message_post(body=_(
+            'Agente de causación: se aplica la posición fiscal del proveedor (%(position)s) en lugar '
+            'de %(previous)s y se mapean de nuevo los impuestos de las líneas.',
+            position=position.display_name or _('ninguna'), previous=previous.display_name or _('ninguna')))
 
     # ── Cruce contra el XML ──────────────────────────────────────────────────
 
@@ -318,6 +416,7 @@ class DianDocument(models.Model):
             expected = product.supplier_taxes_id.filtered(lambda t: t.company_id == self.company_id)
             if fiscal_position:
                 expected = fiscal_position.map_tax(expected)
+            expected = expected.filtered(lambda tax: self._ai_tax_allowed(tax, fiscal_position))
             history = self.env['account.move.line'].search([
                 ('company_id', '=', self.company_id.id),
                 ('partner_id', '=', partner.id),
@@ -333,6 +432,8 @@ class DianDocument(models.Model):
                 'expected_by_configuration': [self._ai_serialize_tax(tax) for tax in expected],
                 'missing': (expected - line.tax_ids).mapped('name'),
                 'not_expected': (line.tax_ids - expected).mapped('name'),
+                'not_allowed_by_fiscal_position': line.tax_ids.filtered(
+                    lambda tax: not self._ai_tax_allowed(tax, fiscal_position)).mapped('name'),
                 'previous_invoices': [{
                     'invoice': previous.move_id.name,
                     'date': previous.date,
@@ -344,9 +445,13 @@ class DianDocument(models.Model):
         available = self.env['account.tax'].search([
             ('company_id', '=', self.company_id.id),
             ('type_tax_use', '=', 'purchase'),
-        ], limit=100)
+        ], limit=100).filtered(lambda tax: self._ai_tax_allowed(tax, fiscal_position))
         return {
             'fiscal_position': fiscal_position.name,
+            'fiscal_position_tax_mapping': [{
+                'tax': tax.name,
+                'replaces': tax.original_tax_ids.mapped('name'),
+            } for tax in fiscal_position.tax_ids],
             'vendor_responsibilities': self._ai_responsibilities(),
             'amount_untaxed': move.amount_untaxed,
             'amount_total': move.amount_total,
@@ -359,6 +464,8 @@ class DianDocument(models.Model):
     def _ai_tool_adjust_tax(self, line_id, tax_id, operation, reason, rule_id=0):
         """Add or remove a configured tax on a bill line. Odoo computes the amount."""
         self.ensure_one()
+        # Gemini sends the integers as decimals
+        line_id, tax_id, rule_id = int(line_id or 0), int(tax_id or 0), int(rule_id or 0)
         move = self.move_id
         if not move or move.state != 'draft':
             raise UserError(_('Solo se ajustan impuestos de la factura en borrador de este documento.'))
@@ -374,6 +481,14 @@ class DianDocument(models.Model):
             raise UserError(_('El impuesto %s no es un impuesto de compra de esta compañía.', tax_id))
         if operation not in ('add', 'remove'):
             raise UserError(_('La operación debe ser add o remove.'))
+        position = move.fiscal_position_id
+        if operation == 'add' and not self._ai_tax_allowed(tax, position):
+            replacement = position.map_tax(tax) if position else tax.browse()
+            raise UserError(_(
+                'El impuesto %(tax)s no corresponde a la posición fiscal %(position)s del proveedor%(hint)s.',
+                tax=tax.name, position=position.display_name or _('(ninguna)'),
+                hint=_(': según su mapeo de impuestos va %s', ', '.join(replacement.mapped('name')))
+                if replacement and replacement != tax else ''))
         rule = self.env['dian.ai.rule'].search([
             ('id', '=', rule_id),
             ('company_id', '=', self.company_id.id),
@@ -452,6 +567,27 @@ class DianDocument(models.Model):
                 _('Corregir responsabilidades del proveedor'),
                 _('Se propone actualizar %(partner)s con las responsabilidades del XML: %(xml)s',
                   partner=move.partner_id.name, xml=', '.join(responsibilities['xml'])))
+        if not self.purchase_id:
+            without_product = move.invoice_line_ids.filtered(
+                lambda line: line.display_type == 'product' and not line.product_id)
+            if without_product:
+                reasons.append(_(
+                    'Sin orden de compra, estas líneas no tienen producto (configure el código del '
+                    'proveedor en el producto o un producto por defecto en el contacto): %s',
+                    ', '.join(without_product.mapped('name'))))
+        position = self._ai_fiscal_position(move.partner_id)
+        if move.fiscal_position_id != position:
+            reasons.append(_(
+                'La posición fiscal de la factura (%(move)s) no es la del proveedor (%(partner)s).',
+                move=move.fiscal_position_id.display_name or _('ninguna'),
+                partner=position.display_name or _('ninguna')))
+        not_allowed = move.invoice_line_ids.filtered(lambda line: line.display_type == 'product').tax_ids.filtered(
+            lambda tax: not self._ai_tax_allowed(tax, move.fiscal_position_id))
+        if not_allowed:
+            reasons.append(_(
+                'Impuestos que no corresponden a la posición fiscal %(position)s según su mapeo: %(taxes)s',
+                position=move.fiscal_position_id.display_name or _('(ninguna)'),
+                taxes=', '.join(not_allowed.mapped('name'))))
         if confidence < config.confidence_threshold:
             reasons.append(_('La confianza del agente (%(confidence)s) no supera el umbral (%(threshold)s).',
                              confidence=confidence, threshold=config.confidence_threshold))

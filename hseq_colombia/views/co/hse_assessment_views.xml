@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_hse_standard_list" model="ir.ui.view">
+        <field name="name">hse.standard.list</field>
+        <field name="model">hse.standard</field>
+        <field name="arch" type="xml">
+            <list editable="bottom">
+                <field name="code"/>
+                <field name="name"/>
+                <field name="cycle"/>
+                <field name="group_name"/>
+                <field name="weight" sum="Total"/>
+                <field name="applies_7"/>
+                <field name="applies_21"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="action_hse_standard" model="ir.actions.act_window">
+        <field name="name">Estándares mínimos (Res. 0312)</field>
+        <field name="res_model">hse.standard</field>
+        <field name="view_mode">list</field>
+    </record>
+
+    <record id="view_hse_self_assessment_list" model="ir.ui.view">
+        <field name="name">hse.self.assessment.list</field>
+        <field name="model">hse.self.assessment</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="year" options="{'enable_formatting': false}"/>
+                <field name="date"/>
+                <field name="standard_group"/>
+                <field name="score"/>
+                <field name="valuation" widget="badge" decoration-danger="valuation == 'critical'"
+                       decoration-warning="valuation == 'moderate'" decoration-success="valuation == 'acceptable'"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_hse_self_assessment_form" model="ir.ui.view">
+        <field name="name">hse.self.assessment.form</field>
+        <field name="model">hse.self.assessment</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_generate_improvement_plan" string="Generar plan de mejoramiento" type="object"
+                            class="btn-primary" invisible="valuation == 'acceptable' or pending_count"/>
+                    <button name="action_add_to_annual_plan" string="Llevar al plan anual siguiente" type="object"
+                            invisible="pending_count"/>
+                    <button name="action_done" string="Cerrar autoevaluación" type="object" invisible="state != 'draft'"/>
+                    <button name="action_reopen" string="Reabrir" type="object" invisible="state != 'done'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="year" readonly="state == 'done'" options="{'enable_formatting': false}"/>
+                            <field name="date"/>
+                            <field name="responsible_id"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                        <group>
+                            <field name="worker_count" readonly="state == 'done'"/>
+                            <field name="risk_class" readonly="state == 'done'"/>
+                            <field name="standard_group" readonly="state == 'done'"/>
+                        </group>
+                        <group>
+                            <field name="score"/>
+                            <field name="valuation" widget="badge" decoration-danger="valuation == 'critical'"
+                                   decoration-warning="valuation == 'moderate'" decoration-success="valuation == 'acceptable'"/>
+                            <field name="valuation_note"/>
+                            <field name="pending_count"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Estándares" name="lines">
+                            <field name="line_ids" readonly="state == 'done'">
+                                <list editable="bottom" create="0" delete="0" limit="100"
+                                      decoration-danger="result == 'non_compliant'"
+                                      decoration-muted="excluded_by_group">
+                                    <field name="cycle" optional="hide"/>
+                                    <field name="code"/>
+                                    <field name="standard_id" column_invisible="1"/>
+                                    <field name="standard_name"/>
+                                    <field name="weight"/>
+                                    <field name="result" readonly="excluded_by_group"/>
+                                    <field name="score" sum="Puntaje"/>
+                                    <field name="justification" required="result == 'not_applicable'" optional="show"/>
+                                    <field name="observations" optional="hide"/>
+                                    <field name="attachment_ids" widget="many2many_binary" optional="hide"/>
+                                    <field name="action_id" optional="show"/>
+                                    <field name="excluded_by_group" column_invisible="1"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Plan de mejoramiento" name="actions">
+                            <field name="action_ids"/>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_hse_self_assessment" model="ir.actions.act_window">
+        <field name="name">Autoevaluación de estándares mínimos</field>
+        <field name="res_model">hse.self.assessment</field>
+        <field name="view_mode">list,form</field>
+    </record>
+</odoo>

@@ -1,0 +1,219 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="action_report_gf_report" model="ir.actions.report">
+        <field name="name">Informe gerencial</field>
+        <field name="model">gf.report</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">agente_financiero.report_gf_report</field>
+        <field name="report_file">agente_financiero.report_gf_report</field>
+        <field name="print_report_name">'%s - %s' % (object.name, object.company_id.name)</field>
+        <field name="binding_model_id" eval="False"/>
+    </record>
+
+    <template id="report_gf_report_zone">
+        <t t-set="zone_color" t-value="{'sana': '#2e9e4f', 'atencion': '#e0a800', 'riesgo': '#d63939'}.get(zone, '#adb5bd')"/>
+        <span t-attf-style="display:inline-block;padding:1px 8px;border-radius:8px;color:#fff;font-size:10px;background:{{zone_color}};"
+              t-esc="o._zone_label(zone)"/>
+    </template>
+
+    <template id="report_gf_report_bar">
+        <div style="background:#eef1f4;height:7px;width:100%;">
+            <div t-attf-style="background:{{color or '#3b6fb6'}};height:7px;width:{{width}}%;"/>
+        </div>
+    </template>
+
+    <template id="report_gf_report_comment">
+        <t t-set="comment" t-value="(o.comments or {}).get(section)"/>
+        <div t-if="comment" style="border-left:3px solid #3b6fb6;background:#f5f8fc;padding:6px 10px;margin:6px 0 4px 0;">
+            <span t-esc="comment" style="white-space:pre-line;"/>
+        </div>
+    </template>
+
+    <template id="report_gf_report_document">
+        <t t-call="web.external_layout">
+            <t t-set="data" t-value="o.data or {}"/>
+            <t t-set="symbol" t-value="o.company_id.currency_id.symbol or '$'"/>
+            <div class="page" style="font-size:11px;">
+                <h2 t-esc="o.name" style="margin-bottom:0;"/>
+                <div class="text-muted" style="margin-bottom:12px;">
+                    <span t-esc="o.company_id.name"/> · <span t-esc="o.period_label"/>
+                    · Generado por el Agente Financiero el <span t-field="o.create_date" t-options="{'widget': 'date'}"/>
+                    para <span t-esc="o.user_id.name"/>
+                </div>
+
+                <!-- Health score -->
+                <t t-set="ind" t-value="data.get('indicadores')"/>
+                <table t-if="ind" style="width:100%;margin-bottom:12px;">
+                    <tr>
+                        <td style="width:26%;vertical-align:middle;text-align:center;border:1px solid #dee2e6;padding:8px;">
+                            <div class="text-muted">Salud financiera</div>
+                            <div style="font-size:28px;font-weight:bold;"><span t-esc="'%g' % (ind.get('puntaje_salud') or 0)"/>/100</div>
+                            <t t-call="agente_financiero.report_gf_report_zone"><t t-set="zone" t-value="ind.get('zona_salud')"/></t>
+                        </td>
+                        <td style="padding-left:14px;vertical-align:middle;">
+                            <table style="width:100%;">
+                                <tr t-foreach="ind.get('categorias', [])" t-as="cat">
+                                    <td style="width:32%;padding:2px 0;" t-esc="cat['name']"/>
+                                    <td style="width:48%;padding:2px 6px;">
+                                        <t t-call="agente_financiero.report_gf_report_bar">
+                                            <t t-set="width" t-value="max(0, min(100, cat['score'] or 0))"/>
+                                            <t t-set="color" t-value="{'sana': '#2e9e4f', 'atencion': '#e0a800', 'riesgo': '#d63939'}.get(cat['zone'])"/>
+                                        </t>
+                                    </td>
+                                    <td style="text-align:right;" t-esc="'%g' % (cat['score'] or 0)"/>
+                                </tr>
+                            </table>
+                        </td>
+                    </tr>
+                </table>
+
+                <div t-if="o.summary" style="margin-bottom:12px;">
+                    <h4>Resumen ejecutivo</h4>
+                    <div t-esc="o.summary" style="white-space:pre-line;"/>
+                </div>
+
+                <t t-foreach="o._section_list()" t-as="sec">
+                    <t t-set="section" t-value="sec[0]"/>
+
+                    <div t-if="section == 'indicadores' and ind" style="page-break-inside:auto;margin-bottom:12px;">
+                        <h4 t-esc="sec[1]"/>
+                        <t t-call="agente_financiero.report_gf_report_comment"/>
+                        <table class="table table-sm" style="font-size:10px;width:100%;">
+                            <thead>
+                                <tr><th>Indicador</th><th>Valor</th><th>Zona</th><th>Mes anterior</th><th>Año anterior</th><th>Meta</th><th>Qué significa</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr t-foreach="[r for r in ind.get('indicadores', []) if r.get('zone') != 'sin_dato']" t-as="kpi" style="page-break-inside:avoid;">
+                                    <td><b t-esc="kpi['name']"/><br/><span class="text-muted" t-esc="kpi['category_name']"/></td>
+                                    <td t-esc="kpi['value_fmt']"/>
+                                    <td><t t-call="agente_financiero.report_gf_report_zone"><t t-set="zone" t-value="kpi['zone']"/></t></td>
+                                    <td t-esc="kpi['prev_fmt']"/>
+                                    <td t-esc="kpi['ly_fmt']"/>
+                                    <td t-esc="kpi['target_fmt']"/>
+                                    <td>
+                                        <span t-esc="kpi['simple_text']"/>
+                                        <div t-if="kpi.get('accion_sugerida')" style="color:#d63939;" t-esc="kpi['accion_sugerida']"/>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <t t-set="res" t-value="data.get('resultados')"/>
+                    <div t-if="section == 'resultados' and res" style="margin-bottom:12px;">
+                        <h4 t-esc="sec[1]"/>
+                        <t t-call="agente_financiero.report_gf_report_comment"/>
+                        <t t-set="values" t-value="[line['actual'] for line in res.get('lineas', [])]"/>
+                        <table class="table table-sm" style="font-size:10px;width:100%;">
+                            <thead>
+                                <tr><th>Concepto</th><th class="text-end">Período</th><th style="width:22%;"/><th class="text-end">Período anterior</th><th class="text-end">Año anterior</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr t-foreach="res.get('lineas', [])" t-as="line"
+                                    t-att-style="'font-weight:bold;' if line['variable'] in ('utilidad_bruta', 'utilidad_operacional', 'ebitda', 'utilidad_neta') else ''">
+                                    <td t-esc="line['concepto']"/>
+                                    <td class="text-end" style="white-space:nowrap;" t-esc="o._fmt(line['actual'])"/>
+                                    <td>
+                                        <t t-call="agente_financiero.report_gf_report_bar">
+                                            <t t-set="width" t-value="o._bar_width(line['actual'], values)"/>
+                                            <t t-set="color" t-value="'#d63939' if (line['actual'] or 0) &lt; 0 else '#3b6fb6'"/>
+                                        </t>
+                                    </td>
+                                    <td class="text-end" style="white-space:nowrap;" t-esc="o._fmt(line['periodo_anterior'])"/>
+                                    <td class="text-end" style="white-space:nowrap;" t-esc="o._fmt(line['anio_anterior'])"/>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <t t-set="bal" t-value="data.get('balance')"/>
+                    <div t-if="section == 'balance' and bal" style="margin-bottom:12px;page-break-inside:avoid;">
+                        <h4><t t-esc="sec[1]"/> al <t t-esc="o._date_label(bal.get('fecha'))"/></h4>
+                        <t t-call="agente_financiero.report_gf_report_comment"/>
+                        <table class="table table-sm" style="font-size:10px;width:100%;">
+                            <tbody>
+                                <t t-foreach="(bal.get('grupos') or {}).items()" t-as="group">
+                                    <tr style="background:#f1f3f5;font-weight:bold;">
+                                        <td colspan="2" t-esc="group[0].replace('_', ' ').capitalize()"/>
+                                    </tr>
+                                    <tr t-foreach="group[1]" t-as="item">
+                                        <td style="padding-left:16px;" t-esc="item['rubro']"/>
+                                        <td class="text-end" style="white-space:nowrap;" t-esc="item['fmt']"/>
+                                    </tr>
+                                </t>
+                                <tr t-foreach="(bal.get('totales_fmt') or {}).items()" t-as="total" style="font-weight:bold;">
+                                    <td t-esc="'Total ' + total[0].replace('_', ' ')"/>
+                                    <td class="text-end" style="white-space:nowrap;" t-esc="total[1]"/>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <t t-set="cash" t-value="data.get('flujo_caja')"/>
+                    <div t-if="section == 'flujo_caja' and cash" style="margin-bottom:12px;page-break-inside:avoid;">
+                        <h4 t-esc="sec[1]"/>
+                        <t t-call="agente_financiero.report_gf_report_comment"/>
+                        <t t-set="values" t-value="[w['closing'] for w in cash.get('weeks', [])]"/>
+                        <table class="table table-sm" style="font-size:10px;width:100%;">
+                            <thead>
+                                <tr><th>Semana</th><th class="text-end">Saldo inicial</th><th class="text-end">Entradas</th><th class="text-end">Salidas</th><th class="text-end">Saldo final</th><th style="width:20%;"/></tr>
+                            </thead>
+                            <tbody>
+                                <tr t-foreach="cash.get('weeks', [])" t-as="week" t-att-style="'color:#d63939;' if week.get('below_min') else ''">
+                                    <td t-esc="week['label']"/>
+                                    <td class="text-end" style="white-space:nowrap;" t-esc="o._fmt(week['opening'])"/>
+                                    <td class="text-end" style="white-space:nowrap;" t-esc="o._fmt(week['inflows'])"/>
+                                    <td class="text-end" style="white-space:nowrap;" t-esc="o._fmt(week['outflows'])"/>
+                                    <td class="text-end" style="white-space:nowrap;" t-esc="o._fmt(week['closing'])"/>
+                                    <td>
+                                        <t t-call="agente_financiero.report_gf_report_bar">
+                                            <t t-set="width" t-value="o._bar_width(week['closing'], values)"/>
+                                            <t t-set="color" t-value="'#d63939' if week.get('below_min') or (week['closing'] or 0) &lt; 0 else '#2e9e4f'"/>
+                                        </t>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div t-if="section == 'recomendaciones' and (o.recommendations or (ind and ind.get('recomendaciones')))" style="margin-bottom:12px;page-break-inside:avoid;">
+                        <h4 t-esc="sec[1]"/>
+                        <ol t-if="o.recommendations">
+                            <li t-foreach="o.recommendations" t-as="rec" t-esc="rec" style="margin-bottom:3px;"/>
+                        </ol>
+                        <t t-if="ind and ind.get('recomendaciones')">
+                            <div class="text-muted" style="margin-top:6px;">Señales del motor financiero</div>
+                            <table class="table table-sm" style="font-size:10px;width:100%;">
+                                <tr t-foreach="ind['recomendaciones']" t-as="rec">
+                                    <td style="width:12%;"><t t-call="agente_financiero.report_gf_report_zone"><t t-set="zone" t-value="rec.get('zone')"/></t></td>
+                                    <td><b t-esc="rec.get('title')"/><br/><span t-esc="rec.get('text')"/></td>
+                                    <td class="text-end" style="width:16%;" t-esc="rec.get('impact_fmt')"/>
+                                </tr>
+                            </table>
+                        </t>
+                    </div>
+                </t>
+
+                <t t-set="warnings" t-value="sorted(set(sum([(data.get(k) or {}).get('avisos_calidad_datos') or [] for k in ('indicadores', 'resultados')], [])))"/>
+                <div t-if="warnings" class="text-muted" style="font-size:9px;margin-top:10px;">
+                    <b>Calidad del dato:</b>
+                    <ul><li t-foreach="warnings" t-as="warning" t-esc="warning"/></ul>
+                </div>
+                <div class="text-muted" style="font-size:9px;margin-top:6px;">
+                    Las cifras las calcula Odoo con la contabilidad de la compañía; los comentarios los escribió el Agente Financiero
+                    y su validador comprobó que cada cifra del texto viene de esos cálculos. Es una sugerencia para la gerencia, no una decisión.
+                </div>
+            </div>
+        </t>
+    </template>
+
+    <template id="report_gf_report">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <t t-call="agente_financiero.report_gf_report_document" t-lang="o.user_id.lang"/>
+            </t>
+        </t>
+    </template>
+
+</odoo>

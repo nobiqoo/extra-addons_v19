@@ -21,6 +21,7 @@ class HrLeaveType(models.Model):
     _description = 'Categoría de Ausencias'
     _order = 'name'
 
+    name = fields.Char(string='Nombre de concepto')
     category_type = fields.Selection(
         string='Tipo', selection=CATEGORY_TYPE, required=True)
 

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="hseq_holiday_view_list" model="ir.ui.view">
+        <field name="name">hseq.holiday.list</field>
+        <field name="model">hseq.holiday</field>
+        <field name="arch" type="xml">
+            <list editable="bottom">
+                <header>
+                    <button name="%(hseq_holiday_generate_action)d" type="action" string="Generar festivos de un año"
+                            class="btn-primary" display="always"/>
+                </header>
+                <field name="date"/>
+                <field name="name"/>
+                <field name="year" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="hseq_holiday_view_search" model="ir.ui.view">
+        <field name="name">hseq.holiday.search</field>
+        <field name="model">hseq.holiday</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="year"/>
+                <group>
+                    <filter name="group_year" string="Año" context="{'group_by': 'year'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="hseq_holiday_action" model="ir.actions.act_window">
+        <field name="name">Festivos (calendario hábil)</field>
+        <field name="res_model">hseq.holiday</field>
+        <field name="view_mode">list</field>
+        <field name="context">{'search_default_group_year': 1}</field>
+    </record>
+
+    <menuitem id="menu_hseq_holiday" action="hseq_holiday_action"
+              parent="menu_hseq_config" sequence="50"/>
+</odoo>

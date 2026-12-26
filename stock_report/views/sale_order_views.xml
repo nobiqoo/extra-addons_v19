@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_order_form_reservation_reminder" model="ir.ui.view">
+        <field name="name">sale.order.form.reservation.reminder</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_order_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//button[@id='quotation_send']" position="after">
+                <button string="Avisar reserva" name="action_reservation_reminder_send" type="object"
+                        invisible="state != 'sale' or delivery_status in (False, 'full')"
+                        help="Enviar al cliente y al asesor el correo con los productos reservados del pedido"/>
+            </xpath>
+            <xpath expr="//group[@name='sale_shipping']" position="inside">
+                <field name="delivery_status" invisible="1"/>
+                <field name="reservation_reminder_date" invisible="not reservation_reminder_date"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

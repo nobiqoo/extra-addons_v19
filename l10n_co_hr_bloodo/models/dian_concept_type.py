@@ -1,12 +1,14 @@
 # -*- coding: utf-8 -*-
 
 from odoo import api, fields, models, _
-from odoo.fields import Domain
 
 
 class DianConceptType(models.Model):
     _name = 'dian.concept.type'
     _description = 'Tipo concepto DIAN'
+    # En v19 name_search ya no usa _name_search: busca en display_name con estos
+    # campos, para encontrar por código DIAN además del nombre.
+    _rec_names_search = ['dian_code', 'name']
 
     name = fields.Char('Nombre')
     dian_code = fields.Char('Código DIAN')
@@ -32,14 +34,3 @@ class DianConceptType(models.Model):
                 record.dian_code or '',
                 record.name)
             record.display_name = name
-
-    @api.model
-    def _name_search(self, name, domain=None, operator='ilike',
-                     limit=None, order=None):
-        domain = domain or []
-        if operator != 'ilike' and not (name or '').strip():
-            domain = []
-        else:
-            domain = Domain.AND([['|', ('name', operator, name),
-                                      ('dian_code', '=ilike', name)], domain])
-        return self._search(domain, limit=limit, order=order)

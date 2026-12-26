@@ -188,6 +188,84 @@ class TestMailTracking(TransactionCase, MockSmtplibCase):
         self.assertEqual(tracking_email.error_type, "no_recipient")
         self.assertFalse(self.recipient.email_bounced)
 
+    def _post_to_recipient(self):
+        with self.mock_smtplib_connection():
+            return self.recipient.with_context(mail_notify_force_send=True).message_post(
+                body="Test retry",
+                message_type="comment",
+                subtype_xmlid="mail.mt_comment",
+                partner_ids=self.recipient.ids,
+                author_id=self.sender.id,
+            )
+
+    def _retry(self, message):
+        with self.mock_smtplib_connection(), self.enter_registry_test_mode():
+            result = message.action_retry_failed()
+            self.env.cr.postcommit.run()
+        return result
+
+    def test_retry_failed_without_email(self):
+        self.recipient.email = False
+        message = self._post_to_recipient()
+        self.assertTrue(message.mail_tracking_needs_action)
+        result = self._retry(message)
+        self.assertFalse(result["done"])
+        self.assertIn("Test recipient", result["message"])
+        self.assertTrue(message.mail_tracking_needs_action)
+        # Once the contact has an email the message goes out to that recipient
+        self.recipient.email = "recipient@example.com"
+        result = self._retry(message)
+        self.assertTrue(result["done"], result)
+        self.assertFalse(message.mail_tracking_needs_action)
+        notification = message.notification_ids.filtered(
+            lambda x: x.res_partner_id == self.recipient
+        )
+        self.assertEqual(len(notification), 1)
+        self.assertEqual(notification.notification_status, "sent")
+        # Nobody left to retry
+        self.assertFalse(message._get_last_failed_trackings())
+        self.assertFalse(self._retry(message)["done"])
+
+    def test_retry_failed_smtp_error(self):
+        with patch(mock_send_email) as mock_func:
+            mock_func.side_effect = Warning("Test error")
+            message = self._post_to_recipient()
+        self.assertTrue(message.mail_tracking_needs_action)
+        result = self._retry(message)
+        self.assertTrue(result["done"], result)
+        self.assertEqual(message.notification_ids.notification_status, "sent")
+        self.assertFalse(message.mail_tracking_needs_action)
+
+    def test_retry_failed_reuses_email_in_exception(self):
+        mail, tracking = self.mail_send(self.recipient.email)
+        mail = self.env["mail.mail"].create(
+            {
+                "mail_message_id": tracking.mail_message_id.id,
+                "recipient_ids": [Command.link(self.recipient.id)],
+                "body_html": "<p>Test</p>",
+                "state": "exception",
+                "auto_delete": False,
+            }
+        )
+        tracking.write(
+            {"mail_id": mail.id, "partner_id": self.recipient.id, "state": "error"}
+        )
+        message = tracking.mail_message_id
+        mails_before = message.mail_ids
+        result = self._retry(message)
+        self.assertTrue(result["done"], result)
+        self.assertEqual(mail.state, "sent")
+        # No extra email is created for the same recipient
+        self.assertEqual(message.mail_ids, mails_before)
+
+    def test_retry_failed_only_internal_users(self):
+        portal = mail_new_test_user(
+            self.env, login="portal_retry", groups="base.group_portal"
+        )
+        message = self._post_to_recipient()
+        with self.assertRaises(AccessError):
+            message.with_user(portal).action_retry_failed()
+
     def test_message_post_show_aliases(self):
         # Create message with show aliases setup
         self.env.company.mail_tracking_show_aliases = True

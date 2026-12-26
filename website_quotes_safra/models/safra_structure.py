@@ -556,7 +556,7 @@ class SafraStructureRule(models.Model):
 
     def _ctx_limites(self, width, height, peso_tela=0.0, grosor_tela=0.0,
                      peso_perfil=0.0, factor=1.0, torque=0.0, carga_motor=0.0,
-                     motor_elegido=False, motor_nombre=''):
+                     motor_elegido=False, motor_nombre='', espacio_util=0.0):
         """Variables de las fórmulas de alto y peso máximo en esta fila (las
         de la tabla de Ajustes › Tubo: alto y peso máximo). Un dato del
         maestro sin digitar llega vacío (False), no 0.
@@ -568,14 +568,15 @@ class SafraStructureRule(models.Model):
         const = self._constantes()
         carga = self._carga_y_origen(torque, carga_motor, motor_elegido, motor_nombre)[0]
         return {'ancho': width or 0.0, 'alto': height or 0.0, 'peso_tela': _num(peso_tela),
-                'grosor_tela': _num(grosor_tela), 'peso_perfil': _num(peso_perfil),
+                'grosor_tela': _num(grosor_tela), 'espacio_util': _num(espacio_util),
+                'peso_perfil': _num(peso_perfil),
                 'factor': factor or 1.0, 'espacio_eje_techo': _num(const['espacio']),
                 'diametro_tubo': _num(const['diametro']), 'carga_maxima': _num(carga),
                 'pi': math.pi}
 
     def compute_limits(self, width, height, peso_tela=0.0, grosor_tela=0.0,
                        peso_perfil=0.0, factor=1.0, torque=0.0, carga_motor=0.0,
-                       motor_elegido=False, motor_nombre=''):
+                       motor_elegido=False, motor_nombre='', espacio_util=0.0):
         """Fórmulas de alto/peso máximo de las hojas 3/4 del Excel.
 
         Revisión 30-oct: las fórmulas (alto máximo por espacio, por carga,
@@ -591,7 +592,7 @@ class SafraStructureRule(models.Model):
         """
         self.ensure_one()
         ctx = self._ctx_limites(width, height, peso_tela, grosor_tela, peso_perfil, factor,
-                                torque, carga_motor, motor_elegido, motor_nombre)
+                                torque, carga_motor, motor_elegido, motor_nombre, espacio_util)
         carga = ctx['carga_maxima']
         origen = self._carga_y_origen(torque, carga_motor, motor_elegido, motor_nombre)[1]
         alto_espacio = self._formula_tubo('safra.formula.tubo_alto_espacio', ctx)

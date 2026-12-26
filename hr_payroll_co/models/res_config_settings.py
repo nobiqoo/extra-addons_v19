@@ -166,6 +166,10 @@ class ResConfigSettings(models.TransientModel):
         readonly=False
     )
 
+    apply_pension_reform = fields.Boolean(
+        string="Aplicar reforma pensional",
+        config_parameter='hr_payroll_co.apply_pension_reform',
+        default=False)
     public_pension_administrator = fields.Many2one(
         'res.partner',
         string='Administrador público de pensiones',

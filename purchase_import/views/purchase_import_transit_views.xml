@@ -1,0 +1,158 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_purchase_import_transit_line_list" model="ir.ui.view">
+        <field name="name">purchase.import.transit.line.list</field>
+        <field name="model">purchase.import.transit.line</field>
+        <field name="arch" type="xml">
+            <list string="Mercancía en tránsito" create="0" delete="0"
+                decoration-muted="state == 'cancel'" decoration-success="state == 'released'"
+                decoration-warning="state == 'partial'">
+                <field name="company_currency_id" column_invisible="1" />
+                <field name="line_type" optional="hide" />
+                <field name="import_id" optional="hide" />
+                <field name="purchase_id" />
+                <field name="product_id" />
+                <field name="invoice_id" />
+                <field name="picking_id" optional="hide" />
+                <field name="zf_transfer_id" optional="hide" />
+                <field name="date" optional="hide" />
+                <field name="partner_id" optional="hide" />
+                <field name="quantity" sum="1" />
+                <field name="product_uom_id" optional="hide" />
+                <field name="price_unit" optional="hide" />
+                <field name="amount" sum="1" />
+                <field name="qty_released" sum="1" />
+                <field name="amount_released" sum="1" />
+                <field name="qty_pending" sum="1" />
+                <field name="amount_pending" sum="1" />
+                <field name="policy" optional="hide" />
+                <field name="state" widget="badge" decoration-info="state == 'transit'"
+                    decoration-warning="state == 'partial'" decoration-success="state == 'released'" />
+                <button name="action_open_move" type="object" icon="fa-book" title="Asiento de tránsito"
+                    invisible="not move_id" />
+                <field name="move_id" column_invisible="1" />
+                <button name="action_open_releases" type="object" icon="fa-truck" title="Liberaciones"
+                    invisible="not release_ids" />
+                <field name="release_ids" column_invisible="1" />
+            </list>
+        </field>
+    </record>
+
+    <record id="view_purchase_import_transit_line_form" model="ir.ui.view">
+        <field name="name">purchase.import.transit.line.form</field>
+        <field name="model">purchase.import.transit.line</field>
+        <field name="arch" type="xml">
+            <form string="Línea de tránsito" create="0" edit="0" delete="0">
+                <header>
+                    <field name="state" widget="statusbar" statusbar_visible="transit,partial,released" />
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="company_currency_id" invisible="1" />
+                            <field name="line_type" />
+                            <field name="cost_type" invisible="line_type != 'cost'" />
+                            <field name="import_id" />
+                            <field name="purchase_id" />
+                            <field name="purchase_line_id" />
+                            <field name="invoice_id" />
+                            <field name="invoice_line_id" />
+                            <field name="picking_id" invisible="not picking_id" />
+                            <field name="zf_transfer_id" invisible="not zf_transfer_id" />
+                            <field name="partner_id" />
+                            <field name="product_id" />
+                        </group>
+                        <group>
+                            <field name="quantity" invisible="line_type == 'cost'" />
+                            <field name="product_uom_id" invisible="line_type == 'cost'" />
+                            <field name="price_unit" invisible="line_type == 'cost'" />
+                            <field name="amount" />
+                            <field name="qty_released" invisible="line_type == 'cost'" />
+                            <field name="amount_released" />
+                            <field name="qty_pending" invisible="line_type == 'cost'" />
+                            <field name="amount_pending" />
+                        </group>
+                        <group string="Contabilidad">
+                            <field name="policy" />
+                            <field name="transit_account_id" />
+                            <field name="valuation_account_id" invisible="line_type == 'cost'" />
+                            <field name="journal_id" />
+                            <field name="move_id" />
+                            <field name="date" />
+                            <field name="cancel_date" invisible="not cancelled" />
+                            <field name="cancelled" invisible="1" />
+                        </group>
+                    </group>
+                    <field name="release_ids" readonly="1">
+                        <list>
+                            <field name="company_currency_id" column_invisible="1" />
+                            <field name="date" />
+                            <field name="release_type" />
+                            <field name="picking_id" />
+                            <field name="refund_id" optional="show" />
+                            <field name="invoice_id" optional="show" />
+                            <field name="landed_cost_id" optional="show" />
+                            <field name="quantity" sum="1" />
+                            <field name="amount" sum="1" />
+                            <field name="move_id" />
+                        </list>
+                    </field>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_purchase_import_transit_line_search" model="ir.ui.view">
+        <field name="name">purchase.import.transit.line.search</field>
+        <field name="model">purchase.import.transit.line</field>
+        <field name="arch" type="xml">
+            <search string="Mercancía en tránsito">
+                <field name="import_id" />
+                <field name="purchase_id" />
+                <field name="product_id" />
+                <field name="invoice_id" />
+                <field name="partner_id" />
+                <filter name="pending" string="Con saldo" domain="[('state', 'in', ('transit', 'partial'))]" />
+                <filter name="goods" string="Mercancía" domain="[('line_type', '=', 'goods')]" />
+                <filter name="received" string="Recibido sin factura" domain="[('line_type', '=', 'received')]" />
+                <filter name="costs" string="Gastos" domain="[('line_type', '=', 'cost')]" />
+                <group>
+                    <filter name="group_import" string="Importación" context="{'group_by': 'import_id'}" />
+                    <filter name="group_purchase" string="Orden de compra" context="{'group_by': 'purchase_id'}" />
+                    <filter name="group_product" string="Producto" context="{'group_by': 'product_id'}" />
+                    <filter name="group_invoice" string="Factura" context="{'group_by': 'invoice_id'}" />
+                    <filter name="group_state" string="Estado" context="{'group_by': 'state'}" />
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_purchase_import_transit_line" model="ir.actions.act_window">
+        <field name="name">Mercancía en tránsito</field>
+        <field name="res_model">purchase.import.transit.line</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_pending': 1, 'search_default_group_import': 1}</field>
+    </record>
+
+    <record id="view_purchase_import_transit_release_list" model="ir.ui.view">
+        <field name="name">purchase.import.transit.release.list</field>
+        <field name="model">purchase.import.transit.release</field>
+        <field name="arch" type="xml">
+            <list string="Liberaciones" create="0" edit="0" delete="0">
+                <field name="company_currency_id" column_invisible="1" />
+                <field name="date" />
+                <field name="import_id" />
+                <field name="transit_line_id" />
+                <field name="release_type" />
+                <field name="picking_id" />
+                <field name="zf_transfer_id" optional="show" />
+                <field name="refund_id" optional="hide" />
+                <field name="invoice_id" optional="hide" />
+                <field name="landed_cost_id" optional="show" />
+                <field name="quantity" sum="1" />
+                <field name="amount" sum="1" />
+                <field name="move_id" />
+            </list>
+        </field>
+    </record>
+</odoo>

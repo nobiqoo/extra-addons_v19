@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="account_loan_disbursement_wizard_view_form" model="ir.ui.view">
+        <field name="name">account.loan.disbursement.wizard.form</field>
+        <field name="model">account.loan.disbursement.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Causar desembolso">
+                <field name="currency_id" invisible="1"/>
+                <field name="company_id" invisible="1"/>
+                <group>
+                    <group>
+                        <field name="loan_id"/>
+                        <field name="partner_id"/>
+                        <field name="amount_borrowed"/>
+                    </group>
+                    <group>
+                        <field name="date"/>
+                        <field name="journal_id" options="{'no_create': True}"/>
+                    </group>
+                </group>
+                <separator string="Descuentos del banco (opcional, IVA incluido en el valor)"/>
+                <field name="line_ids">
+                    <list editable="bottom">
+                        <field name="company_id" column_invisible="1"/>
+                        <field name="currency_id" column_invisible="1"/>
+                        <field name="charge_type_id" options="{'no_create': True}"
+                               domain="[('apply_on', 'in', ('disbursement', 'both')), ('company_id', '=', parent.company_id)]"/>
+                        <field name="account_id" options="{'no_create': True}"
+                               domain="[('company_ids', 'parent_of', parent.company_id)]"/>
+                        <field name="name"/>
+                        <field name="amount" sum="Total"/>
+                    </list>
+                </field>
+                <group class="oe_subtotal_footer">
+                    <field name="total_discounts"/>
+                    <field name="net_amount" class="oe_subtotal_footer_separator"/>
+                </group>
+                <footer>
+                    <button name="action_post" string="Causar" type="object" class="btn-primary" data-hotkey="q"/>
+                    <button string="Descartar" class="btn-secondary" special="cancel" data-hotkey="x"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>

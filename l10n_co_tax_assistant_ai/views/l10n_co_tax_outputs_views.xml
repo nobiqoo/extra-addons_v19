@@ -1,0 +1,201 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- Declaración: papeles de trabajo, anexo y comparación con el PDF oficial -->
+    <record id="view_l10n_co_tax_return_form_outputs" model="ir.ui.view">
+        <field name="name">l10n_co.tax.return.form.outputs</field>
+        <field name="model">l10n_co.tax.return</field>
+        <field name="inherit_id" ref="view_l10n_co_tax_return_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header/button[@name='action_draft_pdf']" position="after">
+                <button name="action_export_workpapers" type="object" string="Papeles de trabajo" icon="fa-file-excel-o"
+                    invisible="not line_ids" help="Excel para rehacer cada cifra del borrador sin entrar a Odoo."/>
+                <button name="action_export_annex" type="object" string="Anexo de observaciones" icon="fa-list-alt"
+                    invisible="not observation_ids" help="PDF y Excel con cada observación y su efecto por renglón."/>
+                <button name="action_compare_filed_pdf" type="object" string="Comparar con el PDF oficial" icon="fa-search"
+                    invisible="state != 'filed' or not official_pdf"
+                    help="El agente lee el formulario presentado y lo compara renglón por renglón con el borrador aprobado."/>
+            </xpath>
+            <xpath expr="//field[@name='official_pdf_name']" position="after">
+                <field name="filing_check_state" invisible="state != 'filed'"/>
+                <field name="filing_check_note" invisible="not filing_check_note"/>
+            </xpath>
+            <xpath expr="//div[hasclass('alert-danger')]" position="before">
+                <div class="alert alert-danger mb-0" role="alert" invisible="filing_check_state != 'diff'">
+                    El formulario presentado no coincide con el borrador aprobado: vea las observaciones de transcripción.
+                </div>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Municipio: aprender y preguntar al estatuto -->
+    <record id="view_l10n_co_tax_municipality_form_statute" model="ir.ui.view">
+        <field name="name">l10n_co.tax.municipality.form.statute</field>
+        <field name="model">l10n_co.tax.municipality</field>
+        <field name="inherit_id" ref="view_l10n_co_tax_municipality_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet" position="before">
+                <header>
+                    <button name="action_learn_statute" type="object" string="Aprender del estatuto" class="btn-primary" icon="fa-magic"
+                        groups="account.group_account_manager"
+                        help="Cargue el estatuto, sus acuerdos o el calendario: el agente propone la configuración con el artículo de cada valor."/>
+                    <button name="action_ask_statute" type="object" string="Preguntar al estatuto" icon="fa-question-circle"
+                        invisible="not statute_attachment_ids"/>
+                </header>
+            </xpath>
+            <xpath expr="//page[@name='note']" position="before">
+                <page string="Estatuto" name="statute">
+                    <field name="statute_attachment_ids" widget="many2many_binary"/>
+                    <group>
+                        <field name="learning_notes" readonly="1" invisible="not learning_notes"/>
+                    </group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_l10n_co_tax_statute_proposal_list" model="ir.ui.view">
+        <field name="name">l10n_co.tax.statute.proposal.list</field>
+        <field name="model">l10n_co.tax.statute.proposal</field>
+        <field name="arch" type="xml">
+            <list create="0">
+                <field name="name"/>
+                <field name="city_id"/>
+                <field name="date_from"/>
+                <field name="norm"/>
+                <field name="state" widget="badge" decoration-success="state == 'approved'" decoration-info="state == 'draft'"/>
+                <field name="create_date" string="Fecha"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_l10n_co_tax_statute_proposal_form" model="ir.ui.view">
+        <field name="name">l10n_co.tax.statute.proposal.form</field>
+        <field name="model">l10n_co.tax.statute.proposal</field>
+        <field name="arch" type="xml">
+            <form create="0">
+                <header>
+                    <button name="action_approve" type="object" string="Aprobar y crear la versión" class="btn-primary"
+                        invisible="state != 'draft'" groups="account.group_account_manager"
+                        confirm="Se creará una versión nueva del municipio con los valores marcados en Aplicar."/>
+                    <button name="action_cancel" type="object" string="Descartar" invisible="state != 'draft'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="city_id" readonly="1"/>
+                            <field name="date_from" readonly="state != 'draft'"/>
+                            <field name="norm" readonly="state != 'draft'"/>
+                        </group>
+                        <group>
+                            <field name="municipality_id" readonly="1"/>
+                            <field name="new_municipality_id" invisible="not new_municipality_id"/>
+                            <field name="approved_by" invisible="not approved_by"/>
+                        </group>
+                    </group>
+                    <p class="text-muted">
+                        Nada se aplica hasta aprobar. Revise cada valor con su artículo y página, corrija la columna
+                        "a aplicar" si hace falta y desmarque lo que no quiera aplicar. Las correcciones quedan como criterio
+                        del municipio para el agente.
+                    </p>
+                    <notebook>
+                        <page string="Valores" name="values">
+                            <field name="line_ids" readonly="state != 'draft'">
+                                <list editable="bottom" create="0" decoration-muted="not apply">
+                                    <field name="apply"/>
+                                    <field name="field_name" readonly="1"/>
+                                    <field name="current_value" readonly="1"/>
+                                    <field name="value_ai"/>
+                                    <field name="value"/>
+                                    <field name="article" readonly="1"/>
+                                    <field name="page" readonly="1"/>
+                                    <field name="confidence" widget="percentage" readonly="1"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Tarifas por actividad" name="activities">
+                            <field name="activity_ids" readonly="state != 'draft'">
+                                <list editable="bottom" create="0" decoration-muted="not apply" decoration-danger="not classification_id">
+                                    <field name="apply"/>
+                                    <field name="ciiu_code" readonly="1"/>
+                                    <field name="classification_id" options="{'no_create': True}"/>
+                                    <field name="description" readonly="1"/>
+                                    <field name="local_code"/>
+                                    <field name="current_rate" readonly="1"/>
+                                    <field name="rate_ai"/>
+                                    <field name="rate_per_mil"/>
+                                    <field name="article" readonly="1"/>
+                                    <field name="page" readonly="1"/>
+                                    <field name="confidence" widget="percentage" readonly="1"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Resumen y preguntas abiertas" name="summary">
+                            <group>
+                                <field name="summary" readonly="1"/>
+                                <field name="open_questions" readonly="1"/>
+                            </group>
+                        </page>
+                        <page string="Documentos" name="documents">
+                            <field name="attachment_ids" widget="many2many_binary" readonly="1"/>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_l10n_co_tax_statute_proposal" model="ir.actions.act_window">
+        <field name="name">Propuestas desde estatutos</field>
+        <field name="res_model">l10n_co.tax.statute.proposal</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <record id="view_l10n_co_tax_statute_learn_wizard_form" model="ir.ui.view">
+        <field name="name">l10n_co.tax.statute.learn.wizard.form</field>
+        <field name="model">l10n_co.tax.statute.learn.wizard</field>
+        <field name="arch" type="xml">
+            <form>
+                <p class="text-muted">
+                    Adjunte el estatuto tributario del municipio y, si los hay, los acuerdos que lo modifican y la resolución
+                    de calendario. El agente propone tarifas por actividad, periodicidad, bases de ReteICA, avisos, bomberil,
+                    anticipo y descuentos, citando el artículo y la página.
+                </p>
+                <group>
+                    <field name="city_id" options="{'no_create': True}"/>
+                    <field name="municipality_id" options="{'no_create': True}"/>
+                    <field name="date_from"/>
+                    <field name="norm"/>
+                    <field name="attachment_ids" widget="many2many_binary"/>
+                    <field name="text"/>
+                </group>
+                <footer>
+                    <button name="action_learn" type="object" string="Proponer configuración" class="btn-primary"/>
+                    <button special="cancel" string="Cancelar"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_l10n_co_tax_statute_question_wizard_form" model="ir.ui.view">
+        <field name="name">l10n_co.tax.statute.question.wizard.form</field>
+        <field name="model">l10n_co.tax.statute.question.wizard</field>
+        <field name="arch" type="xml">
+            <form>
+                <group>
+                    <field name="municipality_id" readonly="1"/>
+                    <field name="question"/>
+                    <field name="answer" invisible="not answer"/>
+                </group>
+                <footer>
+                    <button name="action_ask" type="object" string="Preguntar" class="btn-primary"/>
+                    <button special="cancel" string="Cerrar"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+</odoo>

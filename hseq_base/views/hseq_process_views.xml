@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="hseq_process_view_list" model="ir.ui.view">
+        <field name="name">hseq.process.list</field>
+        <field name="model">hseq.process</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="sequence" widget="handle"/>
+                <field name="code"/>
+                <field name="name"/>
+                <field name="process_type"/>
+                <field name="parent_id"/>
+                <field name="owner_id" widget="many2one_avatar_user"/>
+                <field name="company_id" groups="base.group_multi_company"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="hseq_process_view_form" model="ir.ui.view">
+        <field name="name">hseq.process.form</field>
+        <field name="model">hseq.process</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <widget name="web_ribbon" title="Archivado" bg_color="text-bg-danger" invisible="active"/>
+                    <div class="oe_title">
+                        <h1><field name="name" placeholder="Ej.: Gestión de compras"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="code"/>
+                            <field name="process_type"/>
+                            <field name="parent_id"/>
+                        </group>
+                        <group>
+                            <field name="owner_id" widget="many2one_avatar_user"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="active" invisible="1"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Objetivo y alcance" name="description">
+                            <field name="description"/>
+                        </page>
+                        <page string="Subprocesos" name="children">
+                            <field name="child_ids">
+                                <list>
+                                    <field name="code"/>
+                                    <field name="name"/>
+                                    <field name="owner_id"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="hseq_process_view_search" model="ir.ui.view">
+        <field name="name">hseq.process.search</field>
+        <field name="model">hseq.process</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name" filter_domain="['|', ('name', 'ilike', self), ('code', 'ilike', self)]"/>
+                <field name="owner_id"/>
+                <filter name="archived" string="Archivados" domain="[('active', '=', False)]"/>
+                <group>
+                    <filter name="group_type" string="Tipo" context="{'group_by': 'process_type'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="hseq_process_action" model="ir.actions.act_window">
+        <field name="name">Procesos</field>
+        <field name="res_model">hseq.process</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_group_type': 1}</field>
+    </record>
+
+    <menuitem id="menu_hseq_process" action="hseq_process_action"
+              parent="menu_hseq_config" sequence="20"/>
+</odoo>

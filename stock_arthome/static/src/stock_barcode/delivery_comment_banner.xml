@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <t t-name="stock_arthome.DeliveryCommentBanner">
+        <div class="o_delivery_comment_arthome alert alert-warning d-flex text-start rounded-0 mb-0 py-2 px-3" role="status">
+            <i class="fa fa-info-circle fa-lg mt-1 me-2" role="img" aria-label="Dispatch Instruction"/>
+            <div class="flex-grow-1 overflow-hidden">
+                <div class="fw-bold">Dispatch Instruction</div>
+                <div t-ref="text" class="o_delivery_comment_arthome_text"
+                     t-att-class="state.expanded ? 'o_delivery_comment_arthome_expanded' : 'o_delivery_comment_arthome_collapsed'"
+                     t-esc="props.comment"/>
+                <button t-if="state.overflows or state.expanded" type="button"
+                        class="o_delivery_comment_arthome_toggle btn btn-link p-0 fw-bold"
+                        t-on-click="toggle">
+                    <t t-if="state.expanded">See less</t>
+                    <t t-else="">See more</t>
+                </button>
+            </div>
+        </div>
+    </t>
+
+    <t t-name="stock_arthome.MainComponentDeliveryComment" t-inherit="stock_barcode.MainComponent" t-inherit-mode="extension">
+        <xpath expr="//div[hasclass('o_barcode_lines_header')]" position="before">
+            <t t-set="delivery_comment_arthome" t-value="deliveryCommentArthome"/>
+            <DeliveryCommentBanner t-if="delivery_comment_arthome" comment="delivery_comment_arthome"/>
+        </xpath>
+    </t>
+
+</templates>

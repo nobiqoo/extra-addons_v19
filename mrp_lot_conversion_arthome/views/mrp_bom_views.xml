@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="mrp_bom_form_view_lot_conversion_arthome" model="ir.ui.view">
+        <field name="name">mrp.bom.form.lot.conversion.arthome</field>
+        <field name="model">mrp.bom</field>
+        <field name="inherit_id" ref="mrp.mrp_bom_form_view"/>
+        <field name="arch" type="xml">
+            <field name="code" position="after">
+                <field name="is_lot_conversion" invisible="type != 'normal'"/>
+                <field name="conversion_factor" invisible="not is_lot_conversion"/>
+                <field name="conversion_lot_prefix" invisible="not is_lot_conversion"/>
+                <field name="conversion_lot_suffix" invisible="not is_lot_conversion"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="mrp_bom_tree_view_lot_conversion_arthome" model="ir.ui.view">
+        <field name="name">mrp.bom.list.lot.conversion.arthome</field>
+        <field name="model">mrp.bom</field>
+        <field name="inherit_id" ref="mrp.mrp_bom_tree_view"/>
+        <field name="arch" type="xml">
+            <field name="type" position="after">
+                <field name="is_lot_conversion" optional="hide"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="view_mrp_bom_filter_lot_conversion_arthome" model="ir.ui.view">
+        <field name="name">mrp.bom.select.lot.conversion.arthome</field>
+        <field name="model">mrp.bom</field>
+        <field name="inherit_id" ref="mrp.view_mrp_bom_filter"/>
+        <field name="arch" type="xml">
+            <filter name="inactive" position="before">
+                <filter string="Lot Conversion" name="lot_conversion" domain="[('is_lot_conversion', '=', True)]"/>
+            </filter>
+        </field>
+    </record>
+
+</odoo>

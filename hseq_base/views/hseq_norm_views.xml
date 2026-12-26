@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="hseq_norm_view_list" model="ir.ui.view">
+        <field name="name">hseq.norm.list</field>
+        <field name="model">hseq.norm</field>
+        <field name="arch" type="xml">
+            <list decoration-muted="state == 'derogated'">
+                <field name="code"/>
+                <field name="name"/>
+                <field name="norm_type"/>
+                <field name="issuer" optional="show"/>
+                <field name="issue_date" optional="hide"/>
+                <field name="state" widget="badge" decoration-success="state == 'in_force'" decoration-danger="state == 'derogated'"/>
+                <field name="derogated_by_id" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="hseq_norm_view_form" model="ir.ui.view">
+        <field name="name">hseq.norm.form</field>
+        <field name="model">hseq.norm</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <field name="state" widget="statusbar" options="{'clickable': '1'}"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_requirements" type="object" class="oe_stat_button" icon="fa-balance-scale">
+                            <field name="requirement_count" widget="statinfo" string="Requisitos"/>
+                        </button>
+                    </div>
+                    <widget name="web_ribbon" title="Derogada" bg_color="text-bg-danger" invisible="state != 'derogated'"/>
+                    <div class="oe_title">
+                        <h1><field name="code" placeholder="Ej.: Resolución 0312 de 2019"/></h1>
+                        <h3><field name="name" placeholder="Tema"/></h3>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="norm_type"/>
+                            <field name="issuer"/>
+                            <field name="issue_date"/>
+                            <field name="url" widget="url"/>
+                        </group>
+                        <group invisible="state != 'derogated'">
+                            <field name="derogated_by_id"/>
+                            <field name="derogation_date"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Qué exige" name="summary">
+                            <field name="summary"/>
+                        </page>
+                        <page string="Numerales / artículos" name="clauses">
+                            <field name="clause_ids">
+                                <list editable="bottom">
+                                    <field name="sequence" widget="handle"/>
+                                    <field name="code"/>
+                                    <field name="name"/>
+                                    <field name="parent_id"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="hseq_norm_view_search" model="ir.ui.view">
+        <field name="name">hseq.norm.search</field>
+        <field name="model">hseq.norm</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="code" filter_domain="['|', ('code', 'ilike', self), ('name', 'ilike', self)]"/>
+                <filter name="in_force" string="Vigentes" domain="[('state', '=', 'in_force')]"/>
+                <filter name="derogated" string="Derogadas" domain="[('state', '=', 'derogated')]"/>
+                <group>
+                    <filter name="group_type" string="Tipo" context="{'group_by': 'norm_type'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="hseq_norm_action" model="ir.actions.act_window">
+        <field name="name">Normas</field>
+        <field name="res_model">hseq.norm</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_in_force': 1}</field>
+    </record>
+
+    <menuitem id="menu_hseq_norm" action="hseq_norm_action"
+              parent="menu_hseq_planning" sequence="20"/>
+</odoo>

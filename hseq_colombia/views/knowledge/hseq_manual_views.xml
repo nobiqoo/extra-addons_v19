@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Manual de usuario: Knowledge si la base lo tiene; si no, PDF incluido en el módulo -->
+    <record id="action_sst_open_manual" model="ir.actions.server">
+        <field name="name">Manual HSEQ Colombia</field>
+        <field name="model_id" ref="model_hseq_manual"/>
+        <field name="state">code</field>
+        <field name="group_ids" eval="[(4, ref('base.group_user'))]"/>
+        <field name="code">action = model.action_open_manual()</field>
+    </record>
+
+    <record id="action_qms_open_manual" model="ir.actions.server">
+        <field name="name">Manual de Calidad ISO 9001</field>
+        <field name="model_id" ref="model_hseq_manual"/>
+        <field name="state">code</field>
+        <field name="group_ids" eval="[(4, ref('base.group_user'))]"/>
+        <field name="code">action = model.action_open_quality_manual()</field>
+    </record>
+
+    <record id="action_ems_open_manual" model="ir.actions.server">
+        <field name="name">Manual Ambiental ISO 14001</field>
+        <field name="model_id" ref="model_hseq_manual"/>
+        <field name="state">code</field>
+        <field name="group_ids" eval="[(4, ref('base.group_user'))]"/>
+        <field name="code">action = model.action_open_environment_manual()</field>
+    </record>
+
+    <record id="action_sst_knowledge_home" model="ir.actions.server">
+        <field name="name">Todos los manuales (Knowledge)</field>
+        <field name="model_id" ref="model_hseq_manual"/>
+        <field name="state">code</field>
+        <field name="group_ids" eval="[(4, ref('base.group_user'))]"/>
+        <field name="code">action = model.action_open_knowledge_home()</field>
+    </record>
+
+    <record id="action_sst_sync_manual" model="ir.actions.server">
+        <field name="name">Actualizar manual en Knowledge</field>
+        <field name="model_id" ref="model_hseq_manual"/>
+        <field name="state">code</field>
+        <field name="group_ids" eval="[(4, ref('hseq_colombia.group_safety_manager')), (4, ref('hseq_colombia.group_qms_manager')), (4, ref('hseq_colombia.group_ems_manager'))]"/>
+        <field name="code">action = model.action_sync_manual()</field>
+    </record>
+
+    <menuitem id="menu_sst_manuals_root" name="Manuales" parent="menu_safety_root" sequence="95"/>
+    <menuitem id="menu_sst_manual" name="Manual SST y SG-SST" parent="menu_sst_manuals_root" sequence="10"
+              action="action_sst_open_manual"/>
+    <menuitem id="menu_sst_knowledge_home" name="Todos los manuales (Knowledge)" parent="menu_sst_manuals_root"
+              sequence="20" action="action_sst_knowledge_home"/>
+    <menuitem id="menu_sst_manual_sync" name="Actualizar manual en Knowledge" parent="menu_safety_config"
+              sequence="99" action="action_sst_sync_manual"/>
+
+    <menuitem id="menu_qms_manuals_root" name="Manuales" parent="menu_qms_root" sequence="95"/>
+    <menuitem id="menu_qms_manual" name="Manual de Calidad ISO 9001" parent="menu_qms_manuals_root" sequence="10"
+              action="action_qms_open_manual"/>
+    <menuitem id="menu_qms_manual_full" name="Manual completo HSEQ" parent="menu_qms_manuals_root" sequence="20"
+              action="action_sst_open_manual"/>
+    <menuitem id="menu_qms_knowledge_home" name="Todos los manuales (Knowledge)" parent="menu_qms_manuals_root"
+              sequence="30" action="action_sst_knowledge_home"/>
+    <menuitem id="menu_qms_manual_sync" name="Actualizar manual en Knowledge" parent="menu_qms_config"
+              sequence="99" action="action_sst_sync_manual"/>
+</odoo>

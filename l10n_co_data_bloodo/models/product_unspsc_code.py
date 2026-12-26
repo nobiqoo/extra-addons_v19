@@ -2,7 +2,6 @@
 
 from os.path import join, dirname, realpath
 from odoo import fields, models, api, tools
-from odoo.fields import Domain
 
 
 class ProductCode(models.Model):
@@ -12,6 +11,9 @@ class ProductCode(models.Model):
     """
     _name = 'product.unspsc.dian_code'
     _description = "Product and UOM Codes from UNSPSC"
+    # En v19 name_search ya no usa _name_search: busca en display_name con estos
+    # campos, para encontrar por código DIAN además del nombre.
+    _rec_names_search = ['code', 'name']
 
     code = fields.Char('Code', required=True)
     name = fields.Char('Name', required=True)
@@ -27,15 +29,6 @@ class ProductCode(models.Model):
     def _compute_display_name(self):
         for record in self:
             record.display_name = '%s%s' % (record.code and '[%s] ' % record.code or '', record.name)
-
-    @api.model
-    def _name_search(self, name, domain=None, operator='ilike',
-                     limit=None, order=None):
-        domain = domain or []
-        if operator != 'ilike' and not (name or '').strip():
-            domain = Domain.AND([['|', ('name', 'ilike', name),
-                                      ('code', 'ilike', name)], domain])
-        return self._search(domain, limit=limit, order=order)
 
     def _load_unspsc_codes(self):
         """Import CSV data as it is faster than xml and because we can't use

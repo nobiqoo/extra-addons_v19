@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<odoo>
+    <record id="hr_employee_consultant_form_view" model="ir.ui.view">
+        <field name="name">hr.employee.consultant.form.view</field>
+        <field name="model">hr.employee</field>
+        <field name="inherit_id" ref="hr.view_employee_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//page[@name='work_information']" position="after">
+                <page name="consultant" string="Consultoría">
+                    <group>
+                        <group>
+                            <field name="process_id" options="{'no_create': True}"/>
+                            <field
+                                name="secondary_process_ids"
+                                widget="many2many_tags"
+                                options="{'no_create': True}"
+                            />
+                            <field name="seniority"/>
+                        </group>
+                    </group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="hr_employee_consultant_tree_view" model="ir.ui.view">
+        <field name="name">hr.employee.consultant.tree.view</field>
+        <field name="model">hr.employee</field>
+        <field name="inherit_id" ref="hr.view_employee_tree"/>
+        <field name="arch" type="xml">
+            <field name="work_email" position="before">
+                <field name="process_id" optional="hide"/>
+                <field name="secondary_process_ids" widget="many2many_tags" optional="hide"/>
+                <field name="seniority" optional="hide"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="hr_employee_consultant_search_view" model="ir.ui.view">
+        <field name="name">hr.employee.consultant.search.view</field>
+        <field name="model">hr.employee</field>
+        <field name="inherit_id" ref="hr.view_employee_filter"/>
+        <field name="arch" type="xml">
+            <field name="job_id" position="after">
+                <field name="process_id"/>
+                <field name="secondary_process_ids"/>
+            </field>
+        </field>
+    </record>
+</odoo>

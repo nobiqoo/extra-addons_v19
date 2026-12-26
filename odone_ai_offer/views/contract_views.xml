@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_odone_contract_list" model="ir.ui.view">
+        <field name="name">odone.contract.list</field>
+        <field name="model">odone.contract</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="partner_id"/>
+                <field name="project_id"/>
+                <field name="user_id" widget="many2one_avatar_user"/>
+                <field name="project_manager_id" widget="many2one_avatar_user" optional="show"/>
+                <field name="currency_id" column_invisible="1"/>
+                <field name="amount_contracted" sum="Total"/>
+                <field name="amount_invoiced" sum="Total"/>
+                <field name="amount_pending" sum="Total"/>
+                <field name="state" widget="badge" decoration-success="state == 'active'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_odone_contract_form" model="ir.ui.view">
+        <field name="name">odone.contract.form</field>
+        <field name="model">odone.contract</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_new_postventa_offer" type="object" string="Posventa con IA" class="btn-primary" icon="fa-magic"/>
+                    <button name="action_new_postventa" type="object" string="Nueva cotización posventa" icon="fa-plus"/>
+                    <button name="action_close" type="object" string="Terminar" invisible="state == 'closed'"/>
+                    <button name="action_reopen" type="object" string="Reabrir" invisible="state == 'active'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_orders" type="object" class="oe_stat_button" icon="fa-dollar">
+                            <field name="order_count" widget="statinfo" string="Ventas"/>
+                        </button>
+                        <button name="action_open_project" type="object" class="oe_stat_button" icon="fa-puzzle-piece" invisible="not project_id">
+                            <span class="o_stat_text">Proyecto</span>
+                        </button>
+                    </div>
+                    <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="partner_id"/>
+                            <field name="offer_id"/>
+                            <field name="project_id"/>
+                            <field name="date_start"/>
+                        </group>
+                        <group>
+                            <field name="user_id" widget="many2one_avatar_user"/>
+                            <field name="project_manager_id" widget="many2one_avatar_user"/>
+                            <field name="support_start_mode"/>
+                            <field name="support_start_date" invisible="support_start_mode == 'manual' and not support_start_date"/>
+                            <field name="company_id" invisible="1"/>
+                            <field name="currency_id" invisible="1"/>
+                        </group>
+                    </group>
+                    <group>
+                        <group>
+                            <field name="amount_contracted"/>
+                            <field name="amount_invoiced"/>
+                            <field name="amount_pending"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Qué hay que facturar" name="billing">
+                            <field name="billing_html" nolabel="1"/>
+                        </page>
+                        <page string="Ventas del contrato" name="orders">
+                            <field name="order_ids" readonly="1">
+                                <list>
+                                    <field name="name"/>
+                                    <field name="odone_contract_role"/>
+                                    <field name="date_order"/>
+                                    <field name="plan_id" optional="show"/>
+                                    <field name="start_date" optional="show"/>
+                                    <field name="next_invoice_date" optional="show"/>
+                                    <field name="end_date" optional="show"/>
+                                    <field name="state" widget="badge"/>
+                                    <field name="currency_id" column_invisible="1"/>
+                                    <field name="amount_untaxed" sum="Total"/>
+                                    <field name="amount_to_invoice"/>
+                                    <field name="invoice_status" optional="show"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Contactos del cliente" name="contacts">
+                            <field name="contact_ids">
+                                <list editable="bottom">
+                                    <field name="sequence" widget="handle"/>
+                                    <field name="partner_id"/>
+                                    <field name="role"/>
+                                    <field name="email"/>
+                                    <field name="phone"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_odone_contract_search" model="ir.ui.view">
+        <field name="name">odone.contract.search</field>
+        <field name="model">odone.contract</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="partner_id"/>
+                <field name="project_id"/>
+                <filter name="active_contracts" string="Vigentes" domain="[('state', '=', 'active')]"/>
+                <filter name="mine" string="Mis contratos" domain="['|', ('user_id', '=', uid), ('project_manager_id', '=', uid)]"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_odone_contract" model="ir.actions.act_window">
+        <field name="name">Contratos</field>
+        <field name="res_model">odone.contract</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_active_contracts': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Los contratos se crean al confirmar la cotización de una oferta con IA</p>
+            <p>Agrupan la implementación, las cuotas, el soporte y las ventas posventa del cliente, y muestran qué hay que facturar.</p>
+        </field>
+    </record>
+</odoo>

@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="hr_provision_rule_view_list" model="ir.ui.view">
+        <field name="name">hr.provision.rule.list</field>
+        <field name="model">hr.provision.rule</field>
+        <field name="arch" type="xml">
+            <list decoration-muted="not active">
+                <field name="code"/>
+                <field name="name"/>
+                <field name="severity" widget="badge" decoration-danger="severity == 'error'"
+                       decoration-warning="severity == 'warning'"/>
+                <field name="concept_ids" widget="many2many_tags"/>
+                <field name="threshold"/>
+                <field name="legal_ref"/>
+                <field name="company_id" groups="base.group_multi_company"/>
+                <field name="builtin" optional="hide"/>
+                <field name="active" widget="boolean_toggle"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="hr_provision_rule_view_form" model="ir.ui.view">
+        <field name="name">hr.provision.rule.form</field>
+        <field name="model">hr.provision.rule</field>
+        <field name="arch" type="xml">
+            <form string="Regla de validación">
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_open_issues" type="object" class="oe_stat_button" icon="fa-exclamation-triangle">
+                            <field name="issue_count" widget="statinfo" string="Inconsistencias"/>
+                        </button>
+                    </div>
+                    <widget name="web_ribbon" title="Inactiva" bg_color="text-bg-danger" invisible="active"/>
+                    <div class="oe_title">
+                        <h1><field name="code" readonly="builtin"/> · <field name="name"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="severity"/>
+                            <field name="threshold"/>
+                            <field name="concept_ids" widget="many2many_tags"/>
+                            <field name="active"/>
+                        </group>
+                        <group>
+                            <field name="legal_ref"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="builtin"/>
+                            <field name="lesson_id" invisible="not lesson_id"/>
+                        </group>
+                    </group>
+                    <group>
+                        <field name="description"/>
+                        <field name="suggested_action"/>
+                    </group>
+                    <div class="text-muted" invisible="not builtin">
+                        La lógica de esta regla está en el módulo. Para ajustarla a una compañía, duplíquela,
+                        asígnele la compañía y cambie el umbral, la severidad o desactívela.
+                    </div>
+                    <group string="Código Python" invisible="builtin" groups="base.group_system">
+                        <field name="python_code" widget="code" options="{'mode': 'python'}" nolabel="1" colspan="2"/>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="hr_provision_rule_view_search" model="ir.ui.view">
+        <field name="name">hr.provision.rule.search</field>
+        <field name="model">hr.provision.rule</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="code"/>
+                <field name="name"/>
+                <filter name="inactive" string="Inactivas" domain="[('active', '=', False)]"/>
+                <filter name="custom" string="Propias" domain="[('builtin', '=', False)]"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_hr_provision_rule" model="ir.actions.act_window">
+        <field name="name">Reglas de validación</field>
+        <field name="res_model">hr.provision.rule</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <record id="hr_provision_concept_view_list" model="ir.ui.view">
+        <field name="name">hr.provision.concept.list</field>
+        <field name="model">hr.provision.concept</field>
+        <field name="arch" type="xml">
+            <list editable="bottom" create="0">
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="code" readonly="1"/>
+                <field name="provision_code"/>
+                <field name="payment_codes"/>
+                <field name="payment_leave_categories"/>
+                <field name="settlement_codes"/>
+                <field name="formula" optional="hide"/>
+                <field name="legal_ref"/>
+                <field name="includes_transport_aid" optional="hide"/>
+                <field name="applies_to_integral" optional="hide"/>
+                <field name="informative"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="action_hr_provision_concept" model="ir.actions.act_window">
+        <field name="name">Conceptos de provisión</field>
+        <field name="res_model">hr.provision.concept</field>
+        <field name="view_mode">list</field>
+    </record>
+
+</odoo>

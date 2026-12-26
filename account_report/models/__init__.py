@@ -11,3 +11,4 @@ from . import account_move_line
 # from . import report_payment_days
 # from . import account_aged_receivable
 from . import account_aged_receivable_salesperson
+from . import l10n_co_reports

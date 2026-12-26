@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="module_category_hseq" model="ir.module.category">
+        <field name="name">HSEQ</field>
+        <field name="description">Sistema de gestión HSEQ y SG-SST</field>
+        <field name="sequence">40</field>
+    </record>
+
+    <!-- En Odoo 19 cada privilegio es una lista de una sola opción: los roles que
+         se combinan entre sí llevan el suyo -->
+    <record id="privilege_hseq" model="res.groups.privilege">
+        <field name="name">HSEQ</field>
+        <field name="sequence">10</field>
+        <field name="category_id" ref="module_category_hseq"/>
+    </record>
+
+    <record id="privilege_hseq_auditor" model="res.groups.privilege">
+        <field name="name">Auditoría</field>
+        <field name="sequence">20</field>
+        <field name="category_id" ref="module_category_hseq"/>
+    </record>
+
+    <record id="privilege_hseq_committee" model="res.groups.privilege">
+        <field name="name">Comités</field>
+        <field name="sequence">30</field>
+        <field name="category_id" ref="module_category_hseq"/>
+    </record>
+
+    <record id="privilege_hseq_medical" model="res.groups.privilege">
+        <field name="name">Medicina laboral</field>
+        <field name="sequence">40</field>
+        <field name="category_id" ref="module_category_hseq"/>
+    </record>
+
+    <record id="privilege_hseq_executive" model="res.groups.privilege">
+        <field name="name">Alta dirección</field>
+        <field name="sequence">50</field>
+        <field name="category_id" ref="module_category_hseq"/>
+    </record>
+
+    <record id="privilege_hseq_portal" model="res.groups.privilege">
+        <field name="name">Portal HSEQ</field>
+        <field name="sequence">60</field>
+        <field name="category_id" ref="module_category_hseq"/>
+    </record>
+
+    <!-- Usuarios portal (sin costo de licencia) -->
+    <record id="group_hseq_portal_worker" model="res.groups">
+        <field name="name">Trabajador (portal)</field>
+        <field name="privilege_id" ref="privilege_hseq_portal"/>
+        <field name="implied_ids" eval="[(4, ref('base.group_portal'))]"/>
+        <field name="comment">Sus propios registros: reportes, EPP, cursos, acuses, exámenes y votaciones.</field>
+    </record>
+
+    <record id="group_hseq_portal_contractor" model="res.groups">
+        <field name="name">Contratista (portal)</field>
+        <field name="privilege_id" ref="privilege_hseq_portal"/>
+        <field name="implied_ids" eval="[(4, ref('base.group_portal'))]"/>
+        <field name="comment">Su empresa: documentos, trabajadores y vencimientos.</field>
+    </record>
+
+    <!-- Usuarios internos -->
+    <record id="group_hseq_user" model="res.groups">
+        <field name="name">Usuario</field>
+        <field name="privilege_id" ref="privilege_hseq"/>
+        <field name="implied_ids" eval="[(4, ref('base.group_user'))]"/>
+        <field name="comment">Consulta el SG-SST, crea reportes y gestiona las acciones que tiene asignadas.</field>
+    </record>
+
+    <record id="group_hseq_supervisor" model="res.groups">
+        <field name="name">Supervisor</field>
+        <field name="privilege_id" ref="privilege_hseq"/>
+        <field name="implied_ids" eval="[(4, ref('group_hseq_user'))]"/>
+        <field name="comment">Inspecciones, EPP, permisos y acciones de los centros de trabajo que supervisa.</field>
+    </record>
+
+    <record id="group_hseq_auditor" model="res.groups">
+        <field name="name">Auditor</field>
+        <field name="privilege_id" ref="privilege_hseq_auditor"/>
+        <field name="implied_ids" eval="[(4, ref('group_hseq_user'))]"/>
+        <field name="comment">Auditorías asignadas y lectura de evidencias.</field>
+    </record>
+
+    <record id="group_hseq_committee" model="res.groups">
+        <field name="name">Miembro de comité</field>
+        <field name="privilege_id" ref="privilege_hseq_committee"/>
+        <field name="implied_ids" eval="[(4, ref('group_hseq_user'))]"/>
+        <field name="comment">Su comité (COPASST o Convivencia).</field>
+    </record>
+
+    <record id="group_hseq_medical" model="res.groups">
+        <field name="name">Medicina laboral</field>
+        <field name="privilege_id" ref="privilege_hseq_medical"/>
+        <field name="implied_ids" eval="[(4, ref('group_hseq_user'))]"/>
+        <field name="comment">Aptitud, restricciones, PVE y reincorporación. Nunca diagnósticos.</field>
+    </record>
+
+    <record id="group_hseq_executive" model="res.groups">
+        <field name="name">Alta dirección</field>
+        <field name="privilege_id" ref="privilege_hseq_executive"/>
+        <field name="implied_ids" eval="[(4, ref('group_hseq_user'))]"/>
+        <field name="comment">Tableros consolidados y aprobaciones.</field>
+    </record>
+
+    <record id="group_hseq_manager" model="res.groups">
+        <field name="name">Líder HSEQ</field>
+        <field name="privilege_id" ref="privilege_hseq"/>
+        <field name="implied_ids" eval="[(4, ref('group_hseq_supervisor')), (4, ref('group_hseq_auditor'))]"/>
+        <field name="user_ids" eval="[(4, ref('base.user_root')), (4, ref('base.user_admin'))]"/>
+        <field name="comment">Todo el SG-SST de su compañía: configuración, matriz legal, reglas y aprobaciones.</field>
+    </record>
+</odoo>

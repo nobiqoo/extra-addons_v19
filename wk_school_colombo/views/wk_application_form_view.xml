@@ -52,6 +52,16 @@
                 <field name="sede_id" options="{'no_create_edit': True, 'no_create': True, 'no_edit': True}"/>
             </xpath>
 
+            <!-- Sesión 12-nov-2026: "Programa" (= Modalidad) va antes del
+                 Nivel y filtra los niveles que se ofrecen. -->
+            <xpath expr="//group[@name='order_details']/field[@name='grade_id']" position="attributes">
+                <attribute name="domain">modality_id and [('modality_ids', 'in', modality_id)] or []</attribute>
+            </xpath>
+            <xpath expr="//group[@name='order_details']/field[@name='grade_id']" position="before">
+                <field name="modality_id" readonly="state != 'new'"
+                       options="{'no_create_edit': True, 'no_create': True, 'no_edit': True}"/>
+            </xpath>
+
             <!-- Tipo de programa: catálogo configurable, obligatorio. -->
             <xpath expr="//group[@name='order_details']/field[@name='grade_id']" position="after">
                 <field name="program_type_id"/>

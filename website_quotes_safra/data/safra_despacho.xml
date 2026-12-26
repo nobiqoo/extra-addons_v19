@@ -1,0 +1,1008 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Campos de despacho del portal (documentos de Safra, 17-dic):
+     «Especificación campos despacho portal Odoo» y «Cálculo tiempo
+     fabricación 4 pasos». Safra edita estas tablas en Cotizador Safra ›
+     Configuración › Despacho; las actualizaciones del módulo no las
+     reescriben (safra_proteger_datos). -->
+<odoo>
+    <!-- Paso 1: reglas de despacho del producto. -->
+    <record id="despacho_regla_general" model="safra.despacho.regla">
+        <field name="name">General</field>
+        <field name="sequence">10</field>
+        <field name="description">La mayoría de sistemas: corte de las 11:00 (sábado 10:00).</field>
+    </record>
+    <record id="despacho_regla_enrollable" model="safra.despacho.regla">
+        <field name="name">Enrollable</field>
+        <field name="sequence">20</field>
+        <field name="description">Enrollable y Enrollable Premium.</field>
+    </record>
+    <record id="despacho_regla_fija" model="safra.despacho.regla">
+        <field name="name">Fija</field>
+        <field name="sequence">30</field>
+        <field name="description">Productos de alistamiento (Abrazadera cortina, catálogos): salen en sus días base; solo suman el día por ingresar después de las 11:00. No llevan ajustes de política.</field>
+    </record>
+
+    <!-- Paso 2: adiciones por tipo de despacho, día y hora (hoja «2 Adiciones despacho»).
+         Regla Fija: en el Excel las filas se cruzan a las 11:00 y en sábado;
+         quedan hasta 11:00 = 0, después = +1 y sábado = +1. -->
+    <record id="despacho_adicion_001" model="safra.despacho.adicion">
+        <field name="sequence">10</field>
+        <field name="modo">ruta</field>
+        <field name="regla_id" ref="despacho_regla_general"/>
+        <field name="dia_desde">1</field>
+        <field name="dia_hasta">5</field>
+        <field name="hora_desde" eval="0"/>
+        <field name="hora_hasta" eval="9"/>
+        <field name="dias">1</field>
+        <field name="nota">Ruta hasta las 9:00: +1 día de despacho</field>
+    </record>
+    <record id="despacho_adicion_002" model="safra.despacho.adicion">
+        <field name="sequence">20</field>
+        <field name="modo">ruta</field>
+        <field name="regla_id" ref="despacho_regla_general"/>
+        <field name="dia_desde">1</field>
+        <field name="dia_hasta">5</field>
+        <field name="hora_desde" eval="9 + 1/60.0"/>
+        <field name="hora_hasta" eval="11"/>
+        <field name="dias">1</field>
+        <field name="nota">Ruta antes del corte: +1 día de despacho</field>
+    </record>
+    <record id="despacho_adicion_003" model="safra.despacho.adicion">
+        <field name="sequence">30</field>
+        <field name="modo">ruta</field>
+        <field name="regla_id" ref="despacho_regla_general"/>
+        <field name="dia_desde">1</field>
+        <field name="dia_hasta">5</field>
+        <field name="hora_desde" eval="11 + 1/60.0"/>
+        <field name="hora_hasta" eval="23 + 59/60.0"/>
+        <field name="dias">2</field>
+        <field name="nota">Ruta después del corte: +1 día de despacho y +1 por cortar tarde</field>
+    </record>
+    <record id="despacho_adicion_004" model="safra.despacho.adicion">
+        <field name="sequence">40</field>
+        <field name="modo">ruta</field>
+        <field name="regla_id" ref="despacho_regla_general"/>
+        <field name="dia_desde">6</field>
+        <field name="dia_hasta">6</field>
+        <field name="hora_desde" eval="0"/>
+        <field name="hora_hasta" eval="9"/>
+        <field name="dias">1</field>
+        <field name="nota">Ruta hasta las 9:00: +1 día de despacho</field>
+    </record>
+    <record id="despacho_adicion_005" model="safra.despacho.adicion">
+        <field name="sequence">50</field>
+        <field name="modo">ruta</field>
+        <field name="regla_id" ref="despacho_regla_general"/>
+        <field name="dia_desde">6</field>
+        <field name="dia_hasta">6</field>
+        <field name="hora_desde" eval="9 + 1/60.0"/>
+        <field name="hora_hasta" eval="10"/>
+        <field name="dias">1</field>
+        <field name="nota">Ruta antes del corte: +1 día de despacho</field>
+    </record>
+    <record id="despacho_adicion_006" model="safra.despacho.adicion">
+        <field name="sequence">60</field>
+        <field name="modo">ruta</field>
+        <field name="regla_id" ref="despacho_regla_general"/>
+        <field name="dia_desde">6</field>
+        <field name="dia_hasta">6</field>
+        <field name="hora_desde" eval="10 + 1/60.0"/>
+        <field name="hora_hasta" eval="23 + 59/60.0"/>
+        <field name="dias">2</field>
+        <field name="nota">Ruta después del corte: +1 día de despacho y +1 por cortar tarde</field>
+    </record>
+    <record id="despacho_adicion_007" model="safra.despacho.adicion">
+        <field name="sequence">70</field>
+        <field name="modo">recoge</field>
+        <field name="regla_id" ref="despacho_regla_general"/>
+        <field name="dia_desde">1</field>
+        <field name="dia_hasta">3</field>
+        <field name="hora_desde" eval="0"/>
+        <field name="hora_hasta" eval="9"/>
+        <field name="dias">0</field>
+        <field name="nota">Recoge en fábrica hasta las 9:00: sin adición</field>
+    </record>
+    <record id="despacho_adicion_008" model="safra.despacho.adicion">
+        <field name="sequence">80</field>
+        <field name="modo">recoge</field>
+        <field name="regla_id" ref="despacho_regla_general"/>
+        <field name="dia_desde">1</field>
+        <field name="dia_hasta">3</field>
+        <field name="hora_desde" eval="9 + 1/60.0"/>
+        <field name="hora_hasta" eval="11"/>
+        <field name="dias">1</field>
+        <field name="nota">Recoge en fábrica antes del corte: +1</field>
+    </record>
+    <record id="despacho_adicion_009" model="safra.despacho.adicion">
+        <field name="sequence">90</field>
+        <field name="modo">recoge</field>
+        <field name="regla_id" ref="despacho_regla_general"/>
+        <field name="dia_desde">1</field>
+        <field name="dia_hasta">3</field>
+        <field name="hora_desde" eval="11 + 1/60.0"/>
+        <field name="hora_hasta" eval="23 + 59/60.0"/>
+        <field name="dias">2</field>
+        <field name="nota">Recoge en fábrica después del corte: +1</field>
+    </record>
+    <record id="despacho_adicion_010" model="safra.despacho.adicion">
+        <field name="sequence">100</field>
+        <field name="modo">recoge</field>
+        <field name="regla_id" ref="despacho_regla_general"/>
+        <field name="dia_desde">4</field>
+        <field name="dia_hasta">4</field>
+        <field name="hora_desde" eval="0"/>
+        <field name="hora_hasta" eval="9"/>
+        <field name="dias">0</field>
+        <field name="nota">Recoge en fábrica hasta las 9:00: sin adición</field>
+    </record>
+    <record id="despacho_adicion_011" model="safra.despacho.adicion">
+        <field name="sequence">110</field>
+        <field name="modo">recoge</field>
+        <field name="regla_id" ref="despacho_regla_general"/>
+        <field name="dia_desde">4</field>
+        <field name="dia_hasta">4</field>
+        <field name="hora_desde" eval="9 + 1/60.0"/>
+        <field name="hora_hasta" eval="11"/>
+        <field name="dias">1</field>
+        <field name="nota">Recoge en fábrica antes del corte: +1</field>
+    </record>
+    <record id="despacho_adicion_012" model="safra.despacho.adicion">
+        <field name="sequence">120</field>
+        <field name="modo">recoge</field>
+        <field name="regla_id" ref="despacho_regla_general"/>
+        <field name="dia_desde">4</field>
+        <field name="dia_hasta">4</field>
+        <field name="hora_desde" eval="11 + 1/60.0"/>
+        <field name="hora_hasta" eval="23 + 59/60.0"/>
+        <field name="dias">2</field>
+        <field name="nota">Recoge en fábrica después del corte: +1 y +1 por cortar tarde</field>
+    </record>
+    <record id="despacho_adicion_013" model="safra.despacho.adicion">
+        <field name="sequence">130</field>
+        <field name="modo">recoge</field>
+        <field name="regla_id" ref="despacho_regla_general"/>
+        <field name="dia_desde">5</field>
+        <field name="dia_hasta">5</field>
+        <field name="hora_desde" eval="0"/>
+        <field name="hora_hasta" eval="9"/>
+        <field name="dias">1</field>
+        <field name="nota">Recoge en fábrica hasta las 9:00: +1</field>
+    </record>
+    <record id="despacho_adicion_014" model="safra.despacho.adicion">
+        <field name="sequence">140</field>
+        <field name="modo">recoge</field>
+        <field name="regla_id" ref="despacho_regla_general"/>
+        <field name="dia_desde">5</field>
+        <field name="dia_hasta">5</field>
+        <field name="hora_desde" eval="9 + 1/60.0"/>
+        <field name="hora_hasta" eval="11"/>
+        <field name="dias">1</field>
+        <field name="nota">Recoge en fábrica antes del corte: +1</field>
+    </record>
+    <record id="despacho_adicion_015" model="safra.despacho.adicion">
+        <field name="sequence">150</field>
+        <field name="modo">recoge</field>
+        <field name="regla_id" ref="despacho_regla_general"/>
+        <field name="dia_desde">5</field>
+        <field name="dia_hasta">5</field>
+        <field name="hora_desde" eval="11 + 1/60.0"/>
+        <field name="hora_hasta" eval="23 + 59/60.0"/>
+        <field name="dias">1</field>
+        <field name="nota">Recoge en fábrica después del corte: +1</field>
+    </record>
+    <record id="despacho_adicion_016" model="safra.despacho.adicion">
+        <field name="sequence">160</field>
+        <field name="modo">recoge</field>
+        <field name="regla_id" ref="despacho_regla_general"/>
+        <field name="dia_desde">6</field>
+        <field name="dia_hasta">6</field>
+        <field name="hora_desde" eval="0"/>
+        <field name="hora_hasta" eval="9"/>
+        <field name="dias">1</field>
+        <field name="nota">Recoge en fábrica hasta las 9:00: +1</field>
+    </record>
+    <record id="despacho_adicion_017" model="safra.despacho.adicion">
+        <field name="sequence">170</field>
+        <field name="modo">recoge</field>
+        <field name="regla_id" ref="despacho_regla_general"/>
+        <field name="dia_desde">6</field>
+        <field name="dia_hasta">6</field>
+        <field name="hora_desde" eval="9 + 1/60.0"/>
+        <field name="hora_hasta" eval="10"/>
+        <field name="dias">1</field>
+        <field name="nota">Recoge en fábrica antes del corte: +1</field>
+    </record>
+    <record id="despacho_adicion_018" model="safra.despacho.adicion">
+        <field name="sequence">180</field>
+        <field name="modo">recoge</field>
+        <field name="regla_id" ref="despacho_regla_general"/>
+        <field name="dia_desde">6</field>
+        <field name="dia_hasta">6</field>
+        <field name="hora_desde" eval="10 + 1/60.0"/>
+        <field name="hora_hasta" eval="23 + 59/60.0"/>
+        <field name="dias">1</field>
+        <field name="nota">Recoge en fábrica después del corte: +1</field>
+    </record>
+    <record id="despacho_adicion_019" model="safra.despacho.adicion">
+        <field name="sequence">190</field>
+        <field name="modo">nacional</field>
+        <field name="regla_id" ref="despacho_regla_general"/>
+        <field name="dia_desde">1</field>
+        <field name="dia_hasta">3</field>
+        <field name="hora_desde" eval="0"/>
+        <field name="hora_hasta" eval="9"/>
+        <field name="dias">0</field>
+        <field name="nota">Nacional hasta las 9:00: sin adición</field>
+    </record>
+    <record id="despacho_adicion_020" model="safra.despacho.adicion">
+        <field name="sequence">200</field>
+        <field name="modo">nacional</field>
+        <field name="regla_id" ref="despacho_regla_general"/>
+        <field name="dia_desde">1</field>
+        <field name="dia_hasta">3</field>
+        <field name="hora_desde" eval="9 + 1/60.0"/>
+        <field name="hora_hasta" eval="11"/>
+        <field name="dias">1</field>
+        <field name="nota">Nacional antes del corte: +1</field>
+    </record>
+    <record id="despacho_adicion_021" model="safra.despacho.adicion">
+        <field name="sequence">210</field>
+        <field name="modo">nacional</field>
+        <field name="regla_id" ref="despacho_regla_general"/>
+        <field name="dia_desde">1</field>
+        <field name="dia_hasta">3</field>
+        <field name="hora_desde" eval="11 + 1/60.0"/>
+        <field name="hora_hasta" eval="23 + 59/60.0"/>
+        <field name="dias">1</field>
+        <field name="nota">Nacional después del corte: +1</field>
+    </record>
+    <record id="despacho_adicion_022" model="safra.despacho.adicion">
+        <field name="sequence">220</field>
+        <field name="modo">nacional</field>
+        <field name="regla_id" ref="despacho_regla_general"/>
+        <field name="dia_desde">4</field>
+        <field name="dia_hasta">4</field>
+        <field name="hora_desde" eval="0"/>
+        <field name="hora_hasta" eval="9"/>
+        <field name="dias">0</field>
+        <field name="nota">Nacional hasta las 9:00: sin adición</field>
+    </record>
+    <record id="despacho_adicion_023" model="safra.despacho.adicion">
+        <field name="sequence">230</field>
+        <field name="modo">nacional</field>
+        <field name="regla_id" ref="despacho_regla_general"/>
+        <field name="dia_desde">4</field>
+        <field name="dia_hasta">4</field>
+        <field name="hora_desde" eval="9 + 1/60.0"/>
+        <field name="hora_hasta" eval="11"/>
+        <field name="dias">1</field>
+        <field name="nota">Nacional antes del corte: +1</field>
+    </record>
+    <record id="despacho_adicion_024" model="safra.despacho.adicion">
+        <field name="sequence">240</field>
+        <field name="modo">nacional</field>
+        <field name="regla_id" ref="despacho_regla_general"/>
+        <field name="dia_desde">4</field>
+        <field name="dia_hasta">4</field>
+        <field name="hora_desde" eval="11 + 1/60.0"/>
+        <field name="hora_hasta" eval="23 + 59/60.0"/>
+        <field name="dias">2</field>
+        <field name="nota">Nacional después del corte: +1 y +1 por cortar tarde</field>
+    </record>
+    <record id="despacho_adicion_025" model="safra.despacho.adicion">
+        <field name="sequence">250</field>
+        <field name="modo">nacional</field>
+        <field name="regla_id" ref="despacho_regla_general"/>
+        <field name="dia_desde">5</field>
+        <field name="dia_hasta">5</field>
+        <field name="hora_desde" eval="0"/>
+        <field name="hora_hasta" eval="9"/>
+        <field name="dias">1</field>
+        <field name="nota">Nacional hasta las 9:00: +1</field>
+    </record>
+    <record id="despacho_adicion_026" model="safra.despacho.adicion">
+        <field name="sequence">260</field>
+        <field name="modo">nacional</field>
+        <field name="regla_id" ref="despacho_regla_general"/>
+        <field name="dia_desde">5</field>
+        <field name="dia_hasta">5</field>
+        <field name="hora_desde" eval="9 + 1/60.0"/>
+        <field name="hora_hasta" eval="11"/>
+        <field name="dias">1</field>
+        <field name="nota">Nacional antes del corte: +1</field>
+    </record>
+    <record id="despacho_adicion_027" model="safra.despacho.adicion">
+        <field name="sequence">270</field>
+        <field name="modo">nacional</field>
+        <field name="regla_id" ref="despacho_regla_general"/>
+        <field name="dia_desde">5</field>
+        <field name="dia_hasta">5</field>
+        <field name="hora_desde" eval="11 + 1/60.0"/>
+        <field name="hora_hasta" eval="23 + 59/60.0"/>
+        <field name="dias">1</field>
+        <field name="nota">Nacional después del corte: +1</field>
+    </record>
+    <record id="despacho_adicion_028" model="safra.despacho.adicion">
+        <field name="sequence">280</field>
+        <field name="modo">nacional</field>
+        <field name="regla_id" ref="despacho_regla_general"/>
+        <field name="dia_desde">6</field>
+        <field name="dia_hasta">6</field>
+        <field name="hora_desde" eval="0"/>
+        <field name="hora_hasta" eval="9"/>
+        <field name="dias">1</field>
+        <field name="nota">Nacional hasta las 9:00: +1</field>
+    </record>
+    <record id="despacho_adicion_029" model="safra.despacho.adicion">
+        <field name="sequence">290</field>
+        <field name="modo">nacional</field>
+        <field name="regla_id" ref="despacho_regla_general"/>
+        <field name="dia_desde">6</field>
+        <field name="dia_hasta">6</field>
+        <field name="hora_desde" eval="9 + 1/60.0"/>
+        <field name="hora_hasta" eval="10"/>
+        <field name="dias">1</field>
+        <field name="nota">Nacional antes del corte: +1</field>
+    </record>
+    <record id="despacho_adicion_030" model="safra.despacho.adicion">
+        <field name="sequence">300</field>
+        <field name="modo">nacional</field>
+        <field name="regla_id" ref="despacho_regla_general"/>
+        <field name="dia_desde">6</field>
+        <field name="dia_hasta">6</field>
+        <field name="hora_desde" eval="10 + 1/60.0"/>
+        <field name="hora_hasta" eval="23 + 59/60.0"/>
+        <field name="dias">1</field>
+        <field name="nota">Nacional después del corte: +1</field>
+    </record>
+    <record id="despacho_adicion_031" model="safra.despacho.adicion">
+        <field name="sequence">310</field>
+        <field name="modo">ruta</field>
+        <field name="regla_id" ref="despacho_regla_enrollable"/>
+        <field name="dia_desde">1</field>
+        <field name="dia_hasta">4</field>
+        <field name="hora_desde" eval="0"/>
+        <field name="hora_hasta" eval="9"/>
+        <field name="dias">1</field>
+        <field name="nota">Ruta hasta las 9:00: +1 día de despacho</field>
+    </record>
+    <record id="despacho_adicion_032" model="safra.despacho.adicion">
+        <field name="sequence">320</field>
+        <field name="modo">ruta</field>
+        <field name="regla_id" ref="despacho_regla_enrollable"/>
+        <field name="dia_desde">1</field>
+        <field name="dia_hasta">4</field>
+        <field name="hora_desde" eval="9 + 1/60.0"/>
+        <field name="hora_hasta" eval="11"/>
+        <field name="dias">1</field>
+        <field name="nota">Ruta antes del corte: +1 día de despacho</field>
+    </record>
+    <record id="despacho_adicion_033" model="safra.despacho.adicion">
+        <field name="sequence">330</field>
+        <field name="modo">ruta</field>
+        <field name="regla_id" ref="despacho_regla_enrollable"/>
+        <field name="dia_desde">1</field>
+        <field name="dia_hasta">4</field>
+        <field name="hora_desde" eval="11 + 1/60.0"/>
+        <field name="hora_hasta" eval="23 + 59/60.0"/>
+        <field name="dias">2</field>
+        <field name="nota">Ruta después del corte: +1 día de despacho y +1 por cortar tarde</field>
+    </record>
+    <record id="despacho_adicion_034" model="safra.despacho.adicion">
+        <field name="sequence">340</field>
+        <field name="modo">ruta</field>
+        <field name="regla_id" ref="despacho_regla_enrollable"/>
+        <field name="dia_desde">5</field>
+        <field name="dia_hasta">5</field>
+        <field name="hora_desde" eval="0"/>
+        <field name="hora_hasta" eval="9"/>
+        <field name="dias">1</field>
+        <field name="nota">Ruta hasta las 9:00: +1 día de despacho</field>
+    </record>
+    <record id="despacho_adicion_035" model="safra.despacho.adicion">
+        <field name="sequence">350</field>
+        <field name="modo">ruta</field>
+        <field name="regla_id" ref="despacho_regla_enrollable"/>
+        <field name="dia_desde">5</field>
+        <field name="dia_hasta">5</field>
+        <field name="hora_desde" eval="9 + 1/60.0"/>
+        <field name="hora_hasta" eval="11"/>
+        <field name="dias">1</field>
+        <field name="nota">Ruta antes del corte: +1 día de despacho</field>
+    </record>
+    <record id="despacho_adicion_036" model="safra.despacho.adicion">
+        <field name="sequence">360</field>
+        <field name="modo">ruta</field>
+        <field name="regla_id" ref="despacho_regla_enrollable"/>
+        <field name="dia_desde">5</field>
+        <field name="dia_hasta">5</field>
+        <field name="hora_desde" eval="11 + 1/60.0"/>
+        <field name="hora_hasta" eval="23 + 59/60.0"/>
+        <field name="dias">1</field>
+        <field name="nota">Ruta después del corte: +1 día de despacho (Enrollable viernes: sin el día por cortar tarde)</field>
+    </record>
+    <record id="despacho_adicion_037" model="safra.despacho.adicion">
+        <field name="sequence">370</field>
+        <field name="modo">ruta</field>
+        <field name="regla_id" ref="despacho_regla_enrollable"/>
+        <field name="dia_desde">6</field>
+        <field name="dia_hasta">6</field>
+        <field name="hora_desde" eval="0"/>
+        <field name="hora_hasta" eval="9"/>
+        <field name="dias">1</field>
+        <field name="nota">Ruta hasta las 9:00: +1 día de despacho</field>
+    </record>
+    <record id="despacho_adicion_038" model="safra.despacho.adicion">
+        <field name="sequence">380</field>
+        <field name="modo">ruta</field>
+        <field name="regla_id" ref="despacho_regla_enrollable"/>
+        <field name="dia_desde">6</field>
+        <field name="dia_hasta">6</field>
+        <field name="hora_desde" eval="9 + 1/60.0"/>
+        <field name="hora_hasta" eval="10"/>
+        <field name="dias">1</field>
+        <field name="nota">Ruta antes del corte: +1 día de despacho</field>
+    </record>
+    <record id="despacho_adicion_039" model="safra.despacho.adicion">
+        <field name="sequence">390</field>
+        <field name="modo">ruta</field>
+        <field name="regla_id" ref="despacho_regla_enrollable"/>
+        <field name="dia_desde">6</field>
+        <field name="dia_hasta">6</field>
+        <field name="hora_desde" eval="10 + 1/60.0"/>
+        <field name="hora_hasta" eval="23 + 59/60.0"/>
+        <field name="dias">2</field>
+        <field name="nota">Ruta después del corte: +1 día de despacho y +1 por cortar tarde</field>
+    </record>
+    <record id="despacho_adicion_040" model="safra.despacho.adicion">
+        <field name="sequence">400</field>
+        <field name="modo">recoge</field>
+        <field name="regla_id" ref="despacho_regla_enrollable"/>
+        <field name="dia_desde">1</field>
+        <field name="dia_hasta">5</field>
+        <field name="hora_desde" eval="0"/>
+        <field name="hora_hasta" eval="9"/>
+        <field name="dias">0</field>
+        <field name="nota">Enrollable en recoge en fábrica hasta las 9:00: sin adición</field>
+    </record>
+    <record id="despacho_adicion_041" model="safra.despacho.adicion">
+        <field name="sequence">410</field>
+        <field name="modo">recoge</field>
+        <field name="regla_id" ref="despacho_regla_enrollable"/>
+        <field name="dia_desde">1</field>
+        <field name="dia_hasta">5</field>
+        <field name="hora_desde" eval="9 + 1/60.0"/>
+        <field name="hora_hasta" eval="11"/>
+        <field name="dias">0</field>
+        <field name="nota">Enrollable en recoge en fábrica antes del corte: sin adición</field>
+    </record>
+    <record id="despacho_adicion_042" model="safra.despacho.adicion">
+        <field name="sequence">420</field>
+        <field name="modo">recoge</field>
+        <field name="regla_id" ref="despacho_regla_enrollable"/>
+        <field name="dia_desde">1</field>
+        <field name="dia_hasta">5</field>
+        <field name="hora_desde" eval="11 + 1/60.0"/>
+        <field name="hora_hasta" eval="23 + 59/60.0"/>
+        <field name="dias">1</field>
+        <field name="nota">Enrollable en recoge en fábrica después del corte: +1 por cortar tarde</field>
+    </record>
+    <record id="despacho_adicion_043" model="safra.despacho.adicion">
+        <field name="sequence">430</field>
+        <field name="modo">recoge</field>
+        <field name="regla_id" ref="despacho_regla_enrollable"/>
+        <field name="dia_desde">6</field>
+        <field name="dia_hasta">6</field>
+        <field name="hora_desde" eval="0"/>
+        <field name="hora_hasta" eval="9"/>
+        <field name="dias">0</field>
+        <field name="nota">Enrollable en recoge en fábrica hasta las 9:00: sin adición</field>
+    </record>
+    <record id="despacho_adicion_044" model="safra.despacho.adicion">
+        <field name="sequence">440</field>
+        <field name="modo">recoge</field>
+        <field name="regla_id" ref="despacho_regla_enrollable"/>
+        <field name="dia_desde">6</field>
+        <field name="dia_hasta">6</field>
+        <field name="hora_desde" eval="9 + 1/60.0"/>
+        <field name="hora_hasta" eval="10"/>
+        <field name="dias">0</field>
+        <field name="nota">Enrollable en recoge en fábrica antes del corte: sin adición</field>
+    </record>
+    <record id="despacho_adicion_045" model="safra.despacho.adicion">
+        <field name="sequence">450</field>
+        <field name="modo">recoge</field>
+        <field name="regla_id" ref="despacho_regla_enrollable"/>
+        <field name="dia_desde">6</field>
+        <field name="dia_hasta">6</field>
+        <field name="hora_desde" eval="10 + 1/60.0"/>
+        <field name="hora_hasta" eval="23 + 59/60.0"/>
+        <field name="dias">1</field>
+        <field name="nota">Enrollable en recoge en fábrica después del corte: +1 por cortar tarde</field>
+    </record>
+    <record id="despacho_adicion_046" model="safra.despacho.adicion">
+        <field name="sequence">460</field>
+        <field name="modo">nacional</field>
+        <field name="regla_id" ref="despacho_regla_enrollable"/>
+        <field name="dia_desde">1</field>
+        <field name="dia_hasta">5</field>
+        <field name="hora_desde" eval="0"/>
+        <field name="hora_hasta" eval="9"/>
+        <field name="dias">0</field>
+        <field name="nota">Enrollable en nacional hasta las 9:00: sin adición</field>
+    </record>
+    <record id="despacho_adicion_047" model="safra.despacho.adicion">
+        <field name="sequence">470</field>
+        <field name="modo">nacional</field>
+        <field name="regla_id" ref="despacho_regla_enrollable"/>
+        <field name="dia_desde">1</field>
+        <field name="dia_hasta">5</field>
+        <field name="hora_desde" eval="9 + 1/60.0"/>
+        <field name="hora_hasta" eval="11"/>
+        <field name="dias">0</field>
+        <field name="nota">Enrollable en nacional antes del corte: sin adición</field>
+    </record>
+    <record id="despacho_adicion_048" model="safra.despacho.adicion">
+        <field name="sequence">480</field>
+        <field name="modo">nacional</field>
+        <field name="regla_id" ref="despacho_regla_enrollable"/>
+        <field name="dia_desde">1</field>
+        <field name="dia_hasta">5</field>
+        <field name="hora_desde" eval="11 + 1/60.0"/>
+        <field name="hora_hasta" eval="23 + 59/60.0"/>
+        <field name="dias">1</field>
+        <field name="nota">Enrollable en nacional después del corte: +1 por cortar tarde</field>
+    </record>
+    <record id="despacho_adicion_049" model="safra.despacho.adicion">
+        <field name="sequence">490</field>
+        <field name="modo">nacional</field>
+        <field name="regla_id" ref="despacho_regla_enrollable"/>
+        <field name="dia_desde">6</field>
+        <field name="dia_hasta">6</field>
+        <field name="hora_desde" eval="0"/>
+        <field name="hora_hasta" eval="9"/>
+        <field name="dias">0</field>
+        <field name="nota">Enrollable en nacional hasta las 9:00: sin adición</field>
+    </record>
+    <record id="despacho_adicion_050" model="safra.despacho.adicion">
+        <field name="sequence">500</field>
+        <field name="modo">nacional</field>
+        <field name="regla_id" ref="despacho_regla_enrollable"/>
+        <field name="dia_desde">6</field>
+        <field name="dia_hasta">6</field>
+        <field name="hora_desde" eval="9 + 1/60.0"/>
+        <field name="hora_hasta" eval="10"/>
+        <field name="dias">0</field>
+        <field name="nota">Enrollable en nacional antes del corte: sin adición</field>
+    </record>
+    <record id="despacho_adicion_051" model="safra.despacho.adicion">
+        <field name="sequence">510</field>
+        <field name="modo">nacional</field>
+        <field name="regla_id" ref="despacho_regla_enrollable"/>
+        <field name="dia_desde">6</field>
+        <field name="dia_hasta">6</field>
+        <field name="hora_desde" eval="10 + 1/60.0"/>
+        <field name="hora_hasta" eval="23 + 59/60.0"/>
+        <field name="dias">1</field>
+        <field name="nota">Enrollable en nacional después del corte: +1 por cortar tarde</field>
+    </record>
+    <record id="despacho_adicion_052" model="safra.despacho.adicion">
+        <field name="sequence">520</field>
+        <field name="modo">ruta</field>
+        <field name="regla_id" ref="despacho_regla_fija"/>
+        <field name="dia_desde">1</field>
+        <field name="dia_hasta">5</field>
+        <field name="hora_desde" eval="0"/>
+        <field name="hora_hasta" eval="11"/>
+        <field name="dias">0</field>
+        <field name="nota">Productos de alistamiento (catálogos): hasta el corte de las 11:00, sin adición</field>
+    </record>
+    <record id="despacho_adicion_053" model="safra.despacho.adicion">
+        <field name="sequence">530</field>
+        <field name="modo">ruta</field>
+        <field name="regla_id" ref="despacho_regla_fija"/>
+        <field name="dia_desde">1</field>
+        <field name="dia_hasta">5</field>
+        <field name="hora_desde" eval="11 + 1/60.0"/>
+        <field name="hora_hasta" eval="23 + 59/60.0"/>
+        <field name="dias">1</field>
+        <field name="nota">Productos de alistamiento (catálogos): después del corte, +1</field>
+    </record>
+    <record id="despacho_adicion_054" model="safra.despacho.adicion">
+        <field name="sequence">540</field>
+        <field name="modo">ruta</field>
+        <field name="regla_id" ref="despacho_regla_fija"/>
+        <field name="dia_desde">6</field>
+        <field name="dia_hasta">6</field>
+        <field name="hora_desde" eval="0"/>
+        <field name="hora_hasta" eval="23 + 59/60.0"/>
+        <field name="dias">1</field>
+        <field name="nota">Productos de alistamiento (catálogos): sábado, +1 (por confirmar en Recoge y Nacional)</field>
+    </record>
+    <record id="despacho_adicion_055" model="safra.despacho.adicion">
+        <field name="sequence">550</field>
+        <field name="modo">recoge</field>
+        <field name="regla_id" ref="despacho_regla_fija"/>
+        <field name="dia_desde">1</field>
+        <field name="dia_hasta">5</field>
+        <field name="hora_desde" eval="0"/>
+        <field name="hora_hasta" eval="11"/>
+        <field name="dias">0</field>
+        <field name="nota">Productos de alistamiento (catálogos): hasta el corte de las 11:00, sin adición</field>
+    </record>
+    <record id="despacho_adicion_056" model="safra.despacho.adicion">
+        <field name="sequence">560</field>
+        <field name="modo">recoge</field>
+        <field name="regla_id" ref="despacho_regla_fija"/>
+        <field name="dia_desde">1</field>
+        <field name="dia_hasta">5</field>
+        <field name="hora_desde" eval="11 + 1/60.0"/>
+        <field name="hora_hasta" eval="23 + 59/60.0"/>
+        <field name="dias">1</field>
+        <field name="nota">Productos de alistamiento (catálogos): después del corte, +1</field>
+    </record>
+    <record id="despacho_adicion_057" model="safra.despacho.adicion">
+        <field name="sequence">570</field>
+        <field name="modo">recoge</field>
+        <field name="regla_id" ref="despacho_regla_fija"/>
+        <field name="dia_desde">6</field>
+        <field name="dia_hasta">6</field>
+        <field name="hora_desde" eval="0"/>
+        <field name="hora_hasta" eval="23 + 59/60.0"/>
+        <field name="dias">1</field>
+        <field name="nota">Productos de alistamiento (catálogos): sábado, +1 (por confirmar en Recoge y Nacional)</field>
+    </record>
+    <record id="despacho_adicion_058" model="safra.despacho.adicion">
+        <field name="sequence">580</field>
+        <field name="modo">nacional</field>
+        <field name="regla_id" ref="despacho_regla_fija"/>
+        <field name="dia_desde">1</field>
+        <field name="dia_hasta">5</field>
+        <field name="hora_desde" eval="0"/>
+        <field name="hora_hasta" eval="11"/>
+        <field name="dias">0</field>
+        <field name="nota">Productos de alistamiento (catálogos): hasta el corte de las 11:00, sin adición</field>
+    </record>
+    <record id="despacho_adicion_059" model="safra.despacho.adicion">
+        <field name="sequence">590</field>
+        <field name="modo">nacional</field>
+        <field name="regla_id" ref="despacho_regla_fija"/>
+        <field name="dia_desde">1</field>
+        <field name="dia_hasta">5</field>
+        <field name="hora_desde" eval="11 + 1/60.0"/>
+        <field name="hora_hasta" eval="23 + 59/60.0"/>
+        <field name="dias">1</field>
+        <field name="nota">Productos de alistamiento (catálogos): después del corte, +1</field>
+    </record>
+    <record id="despacho_adicion_060" model="safra.despacho.adicion">
+        <field name="sequence">600</field>
+        <field name="modo">nacional</field>
+        <field name="regla_id" ref="despacho_regla_fija"/>
+        <field name="dia_desde">6</field>
+        <field name="dia_hasta">6</field>
+        <field name="hora_desde" eval="0"/>
+        <field name="hora_hasta" eval="23 + 59/60.0"/>
+        <field name="dias">1</field>
+        <field name="nota">Productos de alistamiento (catálogos): sábado, +1 (por confirmar en Recoge y Nacional)</field>
+    </record>
+
+    <!-- Paso 3: ajustes de política (hoja «3 Política»). -->
+    <record id="despacho_politica_motorizado" model="safra.despacho.politica">
+        <field name="sequence">10</field>
+        <field name="name">Motorizado</field>
+        <field name="dias">1</field>
+        <field name="condicion">motorizado</field>
+        <field name="regla_excluida_ids" eval="[(6, 0, [ref('despacho_regla_fija')])]"/>
+        <field name="nota">Suma 1 día a cualquier hora, en todos los productos.</field>
+    </record>
+    <record id="despacho_politica_estampado" model="safra.despacho.politica">
+        <field name="sequence">20</field>
+        <field name="name">Estampado</field>
+        <field name="dias">1</field>
+        <field name="condicion">estampado</field>
+        <field name="regla_excluida_ids" eval="[(6, 0, [ref('despacho_regla_fija')])]"/>
+        <field name="nota">Suma 1 día a cualquier hora.</field>
+    </record>
+    <record id="despacho_politica_onda_28" model="safra.despacho.politica">
+        <field name="sequence">30</field>
+        <field name="name">Profundidad de onda 2,8</field>
+        <field name="dias">20</field>
+        <field name="condicion">profundidad_onda_c == '2.8'</field>
+        <field name="system_ids" eval="[(6, 0, [ref('system_57')])]"/>
+        <field name="nota">Cortina Pliegue Francés con profundidad de onda 2,8.</field>
+    </record>
+    <record id="despacho_politica_express" model="safra.despacho.politica">
+        <field name="sequence">40</field>
+        <field name="name">Safra Express</field>
+        <field name="dias">-1</field>
+        <field name="hora_hasta">9</field>
+        <field name="condicion">express</field>
+        <field name="regla_excluida_ids" eval="[(6, 0, [ref('despacho_regla_fija')])]"/>
+        <field name="nota">Resta 1 día solo si el pedido entra hasta las 9:00. Después se calcula como pedido normal.</field>
+    </record>
+    <record id="despacho_politica_express_mas1" model="safra.despacho.politica">
+        <field name="sequence">50</field>
+        <field name="name">Safra Express &gt; 1 día</field>
+        <field name="dias">-1</field>
+        <field name="condicion">express and modo in ('ruta', 'recoge', 'nacional') and dias_previos &gt; 1</field>
+        <field name="reemplaza_id" ref="despacho_politica_express"/>
+        <field name="regla_excluida_ids" eval="[(6, 0, [ref('despacho_regla_fija')])]"/>
+        <field name="nota">Excepción: en Ruta, Recoge en fábrica y Nacional resta 1 día a cualquier hora si la línea suma más de 1 día antes del descuento (base + despacho + motorizado + estampado). No se suma con «Safra Express».</field>
+    </record>
+
+    <!-- Festivos de Colombia 2026-2028 (hoja «Festivos»). -->
+    <record id="despacho_festivo_20260101" model="safra.despacho.festivo">
+        <field name="fecha">2026-01-01</field>
+        <field name="name">Año Nuevo</field>
+    </record>
+    <record id="despacho_festivo_20260112" model="safra.despacho.festivo">
+        <field name="fecha">2026-01-12</field>
+        <field name="name">Festivo</field>
+    </record>
+    <record id="despacho_festivo_20260323" model="safra.despacho.festivo">
+        <field name="fecha">2026-03-23</field>
+        <field name="name">Festivo</field>
+    </record>
+    <record id="despacho_festivo_20260402" model="safra.despacho.festivo">
+        <field name="fecha">2026-04-02</field>
+        <field name="name">Festivo</field>
+    </record>
+    <record id="despacho_festivo_20260403" model="safra.despacho.festivo">
+        <field name="fecha">2026-04-03</field>
+        <field name="name">Festivo</field>
+    </record>
+    <record id="despacho_festivo_20260501" model="safra.despacho.festivo">
+        <field name="fecha">2026-05-01</field>
+        <field name="name">Día del Trabajo</field>
+    </record>
+    <record id="despacho_festivo_20260518" model="safra.despacho.festivo">
+        <field name="fecha">2026-05-18</field>
+        <field name="name">Festivo</field>
+    </record>
+    <record id="despacho_festivo_20260608" model="safra.despacho.festivo">
+        <field name="fecha">2026-06-08</field>
+        <field name="name">Festivo</field>
+    </record>
+    <record id="despacho_festivo_20260615" model="safra.despacho.festivo">
+        <field name="fecha">2026-06-15</field>
+        <field name="name">Festivo</field>
+    </record>
+    <record id="despacho_festivo_20260629" model="safra.despacho.festivo">
+        <field name="fecha">2026-06-29</field>
+        <field name="name">Festivo</field>
+    </record>
+    <record id="despacho_festivo_20260720" model="safra.despacho.festivo">
+        <field name="fecha">2026-07-20</field>
+        <field name="name">Independencia de Colombia</field>
+    </record>
+    <record id="despacho_festivo_20260807" model="safra.despacho.festivo">
+        <field name="fecha">2026-08-07</field>
+        <field name="name">Batalla de Boyacá</field>
+    </record>
+    <record id="despacho_festivo_20260817" model="safra.despacho.festivo">
+        <field name="fecha">2026-08-17</field>
+        <field name="name">Festivo</field>
+    </record>
+    <record id="despacho_festivo_20261012" model="safra.despacho.festivo">
+        <field name="fecha">2026-10-12</field>
+        <field name="name">Festivo</field>
+    </record>
+    <record id="despacho_festivo_20261102" model="safra.despacho.festivo">
+        <field name="fecha">2026-11-02</field>
+        <field name="name">Festivo</field>
+    </record>
+    <record id="despacho_festivo_20261116" model="safra.despacho.festivo">
+        <field name="fecha">2026-11-16</field>
+        <field name="name">Festivo</field>
+    </record>
+    <record id="despacho_festivo_20261208" model="safra.despacho.festivo">
+        <field name="fecha">2026-12-08</field>
+        <field name="name">Inmaculada Concepción</field>
+    </record>
+    <record id="despacho_festivo_20261225" model="safra.despacho.festivo">
+        <field name="fecha">2026-12-25</field>
+        <field name="name">Navidad</field>
+    </record>
+    <record id="despacho_festivo_20270101" model="safra.despacho.festivo">
+        <field name="fecha">2027-01-01</field>
+        <field name="name">Año Nuevo</field>
+    </record>
+    <record id="despacho_festivo_20270111" model="safra.despacho.festivo">
+        <field name="fecha">2027-01-11</field>
+        <field name="name">Festivo</field>
+    </record>
+    <record id="despacho_festivo_20270322" model="safra.despacho.festivo">
+        <field name="fecha">2027-03-22</field>
+        <field name="name">Festivo</field>
+    </record>
+    <record id="despacho_festivo_20270325" model="safra.despacho.festivo">
+        <field name="fecha">2027-03-25</field>
+        <field name="name">Festivo</field>
+    </record>
+    <record id="despacho_festivo_20270326" model="safra.despacho.festivo">
+        <field name="fecha">2027-03-26</field>
+        <field name="name">Festivo</field>
+    </record>
+    <record id="despacho_festivo_20270501" model="safra.despacho.festivo">
+        <field name="fecha">2027-05-01</field>
+        <field name="name">Día del Trabajo</field>
+    </record>
+    <record id="despacho_festivo_20270510" model="safra.despacho.festivo">
+        <field name="fecha">2027-05-10</field>
+        <field name="name">Festivo</field>
+    </record>
+    <record id="despacho_festivo_20270531" model="safra.despacho.festivo">
+        <field name="fecha">2027-05-31</field>
+        <field name="name">Festivo</field>
+    </record>
+    <record id="despacho_festivo_20270607" model="safra.despacho.festivo">
+        <field name="fecha">2027-06-07</field>
+        <field name="name">Festivo</field>
+    </record>
+    <record id="despacho_festivo_20270705" model="safra.despacho.festivo">
+        <field name="fecha">2027-07-05</field>
+        <field name="name">Festivo</field>
+    </record>
+    <record id="despacho_festivo_20270720" model="safra.despacho.festivo">
+        <field name="fecha">2027-07-20</field>
+        <field name="name">Independencia de Colombia</field>
+    </record>
+    <record id="despacho_festivo_20270807" model="safra.despacho.festivo">
+        <field name="fecha">2027-08-07</field>
+        <field name="name">Batalla de Boyacá</field>
+    </record>
+    <record id="despacho_festivo_20270816" model="safra.despacho.festivo">
+        <field name="fecha">2027-08-16</field>
+        <field name="name">Festivo</field>
+    </record>
+    <record id="despacho_festivo_20271018" model="safra.despacho.festivo">
+        <field name="fecha">2027-10-18</field>
+        <field name="name">Festivo</field>
+    </record>
+    <record id="despacho_festivo_20271101" model="safra.despacho.festivo">
+        <field name="fecha">2027-11-01</field>
+        <field name="name">Festivo</field>
+    </record>
+    <record id="despacho_festivo_20271115" model="safra.despacho.festivo">
+        <field name="fecha">2027-11-15</field>
+        <field name="name">Festivo</field>
+    </record>
+    <record id="despacho_festivo_20271208" model="safra.despacho.festivo">
+        <field name="fecha">2027-12-08</field>
+        <field name="name">Inmaculada Concepción</field>
+    </record>
+    <record id="despacho_festivo_20271225" model="safra.despacho.festivo">
+        <field name="fecha">2027-12-25</field>
+        <field name="name">Navidad</field>
+    </record>
+    <record id="despacho_festivo_20280101" model="safra.despacho.festivo">
+        <field name="fecha">2028-01-01</field>
+        <field name="name">Año Nuevo</field>
+    </record>
+    <record id="despacho_festivo_20280110" model="safra.despacho.festivo">
+        <field name="fecha">2028-01-10</field>
+        <field name="name">Festivo</field>
+    </record>
+    <record id="despacho_festivo_20280320" model="safra.despacho.festivo">
+        <field name="fecha">2028-03-20</field>
+        <field name="name">Festivo</field>
+    </record>
+    <record id="despacho_festivo_20280413" model="safra.despacho.festivo">
+        <field name="fecha">2028-04-13</field>
+        <field name="name">Festivo</field>
+    </record>
+    <record id="despacho_festivo_20280414" model="safra.despacho.festivo">
+        <field name="fecha">2028-04-14</field>
+        <field name="name">Festivo</field>
+    </record>
+    <record id="despacho_festivo_20280501" model="safra.despacho.festivo">
+        <field name="fecha">2028-05-01</field>
+        <field name="name">Día del Trabajo</field>
+    </record>
+    <record id="despacho_festivo_20280529" model="safra.despacho.festivo">
+        <field name="fecha">2028-05-29</field>
+        <field name="name">Festivo</field>
+    </record>
+    <record id="despacho_festivo_20280619" model="safra.despacho.festivo">
+        <field name="fecha">2028-06-19</field>
+        <field name="name">Festivo</field>
+    </record>
+    <record id="despacho_festivo_20280626" model="safra.despacho.festivo">
+        <field name="fecha">2028-06-26</field>
+        <field name="name">Festivo</field>
+    </record>
+    <record id="despacho_festivo_20280703" model="safra.despacho.festivo">
+        <field name="fecha">2028-07-03</field>
+        <field name="name">Festivo</field>
+    </record>
+    <record id="despacho_festivo_20280720" model="safra.despacho.festivo">
+        <field name="fecha">2028-07-20</field>
+        <field name="name">Independencia de Colombia</field>
+    </record>
+    <record id="despacho_festivo_20280807" model="safra.despacho.festivo">
+        <field name="fecha">2028-08-07</field>
+        <field name="name">Batalla de Boyacá</field>
+    </record>
+    <record id="despacho_festivo_20280821" model="safra.despacho.festivo">
+        <field name="fecha">2028-08-21</field>
+        <field name="name">Festivo</field>
+    </record>
+    <record id="despacho_festivo_20281016" model="safra.despacho.festivo">
+        <field name="fecha">2028-10-16</field>
+        <field name="name">Festivo</field>
+    </record>
+    <record id="despacho_festivo_20281106" model="safra.despacho.festivo">
+        <field name="fecha">2028-11-06</field>
+        <field name="name">Festivo</field>
+    </record>
+    <record id="despacho_festivo_20281113" model="safra.despacho.festivo">
+        <field name="fecha">2028-11-13</field>
+        <field name="name">Festivo</field>
+    </record>
+    <record id="despacho_festivo_20281208" model="safra.despacho.festivo">
+        <field name="fecha">2028-12-08</field>
+        <field name="name">Inmaculada Concepción</field>
+    </record>
+    <record id="despacho_festivo_20281225" model="safra.despacho.festivo">
+        <field name="fecha">2028-12-25</field>
+        <field name="name">Navidad</field>
+    </record>
+
+    <!-- Sección 3.4: empaque sugerido por línea (vale la primera fila que se cumpla). -->
+    <record id="despacho_empaque_nacional" model="safra.despacho.empaque">
+        <field name="sequence">10</field>
+        <field name="name">Todos los productos en Nacional</field>
+        <field name="modo_ruta" eval="False"/>
+        <field name="modo_recoge" eval="False"/>
+        <field name="empaque">Caja</field>
+    </record>
+    <record id="despacho_empaque_sistemas" model="safra.despacho.empaque">
+        <field name="sequence">20</field>
+        <field name="name">Dos en uno, Panel, Vintage y Hanas, Vertical, Ondas</field>
+        <field name="system_ids" eval="[(6, 0, [ref('system_32'), ref('system_61'), ref('system_11'), ref('system_54'), ref('system_42'), ref('system_63'), ref('system_41'), ref('system_40'), ref('system_48'), ref('system_55'), ref('system_49')])]"/>
+        <field name="empaque">Caja</field>
+    </record>
+    <record id="despacho_empaque_45" model="safra.despacho.empaque">
+        <field name="sequence">30</field>
+        <field name="name">Cortes a 45 grados</field>
+        <field name="condicion">coverlight_45</field>
+        <field name="empaque">Caja</field>
+    </record>
+    <record id="despacho_empaque_sheer_ancho" model="safra.despacho.empaque">
+        <field name="sequence">40</field>
+        <field name="name">Sheer y Premium de más de 2,30 m</field>
+        <field name="system_ids" eval="[(6, 0, [ref('system_02'), ref('system_06')])]"/>
+        <field name="modo_nacional" eval="False"/>
+        <field name="condicion">ancho &gt; 2.3</field>
+        <field name="empaque">Caja</field>
+    </record>
+    <record id="despacho_empaque_sheer_motor" model="safra.despacho.empaque">
+        <field name="sequence">50</field>
+        <field name="name">Sheer y Premium motorizadas</field>
+        <field name="system_ids" eval="[(6, 0, [ref('system_02'), ref('system_06')])]"/>
+        <field name="modo_nacional" eval="False"/>
+        <field name="condicion">motorizado</field>
+        <field name="empaque">Caja</field>
+    </record>
+    <record id="despacho_empaque_sheer_bolsa" model="safra.despacho.empaque">
+        <field name="sequence">60</field>
+        <field name="name">Sheer y Premium de hasta 2,30 m</field>
+        <field name="system_ids" eval="[(6, 0, [ref('system_02'), ref('system_06')])]"/>
+        <field name="modo_nacional" eval="False"/>
+        <field name="condicion">ancho &lt;= 2.3</field>
+        <field name="empaque">Doble bolsa</field>
+    </record>
+    <record id="despacho_empaque_enrollable" model="safra.despacho.empaque">
+        <field name="sequence">70</field>
+        <field name="name">Enrollables de más de 3,00 m</field>
+        <field name="system_ids" eval="[(6, 0, [ref('system_01'), ref('system_06')])]"/>
+        <field name="modo_nacional" eval="False"/>
+        <field name="condicion">ancho &gt; 3</field>
+        <field name="empaque">Caja</field>
+    </record>
+
+    <!-- Una sola vez por base: días base y regla de cada sistema, y las validaciones del despacho. -->
+    <function model="safra.system" name="_una_vez" eval="['safra.system', '_sembrar_despacho_sistemas']"/>
+    <function model="safra.system" name="_una_vez" eval="['safra.validation.rule', '_crear_reglas_despacho']"/>
+    <function model="safra.system" name="_una_vez" eval="['safra.validation.rule', '_crear_reglas_despacho_fecha_habil']"/>
+</odoo>

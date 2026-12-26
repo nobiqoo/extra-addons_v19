@@ -45,6 +45,12 @@ class FeeSlip(models.Model):
     invoice_id = fields.Many2one(
         'account.move', string='Factura',
         compute='_compute_installment_plan_id', store=True)
+    # Sesión 12-nov-2026: número de autorización y método de los pagos
+    # conciliados con la factura del recibo (informativos, no almacenados).
+    payment_authorization = fields.Char(
+        string='Número de autorización', compute='_compute_payment_info')
+    payment_method_names = fields.Char(
+        string='Método de pago', compute='_compute_payment_info')
     numero_cuotas_programadas = fields.Integer(
         string='N° cuotas', related='installment_plan_id.numero_abonos')
     saldo_pendiente = fields.Monetary(
@@ -178,6 +184,19 @@ class FeeSlip(models.Model):
                 invoice.action_post()
         return res
 
+    @api.depends('invoice_id.payment_state')
+    def _compute_payment_info(self):
+        for slip in self:
+            payments = (
+                slip.invoice_id.sudo()._get_reconciled_payments()
+                if slip.invoice_id else self.env['account.payment'])
+            slip.payment_authorization = ', '.join(
+                dict.fromkeys(filter(None, [
+                    self._wk_payment_authorization(p) for p in payments])))
+            slip.payment_method_names = ', '.join(
+                dict.fromkeys(filter(None, payments.mapped(
+                    'payment_method_line_id.name'))))
+
     def _wk_consecutivos_local_datetime(self, dt):
         """Convierte un datetime UTC (p. ej. create_date) a la hora local
         del usuario, sin tzinfo, para poder escribirlo con
@@ -217,7 +236,14 @@ class FeeSlip(models.Model):
                 benefit._fields['tipo'].selection).get(benefit.tipo, ''), benefit.monto)
             for benefit in benefits)
 
-        observaciones = html2plaintext(invoice.narration) if invoice.narration else ''
+        # Sesión 12-nov-2026: las observaciones del reporte son las que el
+        # usuario ligó a la factura en la pestaña Observaciones de la
+        # inscripción (wk.school.colombo.observation.move_id), no el texto
+        # libre de la factura (narration).
+        observaciones = ' | '.join(
+            self.env['wk.school.colombo.observation'].sudo().search(
+                [('move_id', '=', invoice.id)], order='create_date asc'
+            ).mapped('comment')) if invoice else ''
 
         return {
             'factura': invoice.name or '',
@@ -387,13 +413,37 @@ class FeeSlip(models.Model):
         label = format_date(self.date_from, format='MMMM y', locale='es_CO')
         return label[:1].upper() + label[1:]
 
+    def _wk_financiero_common_values(self, klass):
+        """Primeras 10 columnas comunes de los 3 reportes financieros.
+
+        Sesión 12-nov-2026: Programa es la Modalidad de la clase, se agrega
+        el Nivel y «Cursos» pasa a ser «Clase ofertada».
+        """
+        self.ensure_one()
+        return [
+            klass.modality_id.name or '', klass.grade_id.name or '',
+            klass.name or '', str(klass.start_date or ''),
+            str(klass.end_date or ''), klass.weekly_schedule_summary or '',
+            self.student_id.partner_id.vat or '', self.student_id.name or '',
+            self._wk_financiero_tipo_estudiante(),
+            self._wk_financiero_matricula_label(),
+        ]
+
+    @api.model
+    def _wk_payment_authorization(self, payment):
+        """Número de autorización del pago (campo del módulo
+        account_payment_authorization_reconcile, solo si está instalado)."""
+        return (payment.authorization_number or '') \
+            if 'authorization_number' in payment._fields else ''
+
     def _wk_financiero_header_info(self, classes):
         """Agrega Programa/Sede/Fecha/Horario de las clases incluidas en la
         selección -mismo criterio que
         populate_class.py::action_generate_registration_report (tarea
         12439) cuando hay varios valores distintos-."""
+        # Sesión 12-nov-2026: "Programa" es la Modalidad de la clase.
         programs = ', '.join(dict.fromkeys(
-            name for name in classes.mapped('program_type_id.name') if name))
+            name for name in classes.mapped('modality_id.name') if name))
         sedes = ', '.join(dict.fromkeys(
             name for name in classes.mapped('sede_id.name') if name))
         start_dates = classes.filtered('start_date').mapped('start_date')
@@ -454,8 +504,11 @@ class FeeSlip(models.Model):
         self._wk_financiero_write_header(
             sheet, title_format, self._wk_financiero_header_info(all_classes))
 
+        # Sesión 12-nov-2026: Programa = Modalidad de la clase; se agrega la
+        # columna Nivel y "Cursos" pasa a llamarse "Clase ofertada".
         headers = [
-            _("Programa"), _("Cursos"), _("Fecha inicio"), _("Fecha fin"), _("Horario"),
+            _("Programa"), _("Nivel"), _("Clase ofertada"), _("Fecha inicio"),
+            _("Fecha fin"), _("Horario"),
             _("No. de Identidad"), _("Estudiante"), _("Tipo"), _("Matrículas"),
             _("No. de Identidad"), _("Cliente"), _("Factura"), _("Fecha"), _("Valor"),
         ]
@@ -468,37 +521,30 @@ class FeeSlip(models.Model):
         for slip in slips:
             klass = class_by_slip[slip.id]
             invoice = slip.invoice_id
-            sheet.write(row, 0, klass.program_type_id.name or '')
-            sheet.write(row, 1, klass.name or '')
-            sheet.write(row, 2, str(klass.start_date or ''))
-            sheet.write(row, 3, str(klass.end_date or ''))
-            sheet.write(row, 4, klass.weekly_schedule_summary or '')
-            sheet.write(row, 5, slip.student_id.partner_id.vat or '')
-            sheet.write(row, 6, slip.student_id.name or '')
-            sheet.write(row, 7, slip._wk_financiero_tipo_estudiante())
-            sheet.write(row, 8, slip._wk_financiero_matricula_label())
-            sheet.write(row, 9, invoice.partner_id.vat or '')
-            sheet.write(row, 10, invoice.partner_id.name or '')
-            sheet.write(row, 11, invoice.name or '')
-            sheet.write(row, 12, str(invoice.invoice_date or ''))
-            sheet.write(row, 13, slip.total_amount)
+            values = slip._wk_financiero_common_values(klass) + [
+                invoice.partner_id.vat or '', invoice.partner_id.name or '',
+                invoice.name or '', str(invoice.invoice_date or ''),
+                slip.total_amount]
+            for col, value in enumerate(values):
+                sheet.write(row, col, value)
             row += 1
             total_valor += slip.total_amount
 
-        sheet.write(row, 12, _("Subtotal"), bold)
-        sheet.write(row, 13, total_valor, bold)
+        sheet.write(row, 13, _("Subtotal"), bold)
+        sheet.write(row, 14, total_valor, bold)
         row += 1
-        sheet.write(row, 12, _("Total"), total_format)
-        sheet.write(row, 13, total_valor, total_format)
+        sheet.write(row, 13, _("Total"), total_format)
+        sheet.write(row, 14, total_valor, total_format)
 
-        sheet.set_column(0, 0, 32)
-        sheet.set_column(1, 1, 12)
-        sheet.set_column(2, 3, 12)
-        sheet.set_column(4, 4, 18)
-        sheet.set_column(5, 6, 26)
-        sheet.set_column(7, 8, 14)
-        sheet.set_column(9, 10, 26)
-        sheet.set_column(11, 13, 14)
+        sheet.set_column(0, 0, 20)
+        sheet.set_column(1, 1, 14)
+        sheet.set_column(2, 2, 32)
+        sheet.set_column(3, 4, 12)
+        sheet.set_column(5, 5, 18)
+        sheet.set_column(6, 7, 26)
+        sheet.set_column(8, 9, 14)
+        sheet.set_column(10, 11, 26)
+        sheet.set_column(12, 14, 14)
 
     def _wk_build_reporte_beneficios_workbook(self, workbook):
         """Hoja "Beneficios" del Reporte Financiero – Beneficios / Matrículas
@@ -529,7 +575,8 @@ class FeeSlip(models.Model):
             sheet, title_format, self._wk_financiero_header_info(all_classes))
 
         headers = [
-            _("Programa"), _("Cursos"), _("Fecha inicio"), _("Fecha fin"), _("Horario"),
+            _("Programa"), _("Nivel"), _("Clase ofertada"), _("Fecha inicio"),
+            _("Fecha fin"), _("Horario"),
             _("No. de Identidad"), _("Estudiante"), _("Tipo"), _("Matrículas"),
             _("Nombre del beneficio"), _("Valor"),
         ]
@@ -541,45 +588,38 @@ class FeeSlip(models.Model):
         total_valor = 0.0
         for slip in slips:
             klass = class_by_slip[slip.id]
-            common = [
-                klass.program_type_id.name or '', klass.name or '',
-                str(klass.start_date or ''), str(klass.end_date or ''),
-                klass.weekly_schedule_summary or '',
-                slip.student_id.partner_id.vat or '', slip.student_id.name or '',
-                slip._wk_financiero_tipo_estudiante(),
-                slip._wk_financiero_matricula_label(),
-            ]
+            common = slip._wk_financiero_common_values(klass)
             discounts = self.env['wk.fee.discount.log'].search(
                 [('fee_slip_id', '=', slip.id)])
             if not discounts:
-                for col, value in enumerate(common):
+                for col, value in enumerate(common + ['', 0.0]):
                     sheet.write(row, col, value)
-                sheet.write(row, 9, '')
-                sheet.write(row, 10, 0.0)
                 row += 1
             else:
                 for discount in discounts:
-                    for col, value in enumerate(common):
+                    values = common + [
+                        discount.program_id.name or discount.motivo or '',
+                        discount.monto]
+                    for col, value in enumerate(values):
                         sheet.write(row, col, value)
-                    sheet.write(row, 9, discount.program_id.name or discount.motivo or '')
-                    sheet.write(row, 10, discount.monto)
                     row += 1
                     total_valor += discount.monto
 
-        sheet.write(row, 9, _("Subtotal"), bold)
-        sheet.write(row, 10, total_valor, bold)
+        sheet.write(row, 10, _("Subtotal"), bold)
+        sheet.write(row, 11, total_valor, bold)
         row += 1
-        sheet.write(row, 9, _("Total"), total_format)
-        sheet.write(row, 10, total_valor, total_format)
+        sheet.write(row, 10, _("Total"), total_format)
+        sheet.write(row, 11, total_valor, total_format)
 
-        sheet.set_column(0, 0, 32)
-        sheet.set_column(1, 1, 12)
-        sheet.set_column(2, 3, 12)
-        sheet.set_column(4, 4, 18)
-        sheet.set_column(5, 6, 26)
-        sheet.set_column(7, 8, 14)
-        sheet.set_column(9, 9, 32)
-        sheet.set_column(10, 10, 14)
+        sheet.set_column(0, 0, 20)
+        sheet.set_column(1, 1, 14)
+        sheet.set_column(2, 2, 32)
+        sheet.set_column(3, 4, 12)
+        sheet.set_column(5, 5, 18)
+        sheet.set_column(6, 7, 26)
+        sheet.set_column(8, 9, 14)
+        sheet.set_column(10, 10, 32)
+        sheet.set_column(11, 11, 14)
 
     def _wk_build_reporte_formas_pago_workbook(self, workbook):
         """Hoja "Formas de Pago" del Reporte Financiero – Formas de Pago /
@@ -611,10 +651,14 @@ class FeeSlip(models.Model):
         self._wk_financiero_write_header(
             sheet, title_format, self._wk_financiero_header_info(all_classes))
 
+        # Sesión 12-nov-2026: se agrega el Número de autorización del pago,
+        # justo después de las Formas de pago.
         headers = [
-            _("Programa"), _("Cursos"), _("Fecha inicio"), _("Fecha fin"), _("Horario"),
+            _("Programa"), _("Nivel"), _("Clase ofertada"), _("Fecha inicio"),
+            _("Fecha fin"), _("Horario"),
             _("No. de Identidad"), _("Estudiante"), _("Tipo"), _("Matrículas"),
-            _("Formas de pago"), _("Factura"), _("Fecha"), _("Valor"),
+            _("Formas de pago"), _("Número de autorización"), _("Factura"),
+            _("Fecha"), _("Valor"),
         ]
         row = 7
         for col, label in enumerate(headers):
@@ -624,55 +668,47 @@ class FeeSlip(models.Model):
         total_valor = 0.0
         for slip in slips:
             klass = class_by_slip[slip.id]
-            common = [
-                klass.program_type_id.name or '', klass.name or '',
-                str(klass.start_date or ''), str(klass.end_date or ''),
-                klass.weekly_schedule_summary or '',
-                slip.student_id.partner_id.vat or '', slip.student_id.name or '',
-                slip._wk_financiero_tipo_estudiante(),
-                slip._wk_financiero_matricula_label(),
-            ]
+            common = slip._wk_financiero_common_values(klass)
             invoice = slip.invoice_id
             payments = (
                 invoice.sudo()._get_reconciled_payments()
                 if invoice else self.env['account.payment'])
             if not payments:
-                for col, value in enumerate(common):
+                for col, value in enumerate(
+                        common + ['', '', invoice.name or '', '', 0.0]):
                     sheet.write(row, col, value)
-                sheet.write(row, 9, '')
-                sheet.write(row, 10, invoice.name or '')
-                sheet.write(row, 11, '')
-                sheet.write(row, 12, 0.0)
                 row += 1
             else:
                 for payment in payments.sorted('date'):
-                    for col, value in enumerate(common):
-                        sheet.write(row, col, value)
                     forma_pago = (
                         payment.payment_method_line_id.name
                         or payment.journal_id.name or '')
-                    sheet.write(row, 9, forma_pago)
-                    sheet.write(row, 10, invoice.name or '')
+                    values = common + [
+                        forma_pago, slip._wk_payment_authorization(payment),
+                        invoice.name or '']
+                    for col, value in enumerate(values):
+                        sheet.write(row, col, value)
                     if payment.date:
-                        sheet.write_datetime(row, 11, payment.date, date_format)
+                        sheet.write_datetime(row, 13, payment.date, date_format)
                     else:
-                        sheet.write(row, 11, '')
-                    sheet.write(row, 12, payment.amount)
+                        sheet.write(row, 13, '')
+                    sheet.write(row, 14, payment.amount)
                     row += 1
                     total_valor += payment.amount
 
-        sheet.write(row, 10, _("Subtotal"), bold)
-        sheet.write(row, 12, total_valor, bold)
+        sheet.write(row, 13, _("Subtotal"), bold)
+        sheet.write(row, 14, total_valor, bold)
         row += 1
-        sheet.write(row, 10, _("Total"), total_format)
-        sheet.write(row, 12, total_valor, total_format)
+        sheet.write(row, 13, _("Total"), total_format)
+        sheet.write(row, 14, total_valor, total_format)
 
-        sheet.set_column(0, 0, 32)
-        sheet.set_column(1, 1, 12)
-        sheet.set_column(2, 3, 12)
-        sheet.set_column(4, 4, 18)
-        sheet.set_column(5, 6, 26)
-        sheet.set_column(7, 8, 14)
-        sheet.set_column(9, 9, 24)
-        sheet.set_column(10, 10, 14)
-        sheet.set_column(11, 12, 14)
+        sheet.set_column(0, 0, 20)
+        sheet.set_column(1, 1, 14)
+        sheet.set_column(2, 2, 32)
+        sheet.set_column(3, 4, 12)
+        sheet.set_column(5, 5, 18)
+        sheet.set_column(6, 7, 26)
+        sheet.set_column(8, 9, 14)
+        sheet.set_column(10, 10, 24)
+        sheet.set_column(11, 11, 22)
+        sheet.set_column(12, 14, 14)

@@ -1,0 +1,188 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="res_config_settings_view_form_hseq" model="ir.ui.view">
+        <field name="name">res.config.settings.view.form.hseq</field>
+        <field name="model">res.config.settings</field>
+        <field name="priority" eval="60"/>
+        <field name="inherit_id" ref="base.res_config_settings_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//form" position="inside">
+                <!-- ======================================================== SST -->
+                <app data-string="SST" string="SST" name="hseq_sst" logo="/hseq_colombia/static/description/icon.png"
+                     groups="hseq_colombia.group_safety_manager">
+                    <block title="Responsable del SG-SST" name="hseq_sst_responsible">
+                        <setting id="hse_responsible" string="Responsable del SG-SST" company_dependent="1"
+                                 help="Persona designada para diseñar y ejecutar el SG-SST (Decreto 1072, art. 2.2.4.6.8).">
+                            <field name="hse_responsible_id"/>
+                            <div class="mt8">
+                                <field name="hse_responsible_course_ok" class="oe_inline" readonly="1"/>
+                                <span class="o_light_label"> Curso de 50/20 horas vigente</span>
+                            </div>
+                        </setting>
+                    </block>
+                    <block title="Permisos de trabajo de alto riesgo" name="hseq_sst_permits">
+                        <setting id="hse_permit_medical" company_dependent="1"
+                                 help="No se aprueba un permiso si algún trabajador no tiene concepto médico vigente.">
+                            <field name="hse_permit_require_medical"/>
+                        </setting>
+                        <setting id="hse_permit_certifications" company_dependent="1"
+                                 help="No se aprueba un permiso si algún trabajador no tiene las certificaciones que exige el trabajo.">
+                            <field name="hse_permit_require_certifications"/>
+                        </setting>
+                    </block>
+                    <block title="Contratistas, seguridad vial y sustancias químicas" name="hseq_sst_other">
+                        <setting id="hse_block_payments" company_dependent="1"
+                                 help="No se publican facturas de proveedor ni pagos a contratistas con documentos SST vencidos o sin verificar.">
+                            <field name="hse_block_contractor_payments"/>
+                        </setting>
+                        <setting id="hse_driving_hours" string="Máximo de horas de conducción" company_dependent="1"
+                                 help="Programa de prevención de la fatiga del PESV.">
+                            <field name="hse_max_driving_hours" class="oe_inline"/> horas por jornada
+                        </setting>
+                        <setting id="hse_sds_years" string="Revisión de fichas de datos de seguridad" company_dependent="1"
+                                 help="Antigüedad máxima aceptada de la FDS.">
+                            <field name="hse_sds_review_years" class="oe_inline"/> años
+                        </setting>
+                    </block>
+                </app>
+
+                <!-- =================================================== Calidad -->
+                <app data-string="Calidad ISO 9001" string="Calidad ISO 9001" name="hseq_qms"
+                     logo="/hseq_colombia/static/description/icon_qms.png" groups="hseq_colombia.group_qms_manager">
+                    <block title="Sistema de gestión de la calidad" name="hseq_qms_general">
+                        <setting id="qms_manager" string="Responsable del SGC" company_dependent="1"
+                                 help="Recibe los avisos de calibraciones, proveedores y PQRS sin responsable.">
+                            <field name="qms_manager_id"/>
+                        </setting>
+                        <setting id="qms_scope" string="Alcance del SGC (4.3)" company_dependent="1"
+                                 help="Productos y servicios, sedes y numerales que no aplican con su justificación.">
+                            <field name="qms_scope" class="w-100"/>
+                        </setting>
+                    </block>
+                    <block title="Proveedores (8.4)" name="hseq_qms_suppliers">
+                        <setting id="qms_supplier_scores" string="Puntajes de aprobación" company_dependent="1"
+                                 help="Desde qué puntaje queda el proveedor aprobado o condicionado.">
+                            <div class="row mt8">
+                                <label for="qms_supplier_approved_score" string="Aprobado desde" class="col-lg-5 o_light_label"/>
+                                <field name="qms_supplier_approved_score" class="oe_inline"/>
+                            </div>
+                            <div class="row">
+                                <label for="qms_supplier_conditional_score" string="Condicionado desde" class="col-lg-5 o_light_label"/>
+                                <field name="qms_supplier_conditional_score" class="oe_inline"/>
+                            </div>
+                        </setting>
+                        <setting id="qms_supplier_reeval" string="Reevaluación de proveedores" company_dependent="1"
+                                 help="Cada cuánto se reevalúan los proveedores críticos.">
+                            <field name="qms_supplier_reeval_months" class="oe_inline"/> meses
+                        </setting>
+                        <setting id="qms_block_suppliers" company_dependent="1"
+                                 help="Solo el responsable de calidad confirma compras a proveedores críticos no aprobados.">
+                            <field name="qms_block_rejected_suppliers"/>
+                        </setting>
+                    </block>
+                    <block title="Clientes (8.2 y 9.1.2)" name="hseq_qms_customers">
+                        <setting id="qms_sale_review" company_dependent="1"
+                                 help="Los pedidos de venta no se confirman sin la revisión de requisitos (8.2.3).">
+                            <field name="qms_require_sale_review"/>
+                        </setting>
+                        <setting id="qms_pqrs_days" string="Plazos de respuesta de PQRS" company_dependent="1"
+                                 help="En días hábiles; descuentan los festivos cargados.">
+                            <div class="row mt8">
+                                <label for="qms_complaint_days" string="Peticiones, quejas y reclamos" class="col-lg-7 o_light_label"/>
+                                <field name="qms_complaint_days" class="oe_inline"/>
+                            </div>
+                            <div class="row">
+                                <label for="qms_suggestion_days" string="Sugerencias" class="col-lg-7 o_light_label"/>
+                                <field name="qms_suggestion_days" class="oe_inline"/>
+                            </div>
+                        </setting>
+                        <setting id="qms_survey" string="Encuesta de satisfacción" company_dependent="1"
+                                 help="Encuesta de Odoo Encuestas (con puntuación) para medir la satisfacción del cliente.">
+                            <field name="qms_satisfaction_survey_id"/>
+                        </setting>
+                    </block>
+                    <block title="Producto no conforme y metrología" name="hseq_qms_pnc">
+                        <setting id="qms_pnc_recurrence" string="Producto no conforme recurrente" company_dependent="1"
+                                 help="Un producto es recurrente cuando suma este número de PNC dentro de la ventana de días.">
+                            <div class="row mt8">
+                                <label for="qms_pnc_recurrence_count" string="N.º de PNC" class="col-lg-5 o_light_label"/>
+                                <field name="qms_pnc_recurrence_count" class="oe_inline"/>
+                            </div>
+                            <div class="row">
+                                <label for="qms_pnc_recurrence_days" string="En (días)" class="col-lg-5 o_light_label"/>
+                                <field name="qms_pnc_recurrence_days" class="oe_inline"/>
+                            </div>
+                        </setting>
+                        <setting id="qms_calibration_notice" string="Aviso de calibraciones" company_dependent="1"
+                                 help="Días de anticipación con que se avisa la próxima calibración.">
+                            <field name="qms_calibration_notice_days" class="oe_inline"/> días
+                        </setting>
+                    </block>
+                </app>
+
+                <!-- ================================================== Ambiental -->
+                <app data-string="Ambiental ISO 14001" string="Ambiental ISO 14001" name="hseq_ems"
+                     logo="/hseq_colombia/static/description/icon_ems.png" groups="hseq_colombia.group_ems_manager">
+                    <block title="Sistema de gestión ambiental" name="hseq_ems_general">
+                        <setting id="ems_manager" string="Responsable del SGA" company_dependent="1"
+                                 help="Recibe los avisos de residuos, monitoreos, aspectos y emergencias ambientales.">
+                            <field name="ems_manager_id"/>
+                        </setting>
+                        <setting id="ems_scope" string="Alcance del SGA (4.3)" company_dependent="1"
+                                 help="Límites y aplicabilidad del sistema de gestión ambiental.">
+                            <field name="ems_scope" class="w-100"/>
+                        </setting>
+                        <setting id="ems_threshold" string="Aspectos significativos" company_dependent="1"
+                                 help="Puntaje (frecuencia × severidad × alcance) desde el que un aspecto es significativo. Con requisito legal o queja de partes interesadas siempre lo es.">
+                            <field name="ems_significance_threshold" class="oe_inline"/> puntos
+                        </setting>
+                    </block>
+                    <block title="Residuos peligrosos (RESPEL)" name="hseq_ems_respel">
+                        <setting id="ems_respel_registration" string="Inscripción como generador" company_dependent="1"
+                                 help="Número de inscripción ante la autoridad ambiental competente.">
+                            <field name="ems_respel_registration"/>
+                            <div class="row mt8">
+                                <label for="ems_respel_authority_id" string="Autoridad ambiental" class="col-lg-5 o_light_label"/>
+                                <field name="ems_respel_authority_id"/>
+                            </div>
+                        </setting>
+                        <setting id="ems_generator_category" string="Categoría de generador" company_dependent="1"
+                                 help="Se calcula con el promedio mensual de RESPEL de los últimos seis meses.">
+                            <field name="ems_generator_category" readonly="1"/>
+                            <div class="mt8">
+                                <field name="ems_respel_monthly_avg" class="oe_inline" readonly="1"/>
+                                <span class="o_light_label"> kg/mes en promedio</span>
+                            </div>
+                        </setting>
+                    </block>
+                </app>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="action_hseq_settings_sst" model="ir.actions.act_window">
+        <field name="name">Ajustes</field>
+        <field name="res_model">res.config.settings</field>
+        <field name="view_mode">form</field>
+        <field name="context">{'module': 'hseq_sst', 'bin_size': False}</field>
+    </record>
+    <record id="action_hseq_settings_qms" model="ir.actions.act_window">
+        <field name="name">Ajustes</field>
+        <field name="res_model">res.config.settings</field>
+        <field name="view_mode">form</field>
+        <field name="context">{'module': 'hseq_qms', 'bin_size': False}</field>
+    </record>
+    <record id="action_hseq_settings_ems" model="ir.actions.act_window">
+        <field name="name">Ajustes</field>
+        <field name="res_model">res.config.settings</field>
+        <field name="view_mode">form</field>
+        <field name="context">{'module': 'hseq_ems', 'bin_size': False}</field>
+    </record>
+
+    <menuitem id="menu_hseq_settings_sst" name="Ajustes" parent="menu_safety_config" sequence="0"
+              action="action_hseq_settings_sst" groups="base.group_system"/>
+    <menuitem id="menu_hseq_settings_qms" name="Ajustes" parent="menu_qms_config" sequence="0"
+              action="action_hseq_settings_qms" groups="base.group_system"/>
+    <menuitem id="menu_hseq_settings_ems" name="Ajustes" parent="menu_ems_config" sequence="0"
+              action="action_hseq_settings_ems" groups="base.group_system"/>
+</odoo>

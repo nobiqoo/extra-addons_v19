@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="res_config_settings_view_form_provision_review" model="ir.ui.view">
+        <field name="name">res.config.settings.view.form.provision.review</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="hr_payroll_co.res_config_settings_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//block[@name='payroll_format']" position="before">
+                <block title="Revisión de provisiones" name="provision_review">
+                    <setting id="provision_review_tolerances" string="Tolerancias por defecto"
+                             help="Diferencias menores a estos valores no generan inconsistencia.">
+                        <div class="content-group">
+                            <div class="row mt-2">
+                                <label for="provision_tolerance_amount" class="col-lg-5 o_light_label"/>
+                                <field name="provision_tolerance_amount"/>
+                            </div>
+                            <div class="row">
+                                <label for="provision_tolerance_pct" class="col-lg-5 o_light_label"/>
+                                <field name="provision_tolerance_pct"/>
+                            </div>
+                            <div class="row">
+                                <label for="provision_batch_size" class="col-lg-5 o_light_label"/>
+                                <field name="provision_batch_size"/>
+                            </div>
+                        </div>
+                    </setting>
+                    <setting id="provision_review_indemnity" string="Indemnización"
+                             help="Se calcula como pasivo estimado (art. 64 CST) y se revela, sin compararla contra un saldo provisionado.">
+                        <field name="provision_indemnity_mode"/>
+                    </setting>
+                    <setting id="provision_review_ai" string="Asistente IA"
+                             help="Agente principal y de respaldo (proveedor y modelo), presupuesto y privacidad."
+                             groups="odone_payroll_provision_review.group_provision_ai_admin">
+                        <div class="content-group">
+                            <div class="row mt-2">
+                                <label for="provision_ai_agent_id" class="col-lg-5 o_light_label"/>
+                                <field name="provision_ai_agent_id" options="{'no_create': True}"
+                                       domain="[('topic_ids.tool_ids.model_id.model', '=', 'hr.provision.ai.tools')]"/>
+                            </div>
+                            <div class="row">
+                                <label for="provision_ai_fallback_agent_ids" class="col-lg-5 o_light_label"/>
+                                <field name="provision_ai_fallback_agent_ids" widget="many2many_tags" options="{'no_create': True}"
+                                       domain="[('topic_ids.tool_ids.model_id.model', '=', 'hr.provision.ai.tools')]"/>
+                            </div>
+                            <div class="row">
+                                <label for="provision_ai_monthly_budget" class="col-lg-5 o_light_label"/>
+                                <field name="provision_ai_monthly_budget"/>
+                            </div>
+                            <div class="row">
+                                <label for="provision_ai_max_lessons" class="col-lg-5 o_light_label"/>
+                                <field name="provision_ai_max_lessons"/>
+                            </div>
+                            <div class="row">
+                                <label for="provision_ai_pseudonymize" class="col-lg-5 o_light_label"/>
+                                <field name="provision_ai_pseudonymize"/>
+                            </div>
+                            <div class="mt-2">
+                                <button name="%(odone_payroll_provision_review.action_hr_provision_ai_agent)d" type="action"
+                                        string="Agentes y llaves API" class="btn-link" icon="oi-arrow-right"/>
+                            </div>
+                        </div>
+                    </setting>
+                </block>
+            </xpath>
+        </field>
+    </record>
+
+</odoo>

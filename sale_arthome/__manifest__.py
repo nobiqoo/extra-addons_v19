@@ -6,6 +6,7 @@
         Reporte de información de guías para exportar cliente, dirección de envío, factura y valor asegurable.
         Cotización y pedido de venta sin columna Impuestos en las líneas (PDF y portal)
         Nombre y correo del vendedor en el pie de página del PDF de cotización y pedido de venta
+        Cobro automático de envío y cargo operativo en el pedido de venta según valor y metraje
     ''',
     'description': '''
         Permite registrar la transportadora y el número de guía directamente
@@ -30,6 +31,22 @@
           vendedor de la orden, debajo de los datos de la compañía, en todos los
           diseños de documento. No se imprime si la orden no tiene vendedor o
           este no tiene correo; los demás documentos conservan su pie.
+
+        Condiciones de envío (Ventas › Configuración › Condiciones de envío), por compañía:
+
+        - Umbral de valor del pedido (con o sin los impuestos de los grupos elegidos, sin
+          retenciones), tarifa de envío, umbral de metraje, tarifa del cargo operativo,
+          productos de servicio de cada cargo y fecha de inicio de vigencia.
+        - Al guardar la cotización se agregan, actualizan o quitan automáticamente la línea de
+          envío (valor inferior al umbral) y la de cargo operativo (metraje inferior al umbral,
+          solo si el pedido tiene productos medidos en longitud o con metros por unidad).
+          Las líneas generadas no cuentan para el valor y nunca se duplican.
+        - Campo "Metros por unidad" en el producto y advertencia en el pedido para los
+          productos sin ese dato; conversión automática de mm, cm y km a metros.
+        - Clientes exentos por compañía (contacto comercial).
+        - Botón "Recalcular cargos de envío" para pedidos confirmados no facturados.
+        - Solo el grupo "Gestionar cargos de envío" puede cambiar o quitar las líneas
+          generadas; el cambio queda en el chatter con el valor anterior.
     ''',
     'author': 'OdOne S.A.S.',
     'website': 'https://www.odone.com.co/',
@@ -38,11 +55,14 @@
     'version': '19.0.1.0.0',
     'depends': ['sale_stock', 'stock_arthome'],
     'data': [
-        'security/ir.model.access.csv',
         'security/sale_arthome_security.xml',
+        'security/ir.model.access.csv',
         'data/ir_exports_data.xml',
+        'data/product_data.xml',
         'wizard/sale_carrier_update_wizard_views.xml',
         'views/res_partner_views.xml',
+        'views/product_template_views.xml',
+        'views/sale_shipping_charge_config_views.xml',
         'views/sale_order_views.xml',
         'views/stock_picking_views.xml',
         'report/sale_shipping_report_views.xml',

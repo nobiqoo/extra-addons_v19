@@ -139,7 +139,7 @@ class HrAttendanceRecord(models.Model):
     is_sunday = fields.Boolean(string='Dominical', default=False)
     is_holiday = fields.Boolean(string='Festivo', default=False)
 
-    # ─── Marcación Real (biométrico – fuente: daily.attendance) ──────────────
+    # ─── Marcación Real (biométrico – fuente: zk.machine.attendance) ──────────────
     actual_check_in = fields.Datetime(string='Entrada Real', tracking=True)
     actual_check_out = fields.Datetime(string='Salida Real', tracking=True)
     worked_hours = fields.Float(
@@ -150,7 +150,7 @@ class HrAttendanceRecord(models.Model):
     biometric_punch_count = fields.Integer(
         string='Marcaciones',
         default=0,
-        help='Cantidad de registros biométricos del día (daily.attendance.punch_count)',
+        help='Cantidad de registros biométricos del día (zk.machine.attendance)',
     )
 
     # ─── Desglose de horas (legislación laboral colombiana) ──────────────────
@@ -811,15 +811,18 @@ class HrAttendanceRecord(models.Model):
 
     # ─── Lógica principal ─────────────────────────────────────────────────────
     def action_compute_from_biometric(self):
-        """Lee la vista daily.attendance y calcula el resultado de asistencia.
+        """Lee las marcaciones biométricas (zk.machine.attendance) y calcula el
+        resultado de asistencia.
 
-        La vista daily.attendance (de hr_zk_attendance) agrega automáticamente
-        todas las marcaciones del día por empleado, exponiendo check_in (primera
-        marcación) y check_out (última marcación). Para turnos que cruzan la
-        medianoche se usa una ventana local de 12:00 del día de trabajo a 12:00
-        del día siguiente, evitando que la salida quede separada de la entrada.
+        Se toman la primera marcación (entrada) y la última (salida) dentro del
+        día local de trabajo. Para turnos que cruzan la medianoche se usa una
+        ventana local de 12:00 del día de trabajo a 12:00 del día siguiente,
+        evitando que la salida quede separada de la entrada.
+
+        No se usa la vista daily.attendance: en hr_zk_attendance_adms agrupa por
+        sesiones (corte a las 9,5 h entre marcaciones) y partiría los turnos
+        largos con horas extra.
         """
-        DailyAttendance = self.env['daily.attendance']
         BiometricAttendance = self.env['zk.machine.attendance']
         for rec in self:
             if not rec.planned_start or not rec.planned_end:
@@ -832,42 +835,31 @@ class HrAttendanceRecord(models.Model):
                 if weekday_line else bool(shift and shift.crosses_midnight)
             )
 
-            if crosses_midnight:
-                tz_name = rec.employee_id.company_id.partner_id.tz or BOGOTA_TZ
-                try:
-                    employee_tz = pytz.timezone(tz_name)
-                except pytz.UnknownTimeZoneError:
-                    employee_tz = pytz.timezone(BOGOTA_TZ)
+            tz_name = rec.employee_id.company_id.partner_id.tz or BOGOTA_TZ
+            try:
+                employee_tz = pytz.timezone(tz_name)
+            except pytz.UnknownTimeZoneError:
+                employee_tz = pytz.timezone(BOGOTA_TZ)
 
-                local_window_start = employee_tz.localize(
-                    datetime.combine(rec.work_date, dt_time(12, 0))
-                )
-                local_window_end = employee_tz.localize(
-                    datetime.combine(rec.work_date + timedelta(days=1), dt_time(12, 0))
-                )
-                window_start = local_window_start.astimezone(pytz.utc).replace(tzinfo=None)
-                window_end = local_window_end.astimezone(pytz.utc).replace(tzinfo=None)
+            window_hour = dt_time(12, 0) if crosses_midnight else dt_time(0, 0)
+            local_window_start = employee_tz.localize(
+                datetime.combine(rec.work_date, window_hour)
+            )
+            local_window_end = employee_tz.localize(
+                datetime.combine(rec.work_date + timedelta(days=1), window_hour)
+            )
+            window_start = local_window_start.astimezone(pytz.utc).replace(tzinfo=None)
+            window_end = local_window_end.astimezone(pytz.utc).replace(tzinfo=None)
 
-                punches = BiometricAttendance.search([
-                    ('employee_id', '=', rec.employee_id.id),
-                    ('punching_time', '>=', window_start),
-                    ('punching_time', '<', window_end),
-                ], order='punching_time asc')
+            punches = BiometricAttendance.search([
+                ('employee_id', '=', rec.employee_id.id),
+                ('punching_time', '>=', window_start),
+                ('punching_time', '<', window_end),
+            ], order='punching_time asc')
 
-                check_in = punches[:1].punching_time if punches else False
-                check_out = punches[-1:].punching_time if len(punches) > 1 else False
-                punch_count = len(punches)
-            else:
-                daily = DailyAttendance.search([
-                    ('employee_id', '=', rec.employee_id.id),
-                    ('punching_day', '=', rec.work_date),
-                ], limit=1)
-                check_in = daily.check_in if daily else False
-                check_out = (
-                    daily.check_out
-                    if daily and daily.check_out != daily.check_in else False
-                )
-                punch_count = daily.punch_count if daily else 0
+            check_in = punches[:1].punching_time if punches else False
+            check_out = punches[-1:].punching_time if len(punches) > 1 else False
+            punch_count = len(punches)
 
             if not check_in:
                 rec.actual_check_in = False

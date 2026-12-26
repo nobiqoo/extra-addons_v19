@@ -21,6 +21,50 @@ DISPLAY_MODES = [
     ('buttons', 'Botones de imagen (sin lista)'),
 ]
 
+
+# Tarea 13104: textos de ayuda (gris, bajo el campo) que el portal tenía
+# fijos en el código; pasan una sola vez a «Ayuda» del Catálogo de campos
+# (_ayuda_inicial) y desde ahí se administran.
+AYUDA_INICIAL = {
+    'coordinado': 'Seleccione el coordinado',
+    'same_header': 'Configura la secuencia cuando varias persianas comparten cabezal',
+    'sequence_name': 'Seleccione la secuencia',
+    'perfil': 'Seleccione el tipo de Perfil para su persiana',
+    'mando_position': 'Seleccione la ubicación del mando',
+    'orientation': 'Seleccione la orientación del Enrollado',
+    'motor': 'Seleccione el tipo de motor',
+    'aligned': 'Cálculo automático que indica si las persianas quedan alineadas',
+    'unificacion_mando': 'Unifica el calibre del tubo; recalcula tubo, soporte y mecanismo',
+    'cabezal_tipo': 'Seleccione el Cabezal',
+    'cabezal_forrado': 'Seleccione si el cabezal es forrado',
+    'cabezal_tela': 'Tela con la que se forra el cabezal',
+    'tipo_plano': 'Seleccione el tipo de plano',
+    'num_segmento': 'Segmento del plano que ocupa este cabezal',
+    'control': 'Seleccione una opción de control',
+    'control_channel': 'Seleccione el canal del control',
+    'motor_support_type': 'Seleccione el tipo de soporte Motor',
+    'interruptor_rf': 'Seleccione un interruptor',
+    'requires_charger': 'Seleccionar si desea el cargador.',
+    'cenefa_type': 'Seleccione la cenefa de su preferencia',
+    'cenefa_lateral': 'Seleccione la configuración de laterales de la cenefa',
+    'cenefa_lined': 'Seleccione si requiere que la cenefa sea forrada',
+    'cover_light_profile': 'Adición a la persiana; solo aplica para telas rígidas',
+    'coverlight_felpa': 'Determina si el perfil CoverLight lleva felpa',
+    'coverlight_45': 'Seleccione si requiere que el perfil lleve corte a 45°',
+    'extra_chain': 'Digite la "altura total" que necesita de la cadena. Si no la requiere, déjelo vacío',
+    'design_print': 'Active para elegir el diseño a imprimir',
+    'custom_design': ('Elija un diseño del catálogo con imágenes, marque «Diseño propio» para subir su imagen '
+                      'o «Imagen de 123RF» para digitar el código de la imagen'),
+    'print_m2': 'Calculado automáticamente: ancho × alto',
+    'escuadras': 'Seleccione la escuadra',
+    'design_exterior': 'El diseño se instalará hacia el Exterior',
+    'location': 'Seleccione la localización física donde ubicará su producto. Cada espacio representa su necesidad. Ejm: "Habitación, Oficina, Sala, Comedor, etc"',
+    'tela_al_reves': 'Instrucción para producción cuando la tela es doblefaz',
+    'atravesar_tela': 'Seleccione esta opción si requiere que se corte la tela atravesada',
+    'enclosed': 'Seleccione esta opción si requiere una persiana con medidas exactas para Encajonar en una ventana',
+    'bolsillo_size': 'Seleccione el tamaño del bolsillo para "Enrollable Toldo"',
+}
+
 class SafraFieldSection(models.Model):
     _name = 'safra.field.section'
     _description = 'Sección de Campos del Cotizador'
@@ -207,7 +251,10 @@ class SafraFieldAyuda(models.AbstractModel):
     ayuda_formulas = fields.Html(compute='_compute_ayuda_formulas', sanitize=False)
 
     def _compute_ayuda_formulas(self):
-        ayuda = ayuda_formulas_html()
+        qweb = self.env['ir.qweb']
+        ayuda = ayuda_formulas_html(qweb._render('website_quotes_safra.ayuda_simbolos_formula', {})) + qweb._render(
+            'website_quotes_safra.ayuda_valores_campos',
+            {'valores': self.env['safra.ayuda.formulas.mixin']._valores_campos()})
         for rec in self:
             rec.ayuda_formulas = ayuda
 
@@ -260,10 +307,30 @@ class SafraField(models.Model):
     active = fields.Boolean(default=True)
 
     placeholder = fields.Char(string='Placeholder')
-    help_text = fields.Char(string='Ayuda')
+    help_text = fields.Char(
+        string='Ayuda',
+        help='Texto en gris bajo el campo en el portal. Vacío: sin ayuda. Por sistema se puede '
+             'cambiar con «Ayuda (override)» en Campos del sistema.')
     col_size = fields.Integer(string='Ancho columna (1-12)', default=4)
     required = fields.Boolean(string='Requerido por defecto')
-    default_value = fields.Char(string='Valor por defecto')
+    solo_lectura = fields.Boolean(
+        string='Solo lectura',
+        help='En el portal el campo no se digita ni se cambia: muestra el valor que se calcula '
+             '(p. ej. M² de impresión, Ancho del Telo) o el valor por defecto. Aplica en todos los '
+             'sistemas. Los bloqueos por condición (p. ej. Alineado con «Mismo cabezal», el máximo '
+             'de lamas calculado) siguen funcionando aparte.')
+    # Hallazgo R-044: en los campos de lista y de Referencias el valor por
+    # defecto se elige de una lista con sus opciones (etiquetas sin repetir);
+    # el portal arranca con esa opción.
+    default_value = fields.Char(
+        string='Valor por defecto',
+        help='Opción con la que arranca el campo en el portal. En los campos de lista y de '
+             'Referencias se elige de la lista de sus opciones (cada etiqueta una vez; en '
+             'Referencias, las líneas con la misma etiqueta salen como una sola). En los demás '
+             'campos se escribe el valor (casilla: 1 = marcada).')
+    valor_defecto_opciones = fields.Json(
+        compute='_compute_valor_defecto_opciones',
+        help='[valor, etiqueta] que ofrece la lista del Valor por defecto.')
 
     option_ids = fields.One2many('safra.field.option', 'field_id', string='Opciones')
     # Solo para tipo «Referencia (categoría)»: de qué categoría de
@@ -282,18 +349,24 @@ class SafraField(models.Model):
         help="Valor del campo padre que activa este campo. Varios valores separados por coma.\n"
              "Prefijo '!' = ninguno de esos valores (ej: '!sin' = visible cuando el padre no es 'sin').\n"
              "ref:CÓDIGO = cualquier opción de esa referencia, en campos que salen de Referencias "
-             "(ej: 'ref:CEN-TELA' = visible con cualquier cenefa de la referencia CEN-TELA).",
+             "(ej: 'ref:CEN-TELA' = visible con cualquier cenefa de la referencia CEN-TELA).\n"
+             "Casilla: 1 = marcada, not-selected = sin marcar (not-selected = padre vacío).",
     )
     # Visibilidad según flag de la tela seleccionada.
     fabric_flag = fields.Selection(FABRIC_FLAGS, string='Requiere flag de tela')
     # Reunión 28-oct (fila 89): el campo se ofrece como lista con las telas
     # ya elegidas (antes solo «Tela de Cenefa» y «Tela Cabezal Forrado», por
     # código), para poder crear otros como «Tela de la cenefa en tela».
+    # Hallazgo R-083 (Safra): la Tela Cabezal Forrado ofrece solo las telas
+    # de su persiana (las del 2 en 1 incluidas), no las de otras persianas.
     opciones_telas = fields.Selection(
         [('color', 'Telas del pedido (referencia y color)'),
-         ('referencia', 'Telas del pedido (solo referencia)')],
+         ('color_linea', 'Telas de la persiana (referencia y color)'),
+         ('referencia', 'Telas de la persiana (solo referencia)'),
+         ('referencia_pedido', 'Telas del pedido (solo referencia)')],
         string='Opciones: telas elegidas',
-        help='El portal muestra el campo como lista con las telas ya elegidas en el pedido, '
+        help='El portal muestra el campo como lista con las telas ya elegidas: las de la misma '
+             'persiana (todas sus referencias, p. ej. las dos del 2 en 1) o las de todo el pedido; '
              'con su color (como «Tela de Cenefa») o solo la referencia (como «Tela Cabezal '
              'Forrado»). Arranca con la primera. Vacío: el campo según su tipo.')
     # Barrido de la matriz (fila 124): orden en el resumen del pedido, como
@@ -325,6 +398,60 @@ class SafraField(models.Model):
                 order='fabric_id, name') if (
                 rec.field_type == 'ref_categoria' and rec.ref_category_id) else Color
 
+    @api.depends('field_type', 'ref_category_id', 'option_ids.value', 'option_ids.name',
+                 'option_ids.sequence', 'default_value')
+    def _compute_valor_defecto_opciones(self):
+        """Hallazgo R-044: las opciones del campo para elegir el valor por
+        defecto, cada etiqueta una vez. Selección: las del catálogo y las de
+        los sistemas que tienen opciones propias; se guarda el código si todas
+        las de esa etiqueta lo comparten y, si no, la etiqueta (el portal
+        acepta las dos). Referencias: las etiquetas de las líneas activas de la
+        categoría (las que el portal muestra como una sola), que es lo que se
+        guarda."""
+        Color = self.env['safra.fabric.color'].sudo()
+        SistemaOpcion = self.env['safra.system.field.option'].sudo()
+
+        def norma(texto):
+            return (texto or '').strip().lower()
+
+        for rec in self:
+            pares = []
+            if rec.field_type == 'ref_categoria' and rec.ref_category_id:
+                lineas = Color.search([('fabric_id.category_id', '=', rec.ref_category_id.id),
+                                       ('fabric_id.active', '=', True)])
+                # «sin» (valor de antes) es la opción «Sin …» (la línea sin
+                # producto): se muestra con su etiqueta.
+                con_sin = norma(rec.default_value) == 'sin'
+                for linea in lineas.sorted(lambda l: (l.sequence or 0, l._portal_label() or '')):
+                    etiqueta = (linea._portal_label() or '').strip()
+                    if not etiqueta:
+                        continue
+                    if con_sin and not linea.product_tmpl_id:
+                        pares.append(('sin', etiqueta))
+                        con_sin = False
+                    else:
+                        pares.append((etiqueta, etiqueta))
+            elif rec.field_type == 'selection':
+                opciones = [(str(o.value or ''), (o.name or '').strip())
+                            for o in rec.option_ids.sorted(lambda o: (o.sequence, o.id))]
+                if isinstance(rec.id, int):
+                    propias = SistemaOpcion.search([('system_field_id.field_id', '=', rec.id)])
+                    opciones += [(str(o.value or ''), (o.name or '').strip())
+                                 for o in propias.sorted(lambda o: (o.sequence, o.id))]
+                codigos = {}
+                for valor, etiqueta in opciones:
+                    codigos.setdefault(norma(etiqueta or valor), set()).add(valor)
+                for valor, etiqueta in opciones:
+                    etiqueta = etiqueta or valor
+                    unico = codigos[norma(etiqueta)]
+                    pares.append((valor if len(unico) == 1 else etiqueta, etiqueta))
+            vistos, res = set(), []
+            for valor, etiqueta in pares:
+                if norma(etiqueta) not in vistos:
+                    vistos.add(norma(etiqueta))
+                    res.append([valor, etiqueta])
+            rec.valor_defecto_opciones = res
+
     def action_open_referencias(self):
         self.ensure_one()
         return {
@@ -335,6 +462,41 @@ class SafraField(models.Model):
             'domain': [('category_id', '=', self.ref_category_id.id)],
             'context': {'default_category_id': self.ref_category_id.id},
         }
+
+    @api.model
+    def _solo_lectura_inicial(self):
+        """Una sola vez por base: M² de impresión y Ancho del Telo, que el
+        portal tenía fijos de solo lectura, quedan marcados «Solo lectura» en
+        el Catálogo de campos (después se administra allí)."""
+        self.sudo().with_context(active_test=False).search(
+            [('code', 'in', ('print_m2', 'ancho_telo'))]).solo_lectura = True
+
+    @api.model
+    def _ayuda_inicial(self):
+        """Una sola vez por base: la ayuda que el portal tenía fija en el
+        código pasa a «Ayuda» de los campos que no tienen una propia."""
+        for campo in self.sudo().with_context(active_test=False).search(
+                [('code', 'in', list(AYUDA_INICIAL))]):
+            if not campo.help_text:
+                campo.help_text = AYUDA_INICIAL[campo.code]
+
+    @api.model
+    def _mando_solo_manual(self):
+        """Una sola vez por base (tarea 13104, punto 4; reunión 02-dic: «bastón
+        y mando son manuales»): las opciones Bastón, Doble Bastón y Doble Mando
+        de Posición del mando se ofrecen solo sin motor. Va como segunda
+        condición para no perder la de la apertura; no pisa una que ya tenga."""
+        from .safra_quote import _normaliza
+        motor = self.sudo().with_context(active_test=False).search([('code', '=', 'has_motor')], limit=1)
+        mando = self.sudo().with_context(active_test=False).search([('code', '=', 'mando_position')], limit=1)
+        if not motor or not mando:
+            return
+        manuales = {'baston', 'doble baston', 'doble mando'}
+        por_sistema = self.env['safra.system.field.option'].sudo().search(
+            [('system_field_id.field_id', '=', mando.id)])
+        for opcion in list(por_sistema) + list(mando.option_ids):
+            if _normaliza(opcion.name) in manuales and not opcion.depends2_field_id:
+                opcion.write({'depends2_field_id': motor.id, 'depends2_value': 'not-selected'})
 
     @api.model
     def _setup_control_referencia(self):
@@ -1242,12 +1404,14 @@ VARIABLES_FORMULA = [
      'ancho_cenefa > 3'),
     ('cenefa_en_tela', 'True si el Tipo de Cenefa elegido es una cenefa en tela.', 'Tipo de Cenefa',
      'cenefa_en_tela'),
-    ('<código del campo>', 'Cualquier campo del cotizador por su código técnico, con el valor '
-                           'elegido como texto.', 'Catálogo de campos', "apertura == '4'"),
+    ('<código del campo>', 'Cualquier campo del cotizador por su código técnico: las listas con el '
+                           'código de la opción como texto, las casillas True o False y los números '
+                           'como número. Todos están abajo, en «Campos del cotizador: código y '
+                           'valores».', 'Catálogo de campos', "apertura == '4'"),
 ]
 
 
-def ayuda_formulas_html():
+def ayuda_formulas_html(simbolos=''):
     filas = Markup('').join(
         Markup('<tr><td><code>%s</code></td><td>%s</td><td>%s</td><td><code>%s</code></td></tr>')
         % (var, que, donde, ejemplo) for var, que, donde, ejemplo in VARIABLES_FORMULA)
@@ -1259,9 +1423,42 @@ def ayuda_formulas_html():
         'líneas se calculan valores intermedios y la última asigna <code>result = …</code>. Las líneas '
         'que empiezan con <code>#</code> son comentarios. Los textos van entre comillas simples y '
         'exactos (los valores calculados van sin tildes, como <code>\'anadida\'</code>); los números, '
-        'con punto decimal.</p>'
+        'con punto decimal.</p>%s'
         '<table class="table table-sm table-bordered"><thead><tr><th>Variable</th><th>Qué es</th>'
-        '<th>De dónde sale</th><th>Ejemplo</th></tr></thead><tbody>%s</tbody></table>') % (columnas, filas)
+        '<th>De dónde sale</th><th>Ejemplo</th></tr></thead><tbody>%s</tbody></table>'
+        '%s') % (columnas, Markup(simbolos), filas, AYUDA_DEPENDENCIAS)
+
+
+# 03-dic: qué se escribe en «Solo con los valores» / «Y con los valores»
+# (opciones) y «Valor que activa» (campos). No son fórmulas: son códigos
+# separados por coma con unas palabras especiales (dependsMatch del portal
+# y _depende_ok del servidor).
+AYUDA_DEPENDENCIAS = Markup(
+    '<h6 class="mt-3">«Solo con los valores» y «Y con los valores»</h6>'
+    '<p class="mb-1">Estas columnas no son fórmulas: se escribe lo que debe tener el campo de «Solo con el '
+    'campo» (o de «Y también con el campo») para que la opción se ofrezca. Si la opción tiene las dos '
+    'condiciones, se deben cumplir las dos. Lo mismo vale para «Valor que activa» del campo.</p>'
+    '<table class="table table-sm table-bordered"><thead><tr><th>Se escribe</th><th>Quiere decir</th>'
+    '<th>Ejemplo</th></tr></thead><tbody>'
+    '<tr><td>El código de la opción</td><td>El campo es de lista y tiene elegida esa opción. El código es la '
+    'columna <b>Valor</b> de las opciones de ese campo (también en «Campos del cotizador: código y valores», '
+    'abajo). No es el nombre que ve el cliente.</td><td><code>1</code> · <code>extremos</code></td></tr>'
+    '<tr><td>Varios códigos separados por coma</td><td>Cualquiera de ellos</td><td><code>1,2</code></td></tr>'
+    '<tr><td><code>!</code> adelante</td><td>Ninguno de ellos</td><td><code>!3,4</code></td></tr>'
+    '<tr><td><code>1</code></td><td>Casilla (p. ej. Con Motor): marcada</td><td><code>1</code></td></tr>'
+    '<tr><td><code>not-selected</code></td><td>Palabra especial, igual para todos los campos: el campo está '
+    'vacío. En una casilla, sin marcar; en una lista, sin elegir. No es una opción del campo, por eso no '
+    'aparece en sus opciones. Se escribe tal cual, en inglés y con guion</td><td><code>not-selected</code></td></tr>'
+    '<tr><td>(vacío)</td><td>Con cualquier valor: la casilla marcada o algo elegido en la lista</td>'
+    '<td></td></tr>'
+    '<tr><td><code>ref:</code>CÓDIGO</td><td>En campos que salen de Referencias / Telas: cualquier opción de '
+    'esa referencia</td><td><code>ref:CEN-TELA</code></td></tr>'
+    '<tr><td><code>eti:</code>Etiqueta</td><td>Por el nombre de la opción elegida, sin importar mayúsculas ni '
+    'tildes</td><td><code>eti:Bastón</code></td></tr>'
+    '</tbody></table>'
+    '<p class="mb-1">Ejemplo: Bastón solo con la apertura Derecha o Izquierda y sin motor → «Solo con el campo» '
+    'Tipo de Apertura, «Solo con los valores» <code>1,2</code>; «Y también con el campo» Con Motor, «Y con los '
+    'valores» <code>not-selected</code>. Solo con motor sería <code>1</code> (o vacío).</p>')
 
 
 class SafraOptionFormula(models.AbstractModel):
@@ -1386,8 +1583,19 @@ class SafraFieldOption(models.Model):
         'safra.field', string='Solo con el campo', ondelete='set null')
     depends_value = fields.Char(
         string='Solo con los valores',
-        help="Valores del campo que habilitan esta opción, separados por coma; "
-             "'!' adelante para «ninguno de estos». Vacío = cualquier valor.")
+        help="Códigos (columna Valor) del campo que habilitan esta opción, separados por coma; "
+             "'!' adelante para «ninguno de estos». Casilla: 1 = marcada, not-selected = sin "
+             "marcar. not-selected = campo vacío (sin elegir). Vacío = con cualquier valor. "
+             "Más en la pestaña «Ayuda de las fórmulas».")
+    # Tarea 13104 (punto 4): segunda condición, p. ej. Bastón solo con la
+    # apertura 1 o 2 Y sin motor. Se cumplen las dos.
+    depends2_field_id = fields.Many2one(
+        'safra.field', string='Y también con el campo', ondelete='set null')
+    depends2_value = fields.Char(
+        string='Y con los valores',
+        help="Segunda condición: se deben cumplir las dos. Misma forma que «Solo con los "
+             "valores»; para una casilla (p. ej. Con Motor): 1 = marcada, not-selected = sin "
+             "marcar (palabra especial, no es una opción). Más en la pestaña «Ayuda de las fórmulas».")
 
 
 class SafraSystemField(models.Model):
@@ -1420,10 +1628,19 @@ class SafraSystemField(models.Model):
     depends_field_id = fields.Many2one('safra.field', string='Depende del campo (override)', ondelete='set null')
     depends_value = fields.Char(
         string='Valor que activa (override)',
-        help="Igual que en el campo: valores separados por coma, '!' para negar y "
-             "ref:CÓDIGO para cualquier opción de una referencia.")
+        help="Igual que en el campo: valores separados por coma, '!' para negar, "
+             "ref:CÓDIGO para cualquier opción de una referencia y, en una casilla, "
+             "1 = marcada, not-selected = sin marcar.")
     # Limpia la dependencia global del campo en este sistema (lo muestra siempre).
     clear_depends = fields.Boolean(string='Sin dependencia')
+    # 24-nov (hallazgo R-014): la sección del campo en este sistema, si es
+    # distinta de la del Catálogo de campos (p. ej. Tipo de Apertura en TELA
+    # en los rieles con máximo de lamas).
+    section_override_id = fields.Many2one(
+        'safra.field.section', string='Sección en este sistema', ondelete='set null',
+        help='Vacío: la sección del Catálogo de campos. En los sistemas con fórmula de máximo de '
+             'lamas, el Tipo de Apertura sin sección propia se muestra en TELA, antes de «Máximo '
+             'total lamas» (es dato del cálculo).')
     # Las opciones propias del sistema (override) no se veían en ninguna
     # pantalla: p. ej. el Tipo de Apertura de Panel Japonés usa 1 Derecha …
     # 5 Libre, distintas de las del catálogo (derecha, centro…).
@@ -1471,5 +1688,15 @@ class SafraSystemFieldOption(models.Model):
         'safra.field', string='Solo con el campo', ondelete='set null')
     depends_value = fields.Char(
         string='Solo con los valores',
-        help="Valores del campo que habilitan esta opción, separados por coma; "
-             "'!' adelante para «ninguno de estos». Vacío = cualquier valor.")
+        help="Códigos (columna Valor) del campo que habilitan esta opción, separados por coma; "
+             "'!' adelante para «ninguno de estos». Casilla: 1 = marcada, not-selected = sin "
+             "marcar. not-selected = campo vacío (sin elegir). Vacío = con cualquier valor. "
+             "Más en la pestaña «Ayuda de las fórmulas».")
+    # Tarea 13104 (punto 4): segunda condición (se cumplen las dos).
+    depends2_field_id = fields.Many2one(
+        'safra.field', string='Y también con el campo', ondelete='set null')
+    depends2_value = fields.Char(
+        string='Y con los valores',
+        help="Segunda condición: se deben cumplir las dos. Misma forma que «Solo con los "
+             "valores»; para una casilla (p. ej. Con Motor): 1 = marcada, not-selected = sin "
+             "marcar (palabra especial, no es una opción). Más en la pestaña «Ayuda de las fórmulas».")

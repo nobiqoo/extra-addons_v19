@@ -69,90 +69,61 @@ class DailyAttendance(models.Model):
         self.env.cr.execute("""
             CREATE OR REPLACE VIEW daily_attendance AS (
                 /*
-                 * SESSION-BASED GROUPING ALGORITHM (Multi-Shift / Night-Shift Safe)
+                 * OPERATIONAL-DAY GROUPING (04:00 AM Cutoff - Two-Shift Safe)
                  *
-                 * Groups punches into sessions. A new session starts whenever there
-                 * is a gap of > 9.5 hours between consecutive punches from the same employee.
-                 * Acotado a los últimos 90 días para rendimiento óptimo en BD.
+                 * Consolidates all punches belonging to the same operational shift day
+                 * (local timestamp minus 4 hours). Supports long daytime shifts (> 9.5h)
+                 * as well as afternoon/evening shifts that close shortly after midnight
+                 * (up to 03:59 AM), while cleanly separating consecutive workdays.
+                 * Scoped to the last 90 days for optimal DB performance.
                  */
-                WITH punches_with_prev AS (
+                WITH base_punches AS (
                     SELECT
                         z.id,
                         z.employee_id,
                         z.punching_time,
                         z.address_id,
-                        LAG(z.punching_time) OVER (
-                            PARTITION BY z.employee_id
-                            ORDER BY z.punching_time
-                        ) AS prev_punching_time,
-                        p.tz AS company_tz
+                        COALESCE(p.tz, 'America/Bogota') AS company_tz,
+                        DATE((z.punching_time AT TIME ZONE 'UTC' AT TIME ZONE COALESCE(p.tz, 'America/Bogota')) - INTERVAL '4 hours') AS shift_day
                     FROM zk_machine_attendance z
                     JOIN hr_employee emp ON z.employee_id = emp.id
                     JOIN res_company comp ON emp.company_id = comp.id
                     LEFT JOIN res_partner p ON comp.partner_id = p.id
                     WHERE z.punching_time >= (CURRENT_DATE - INTERVAL '90 days')
                 ),
-                session_markers AS (
-                    SELECT
-                        id,
-                        employee_id,
-                        punching_time,
-                        address_id,
-                        company_tz,
-                        CASE
-                            WHEN prev_punching_time IS NULL THEN 1
-                            WHEN EXTRACT(EPOCH FROM (punching_time - prev_punching_time)) / 3600.0 > 9.5 THEN 1
-                            ELSE 0
-                        END AS is_session_start
-                    FROM punches_with_prev
-                ),
-                sessions AS (
-                    SELECT
-                        id,
-                        employee_id,
-                        punching_time,
-                        address_id,
-                        company_tz,
-                        SUM(is_session_start) OVER (
-                            PARTITION BY employee_id
-                            ORDER BY punching_time
-                            ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
-                        ) AS session_id
-                    FROM session_markers
-                ),
                 session_stats AS (
                     SELECT
                         MIN(id) AS id,
                         employee_id,
-                        session_id,
+                        shift_day,
                         MIN(company_tz) AS company_tz,
                         MIN(punching_time) AS session_start,
                         MAX(punching_time) AS session_end,
                         MAX(address_id) AS address_id,
                         COUNT(*) AS punch_count
-                    FROM sessions
-                    GROUP BY employee_id, session_id
+                    FROM base_punches
+                    GROUP BY employee_id, shift_day
                 )
                 SELECT
                     ss.id AS id,
                     ss.employee_id AS employee_id,
-                    DATE(ss.session_start AT TIME ZONE 'UTC' AT TIME ZONE COALESCE(ss.company_tz, 'America/Bogota')) AS punching_day,
+                    ss.shift_day AS punching_day,
                     ss.session_start AS check_in,
                     ss.session_end AS check_out,
                     ss.address_id AS address_id,
-                    (ss.punch_count = 1 OR ss.session_start = ss.session_end) AS is_danger,
+                    (ss.punch_count = 1 OR EXTRACT(EPOCH FROM (ss.session_end - ss.session_start)) < 30) AS is_danger,
                     ss.punch_count AS punch_count,
-                    GREATEST(0, ss.punch_count - (CASE WHEN ss.session_start = ss.session_end THEN 1 ELSE 2 END)) AS ignored_count,
+                    GREATEST(0, ss.punch_count - (CASE WHEN EXTRACT(EPOCH FROM (ss.session_end - ss.session_start)) < 30 THEN 1 ELSE 2 END)) AS ignored_count,
                     (
                         SELECT STRING_AGG(
-                            TO_CHAR(s2.punching_time AT TIME ZONE 'UTC' AT TIME ZONE COALESCE(ss.company_tz, 'America/Bogota'), 'HH24:MI:SS'),
-                            ', ' ORDER BY s2.punching_time
+                            TO_CHAR(bp2.punching_time AT TIME ZONE 'UTC' AT TIME ZONE bp2.company_tz, 'HH24:MI:SS'),
+                            ', ' ORDER BY bp2.punching_time
                         )
-                        FROM sessions s2
-                        WHERE s2.employee_id = ss.employee_id
-                          AND s2.session_id = ss.session_id
-                          AND s2.punching_time > ss.session_start
-                          AND s2.punching_time < ss.session_end
+                        FROM base_punches bp2
+                        WHERE bp2.employee_id = ss.employee_id
+                          AND bp2.shift_day = ss.shift_day
+                          AND bp2.punching_time > ss.session_start
+                          AND bp2.punching_time < ss.session_end
                     ) AS ignored_punches
                 FROM session_stats ss
             )

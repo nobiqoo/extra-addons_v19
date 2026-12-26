@@ -1,0 +1,158 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <record id="hour_leave_mail_to_coach" model="mail.template">
+            <field name="name">Notificación de Ausencia por horas a Instructor</field>
+            <field name="model_id" ref="hr_payroll_co.model_hr_hour_leave"/>
+            <field name="subject">Nueva ausencia por horas registrada de {{ object.employee_id.name }} - {{ object.name }}</field>
+            <field name="use_default_to" eval="False"/>
+            <field name="email_to">{{ object._get_website_coach_emails() }}</field>
+            <field name="body_html" type="html">
+                <p>Hola <strong t-out="object.employee_id.coach_id.name or ''"/>,</p>
+                <p>El empleado <strong t-out="object.employee_id.name"/> ha registrado una ausencia por horas <strong t-out="object.name"/>:</p>
+                <ul>
+                    <li>Tipo: <strong t-out="object.hour_leave_type_id.name"/></li>
+                    <li>Fecha: <strong t-out="object._get_leave_date_str()"/></li>
+                    <li>Horario: <strong t-out="object._get_schedule_str()"/></li>
+                    <li>Cantidad de horas: <strong t-out="round(object.qty, 2)"/></li>
+                </ul>
+                <br/>
+                <p>
+                    <a t-attf-href="{{ object.get_base_url() }}/web#id={{ object.id }}&amp;model=hr.hour.leave&amp;view_type=form"
+                       style="padding:10px 20px; background:#017e84; color:white; text-decoration:none; border-radius:5px;">
+                        Confirmar o rechazar ausencia.
+                    </a>
+                </p>
+            </field>
+            <field name="auto_delete" eval="True"/>
+        </record>
+
+        <record id="hour_leave_mail_to_employee" model="mail.template">
+            <field name="name">Notificación de Ausencia por horas a Empleado</field>
+            <field name="model_id" ref="hr_payroll_co.model_hr_hour_leave"/>
+            <field name="subject">Su ausencia por horas {{ object.name }} ha sido registrada</field>
+            <field name="use_default_to" eval="False"/>
+            <field name="email_to">{{ object._get_website_employee_emails() }}</field>
+            <field name="body_html" type="html">
+                <p>Hola <strong t-out="object.employee_id.name"/>,</p>
+                <p>Su ausencia por horas <strong t-out="object.name"/> ha sido registrada:</p>
+                <ul>
+                    <li>Tipo: <strong t-out="object.hour_leave_type_id.name"/></li>
+                    <li>Fecha: <strong t-out="object._get_leave_date_str()"/></li>
+                    <li>Horario: <strong t-out="object._get_schedule_str()"/></li>
+                    <li>Cantidad de horas: <strong t-out="round(object.qty, 2)"/></li>
+                </ul>
+            </field>
+            <field name="auto_delete" eval="True"/>
+        </record>
+
+        <record id="hour_leave_mail_to_payroll_users" model="mail.template">
+            <field name="name">Notificación de Ausencia por horas a Usuarios de Nómina</field>
+            <field name="model_id" ref="hr_payroll_co.model_hr_hour_leave"/>
+            <field name="subject">Nueva ausencia por horas registrada de {{ object.employee_id.name }} - {{ object.name }}</field>
+            <field name="use_default_to" eval="False"/>
+            <field name="email_to">{{ object._get_website_payroll_emails() }}</field>
+            <field name="body_html" type="html">
+                <p>Hola,</p>
+                <p>El empleado <strong t-out="object.employee_id.name"/> ha registrado una ausencia por horas <strong t-out="object.name"/>:</p>
+                <ul>
+                    <li>Tipo: <strong t-out="object.hour_leave_type_id.name"/></li>
+                    <li>Fecha: <strong t-out="object._get_leave_date_str()"/></li>
+                    <li>Horario: <strong t-out="object._get_schedule_str()"/></li>
+                    <li>Cantidad de horas: <strong t-out="round(object.qty, 2)"/></li>
+                </ul>
+                <br/>
+                <p>
+                    <a t-attf-href="{{ object.get_base_url() }}/web#id={{ object.id }}&amp;model=hr.hour.leave&amp;view_type=form"
+                       style="padding:10px 20px; background:#017e84; color:white; text-decoration:none; border-radius:5px;">
+                        Ver ausencia.
+                    </a>
+                </p>
+            </field>
+            <field name="auto_delete" eval="True"/>
+        </record>
+        <record id="hour_leave_user_payroll_notification_mail_template" model="mail.template">
+            <field name="name">Notificación de Ausencia por horas confirmada (validación de nómina)</field>
+            <field name="model_id" ref="hr_payroll_co.model_hr_hour_leave"/>
+            <field name="subject">Solicitud de validación de ausencia por horas {{ object.name }}.</field>
+            <field name="use_default_to" eval="False"/>
+            <field name="email_to">{{ object._get_approval_request_emails() }}</field>
+            <field name="body_html" type="html">
+                <p>Hola,</p>
+                <p>La ausencia por horas <strong t-out="object.name"/> ha sido confirmada. Por favor, haga la validación:</p>
+                <ul>
+                    <li>Tipo: <strong t-out="object.hour_leave_type_id.name"/></li>
+                    <li>Fecha: <strong t-out="object._get_leave_date_str()"/></li>
+                    <li>Horario: <strong t-out="object._get_schedule_str()"/></li>
+                    <li>Cantidad de horas: <strong t-out="round(object.qty, 2)"/></li>
+                </ul>
+                <br/>
+                <p>
+                    <a t-attf-href="{{ object.get_base_url() }}/web#id={{ object.id }}&amp;model=hr.hour.leave&amp;view_type=form"
+                       style="padding:10px 20px; background:#017e84; color:white; text-decoration:none; border-radius:5px;">
+                        Validar ausencia.
+                    </a>
+                </p>
+            </field>
+            <field name="auto_delete" eval="True"/>
+        </record>
+
+        <record id="hour_leave_approval_notification_mail_template" model="mail.template">
+            <field name="name">Notificación de aprobación/rechazo de Ausencia por horas</field>
+            <field name="model_id" ref="hr_payroll_co.model_hr_hour_leave"/>
+            <field name="subject">Resultado de la solicitud de ausencia por horas {{ object.name }}.</field>
+            <field name="use_default_to" eval="False"/>
+            <field name="email_to">{{ object._get_approval_result_emails() }}</field>
+            <field name="body_html" type="html">
+                <p>El proceso de solicitud del trabajador se registró con la ausencia por horas <span t-out="object.name"/> y consolidó la siguiente información:</p>
+                <ul>
+                    <li>Fecha de la solicitud: <strong t-out="object._get_requested_date_str()"/></li>
+                    <li>Nombre del trabajador: <strong t-out="object.employee_id.name"/></li>
+                    <li>Número de documento: <strong t-out="object.employee_id.partner_id.vat"/></li>
+                    <li>Cargo: <strong t-out="object.employee_id.job_title"/></li>
+                    <li>Unidad de negocio: <strong t-out="object.contract_id.cecos_analytic_id.name"/></li>
+                    <li>Correo: <strong t-out="object.employee_id.payroll_mail_notifier"/></li>
+                    <li>Fecha del permiso: <strong t-out="object._get_leave_date_str()"/></li>
+                    <li>Horario: <strong t-out="object._get_schedule_str()"/></li>
+                    <li>Cantidad de horas: <strong t-out="round(object.qty, 2)"/></li>
+                </ul>
+                <p><strong>Revisión por parte de nómina:</strong></p>
+                <ul>
+                    <li>Profesional de nómina: <strong t-out="object.user_approval_id.name"/></li>
+                </ul>
+                <p><strong>Revisión por parte del jefe inmediato:</strong></p>
+                <ul>
+                    <li>Jefe inmediato: <strong t-out="object.employee_id.coach_id.name"/></li>
+                    <li>Aprueba o rechaza la solicitud: <strong t-out="object._get_state_request()"/></li>
+                </ul>
+            </field>
+            <field name="auto_delete" eval="True"/>
+        </record>
+
+        <record id="hour_leave_mail_notification_cancel_to_users" model="mail.template">
+            <field name="name">Notificación de cancelación de ausencia por horas</field>
+            <field name="model_id" ref="hr_payroll_co.model_hr_hour_leave"/>
+            <field name="subject">Ausencia por horas rechazada: {{ object.name }}</field>
+            <field name="use_default_to" eval="False"/>
+            <field name="email_to">{{ object._get_refuse_emails() }}</field>
+            <field name="body_html" type="html">
+                <p>Hola,</p>
+                <p>Su ausencia por horas <strong t-out="object.name"/> ha sido rechazada:</p>
+                <ul>
+                    <li>Tipo: <strong t-out="object.hour_leave_type_id.name"/></li>
+                    <li>Fecha: <strong t-out="object._get_leave_date_str()"/></li>
+                    <li>Horario: <strong t-out="object._get_schedule_str()"/></li>
+                    <li>Cantidad de horas: <strong t-out="round(object.qty, 2)"/></li>
+                </ul>
+                <br/>
+                <p>
+                    <a t-attf-href="{{ object.get_base_url() }}/web#id={{ object.id }}&amp;model=hr.hour.leave&amp;view_type=form"
+                       style="padding:10px 20px; background:#017e84; color:white; text-decoration:none; border-radius:5px;">
+                        Ver ausencia.
+                    </a>
+                </p>
+            </field>
+            <field name="auto_delete" eval="True"/>
+        </record>
+    </data>
+</odoo>

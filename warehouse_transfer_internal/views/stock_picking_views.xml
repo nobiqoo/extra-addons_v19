@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_internal_transfer_list" model="ir.ui.view">
+        <field name="name">stock.picking.internal.transfer.list</field>
+        <field name="model">stock.picking</field>
+        <field name="arch" type="xml">
+            <list string="Transferencias Internas" decoration-success="state == 'done'"
+                decoration-info="state == 'assigned'" decoration-muted="state == 'cancel'">
+                <field name="name" string="Referencia" />
+                <field name="partner_id" string="Destino" />
+                <field name="scheduled_date" string="Fecha" />
+                <field name="origin" />
+                <field name="linked_receipt_id" string="Recibo Generado" optional="show" />
+                <field name="state" widget="badge" decoration-success="state == 'done'"
+                    decoration-info="state == 'assigned'" decoration-warning="state == 'waiting'"
+                    decoration-muted="state == 'cancel'" />
+            </list>
+        </field>
+    </record>
+
+    <record id="view_internal_transfer_form" model="ir.ui.view">
+        <field name="name">stock.picking.internal.transfer.form</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.view_picking_form" />
+        <field name="priority" eval="1000"/>
+        <field name="arch" type="xml">
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <button name="%(stock.action_picking_tree_all)d" type="action"
+                    class="oe_stat_button" icon="fa-arrow-right" invisible="not linked_receipt_id">
+                    <field name="linked_receipt_id" string="Recibo en Destino"/>
+                </button>
+            </xpath>
+            <xpath expr="//field[@name='picking_type_id']" position="before">
+                <field name="is_internal_transfer" invisible="1" force_save="1" />
+                <field name="allowed_warehouse_user_ids" invisible="1" />
+                <field name="allowed_warehouse_count" invisible="1" />
+                <field
+                    name="warehouse_id"
+                    string="Almacén Origen"
+                    invisible="not is_internal_transfer or allowed_warehouse_count &lt;= 1 or picking_type_code == 'incoming'"
+                    required="is_internal_transfer and allowed_warehouse_count &gt; 1 and picking_type_code != 'incoming'"
+                    readonly="state != 'draft'"
+                    options="{'no_create': True, 'no_open': True}"
+                    domain="[('id', 'in', allowed_warehouse_user_ids)]"
+                />
+            </xpath>
+            <xpath expr="//field[@name='picking_type_id']" position="attributes">
+                <attribute name="readonly">is_internal_transfer</attribute>
+                <attribute name="force_save">1</attribute>
+            </xpath>
+
+            <xpath expr="//field[@name='location_dest_id'][@groups='!stock.group_stock_multi_locations']" position="attributes">
+                <attribute name="readonly">is_internal_transfer</attribute>
+                <attribute name="force_save">1</attribute>
+            </xpath>
+            <xpath expr="//field[@name='partner_id']" position="attributes">
+                <attribute name="domain">
+                    [('id', 'child_of', context.get('company_partner_id', []))] if is_internal_transfer else []
+                </attribute>
+            </xpath>
+
+        </field>
+    </record>
+
+
+</odoo>

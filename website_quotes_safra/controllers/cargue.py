@@ -15,6 +15,7 @@ import re
 
 import openpyxl
 import xlsxwriter
+from xlsxwriter.utility import xl_col_to_name
 
 from odoo.http import content_disposition, request
 
@@ -52,6 +53,7 @@ class SafraCargueMixin:
             'systems': self._sistemas_visibles(),
             'errores': [],
             'puede_exportar': user.has_group('website_quotes_safra.group_safra_exportacion'),
+            'puede_elegir_cliente': self._puede_elegir_cliente(),
             'puede_verificar': user.has_group('website_quotes_safra.group_safra_verificacion'),
             **self._contexto_despacho(),
         }, **valores))
@@ -72,9 +74,16 @@ class SafraCargueMixin:
         opciones = book.add_worksheet('Opciones')
         columnas = [('Sistema', 'system_id')] + [(f['label'], f['code']) for f in campos]
         for col, (nombre, code) in enumerate(columnas):
-            obligatorio = code == 'system_id' or any(
-                f['code'] == code and f['required'] for f in campos)
-            hoja.write(0, col, nombre + (' *' if obligatorio else ''), titulo)
+            campo = next((f for f in campos if f['code'] == code), None)
+            # Una casilla Sí/No vacía es «No»: nunca falta (el cargue no la exige).
+            obligatorio = code == 'system_id' or bool(campo and campo['required'] and campo['type'] != 'boolean')
+            # Los obligatorios que solo aplican con cierta elección (o con
+            # cierta tela) van con «(*)» y una nota en el título que dice cuándo.
+            condicion = self._condicion_obligatorio(campo, config) if obligatorio and campo else ''
+            marca = ' (*)' if condicion else (' *' if obligatorio else '')
+            hoja.write(0, col, nombre + marca, titulo)
+            if condicion:
+                hoja.write_comment(0, col, condicion, {'x_scale': 2, 'y_scale': 1.2})
             hoja.write(1, col, code, codigo)
             hoja.set_column(col, col, 18)
         hoja.write(2, 0, system.name)
@@ -82,17 +91,101 @@ class SafraCargueMixin:
         # Hoja de opciones: lo que se puede escribir en cada columna.
         opciones.write_row(0, 0, ['Campo', 'Código', 'Valor que puede escribir'], titulo)
         fila = 1
+        rangos = {}
         for f in campos:
+            if f['type'] == 'color':
+                opciones.write_row(fila, 0, [f['label'], f['code'],
+                                             'Elija el color de la referencia de la fila (hoja Colores)'])
+                fila += 1
+                continue
+            inicio = fila
             for valor in self._valores_validos(f, config):
                 opciones.write_row(fila, 0, [f['label'], f['code'], valor])
                 fila += 1
+            if fila > inicio:
+                rangos[f['code']] = (inicio, fila - 1)
         opciones.set_column(0, 2, 32)
+        # R-054: la hoja Colores trae, por referencia, los colores que se pueden
+        # escribir; la columna de cada color ofrece solo los de su referencia.
+        colores = book.add_worksheet('Colores')
+        colores.write_row(0, 0, ['Referencia', 'Color'], titulo)
+        fila_color = 1
+        for tela in config.get('fabrics') or []:
+            for color in self.ajax_colores(fabric_id=tela['id'], system_id=system.id):
+                colores.write_row(fila_color, 0, [tela['name'], color['name']])
+                fila_color += 1
+        colores.set_column(0, 1, 36)
+        # Listas desplegables de la hoja Persianas (filas 3 a 502).
+        ultima = 501
+        letra = {code: xl_col_to_name(col) for col, (_n, code) in enumerate(columnas)}
+        for col, (_nombre, code) in enumerate(columnas):
+            campo = next((f for f in campos if f['code'] == code), None)
+            if not campo:
+                continue
+            if campo['type'] == 'boolean':
+                hoja.data_validation(2, col, ultima, col, {
+                    'validate': 'list', 'source': ['Sí', 'No'], 'ignore_blank': True})
+            elif campo['type'] == 'color' and fila_color > 1:
+                tela_letra = letra.get(code.replace('color_id', 'fabric_id'))
+                if not tela_letra:
+                    continue
+                fin = fila_color
+                hoja.data_validation(2, col, ultima, col, {
+                    'validate': 'list', 'ignore_blank': True, 'error_type': 'warning',
+                    'source': '=OFFSET(Colores!$B$1,MATCH($%s3,Colores!$A$1:$A$%d,0)-1,0,'
+                              'COUNTIF(Colores!$A$1:$A$%d,$%s3),1)' % (tela_letra, fin, fin, tela_letra),
+                    'error_title': 'Color de la referencia',
+                    'error_message': 'Elija un color de la referencia escrita en esta fila '
+                                     '(hoja Colores).'})
+            elif code in rangos and campo['type'] in ('fabric', 'selection', 'ref_categoria', 'design'):
+                # Solo las columnas con opciones: en las de números la hoja
+                # Opciones trae una indicación, no valores para elegir.
+                a, b = rangos[code]
+                hoja.data_validation(2, col, ultima, col, {
+                    'validate': 'list', 'ignore_blank': True, 'error_type': 'warning',
+                    'source': '=Opciones!$C$%d:$C$%d' % (a + 1, b + 1)})
         book.close()
         nombre = 'Plantilla cargue %s.xlsx' % re.sub(r'[^\w .-]', '', system.name)
         return request.make_response(out.getvalue(), headers=[
             ('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'),
             ('Content-Disposition', content_disposition(nombre)),
         ])
+
+    def _condicion_obligatorio(self, campo, config):
+        """Texto de cuándo es obligatorio un campo que depende de otro (o de
+        la tela): «Obligatorio si «Laterales Cenefa» es Izquierdo, Derecho o
+        Ambos.». Vacío si siempre es obligatorio."""
+        partes = []
+        dep = campo.get('depends')
+        if dep and dep.get('field'):
+            padre = next((f for f in config.get('fields') or [] if f['code'] == dep['field']), {})
+            nombre = padre.get('label') or dep['field']
+            valor = dep.get('value') or ''
+            negado = valor.startswith('!')
+            etiquetas = {str(o.get('value')): o.get('label') or o.get('value')
+                         for o in padre.get('options') or []}
+            textos = []
+            for v in [v.strip() for v in (valor[1:] if negado else valor).split(',') if v.strip()]:
+                if v.startswith('eti:'):
+                    textos.append(v[4:])
+                elif v.startswith('ref:'):
+                    textos.append('la referencia %s' % v[4:])
+                elif v == 'not-selected':
+                    textos.append('vacío')
+                elif padre.get('type') == 'boolean':
+                    textos.append('Sí' if v in ('1', 'true') else 'No')
+                else:
+                    textos.append(etiquetas.get(v, v))
+            if not textos:
+                partes.append('«%s» tiene un valor' % nombre)
+            else:
+                lista = textos[0] if len(textos) == 1 else '%s o %s' % (', '.join(textos[:-1]), textos[-1])
+                partes.append('«%s» %ses %s' % (nombre, 'no ' if negado else '', lista))
+        flag = campo.get('flag')
+        if flag:
+            etiqueta = dict(request.env['safra.field']._fields['fabric_flag'].selection).get(flag, flag)
+            partes.append('la referencia está marcada como «%s»' % etiqueta)
+        return ('Obligatorio solo si %s.' % ' y '.join(partes)) if partes else ''
 
     def _valores_validos(self, campo, config):
         tipo = campo['type']
@@ -101,7 +194,7 @@ class SafraCargueMixin:
         if tipo == 'fabric':
             return [f['name'] for f in config.get('fabrics') or []]
         if tipo == 'color':
-            return ['Nombre o código del color de la referencia']
+            return []
         if tipo in ('selection', 'ref_categoria', 'design'):
             return [o.get('label') or o.get('value') for o in campo.get('options') or []]
         if tipo in ('integer', 'float'):
@@ -123,6 +216,8 @@ class SafraCargueMixin:
         if not errores and not lines:
             errores.append('El archivo no trae persianas (desde la fila 3, con Sistema y Referencia).')
         pedido = self._parse_pedido(post)
+        if self._puede_elegir_cliente() and not post.get('cliente_id'):
+            errores.insert(0, self._error_sin_cliente()['message'])
         issues = []
         if lines:
             issues = self._validate_lines(lines, pedido=pedido) + self._errores_pedido(pedido)
@@ -131,6 +226,12 @@ class SafraCargueMixin:
             # Reunión 09-nov (fila 74): igual con la verificación de fabricación.
             if pedido.get('requiere_verificacion') and not pedido.get('acepta_sin_garantia'):
                 errores.append(self._error_sin_garantia()['message'])
+            # Lo que el formulario no deja pasar
+            # (obligatorios, opciones que no sirven con la tela o sin existencias).
+            Line = request.env['safra.quote.line'].sudo()
+            for n, vals in enumerate(lines, start=1):
+                for error in Line.new(vals)._errores_cargue():
+                    errores.append('Fila %d: %s' % (filas_excel[n - 1], error))
             for n, vals in enumerate(lines, start=1):
                 if vals.get('custom_design') == 'OTROS':
                     errores.append('Fila %d: el diseño propio necesita su archivo; '

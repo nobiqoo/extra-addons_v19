@@ -72,3 +72,16 @@ class SaleOrder(models.Model):
     def _onchange_order_line_ids(self):
         if not self.company_id.calculate_ica_by_line:
             self._calculate_base()
+
+    def _create_invoices(self, grouped=False, final=False, date=None):
+        """Recalcula el ICA/base mínima en las facturas generadas desde la venta.
+
+        El recálculo vive en métodos onchange, que solo se ejecutan al editar en
+        la interfaz. Las facturas creadas por código (cron de suscripciones,
+        facturación automática, API) copiaban los impuestos de la línea de venta
+        sin filtrar, dejando todos los ReteICA candidatos. Se recalcula aquí, con
+        la factura aún en borrador y antes de que el flujo automático la publique.
+        """
+        moves = super()._create_invoices(grouped=grouped, final=final, date=date)
+        moves._recalculate_ica_taxes()
+        return moves

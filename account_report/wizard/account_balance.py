@@ -4,7 +4,7 @@ import logging
 from tokenize import group
 
 from datetime import timedelta
-from odoo import _, fields, models
+from odoo import _, api, fields, models
 from odoo.exceptions import ValidationError
 
 REPORT_TYPE = {
@@ -50,6 +50,48 @@ class AccountBalanceWizard(models.Model):
     len_code_max = fields.Integer('Tamaño max',
                                   default=8)
     initial_balance = fields.Boolean('Initial balance')
+
+    @api.model
+    def _rename_reports(self):
+        """Pasa los nombres en español anteriores a los nuevos en bases ya
+        instaladas: al actualizar, Odoo no reemplaza las traducciones
+        existentes con las del .po. Respeta los nombres personalizados.
+        """
+        langs = [code for code, _name in self.env['res.lang'].get_installed()
+                 if code.startswith('es')]
+        names = {
+            'menu_account_balance': ('Balance', 'Balance de pruebas'),
+            'action_account_balance': ('Balance', 'Balance de pruebas'),
+            'action_report_account_balance_qweb':
+                ('Balance PDF', 'Balance de pruebas PDF'),
+            'action_report_account_balance_html':
+                ('Balance HTML', 'Balance de pruebas HTML'),
+            'menu_account_auxiliary': ('Auxiliar', 'Libro Auxiliar'),
+            'action_account_auxiliary': ('Auxiliar', 'Libro Auxiliar'),
+            'report_account_auxiliary': ('Auxiliar', 'Libro Auxiliar'),
+            'report_account_auxiliary_invoices':
+                ('Auxiliar', 'Auxiliar de impuestos'),
+        }
+        for xmlid, (old, new) in names.items():
+            record = self.env.ref('account_report.%s' % xmlid,
+                                  raise_if_not_found=False)
+            if not record:
+                continue
+            for lang in langs:
+                if record.with_context(lang=lang).name == old:
+                    record.update_field_translations('name', {lang: new})
+
+    def _get_pl_account_types(self):
+        """Tipos de cuenta de resultado: las que no arrastran saldo al año
+        siguiente. No se usa include_initial_balance porque su búsqueda en
+        Odoo 19 trata la cuenta de utilidad del ejercicio distinto a como
+        puede estar guardada en la columna, y su saldo se sumaba dos veces
+        (o ninguna).
+        """
+        account_types = self.env['account.account']._fields[
+            'account_type'].get_values(self.env)
+        return [account_type for account_type in account_types
+                if account_type.split('_')[0] in ('income', 'expense')]
 
     def validate_len_code(self):
         for record in self:
@@ -128,9 +170,11 @@ class AccountBalanceWizard(models.Model):
             unaffected_id = unaffected_earnings_account.id
             accounts_domain = [
                 ("company_id", "=", self.env.companies.ids[0]),
-                ("include_initial_balance", "=", False),
+                ("account_type", "in", self._get_pl_account_types()),
             ]
-            accounts = self.env["account.account"].search(accounts_domain)
+            # Las cuentas archivadas también tienen saldo de años anteriores
+            accounts = self.env["account.account"].with_context(
+                active_test=False).search(accounts_domain)
             aml = self.env['account.move.line']
             date_from_srt = '%s-01-01' % self.date_from.year
             domain = [
@@ -187,7 +231,9 @@ class AccountBalanceWizard(models.Model):
             aids = [cp.get('account_id') for cp in copy_data]
             aids = list(set(aids))
             accounts = self.env['account.account'].browse(aids)
-            groups = self.env['account.group'].search([])
+            # active_test=False: los niveles suman también cuentas archivadas
+            groups = self.env['account.group'].with_context(
+                active_test=False).search([])
             parents = groups
             code_groups = []
             while parents:
@@ -554,9 +600,10 @@ class AccountBalanceWizard(models.Model):
             and aml.journal_id in %s
             """ % jids
         if apply_filter:
+            pl_types = "', '".join(self._get_pl_account_types())
             query += """
-                and aa.include_initial_balance = true
-            """
+                and aa.account_type not in ('%s')
+            """ % pl_types
         query += """
         group by aa.id
         """

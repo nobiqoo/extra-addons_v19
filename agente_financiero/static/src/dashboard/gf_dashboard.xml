@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <t t-name="agente_financiero.GfDashboard">
+        <div class="o_action o_gf_dashboard h-100 overflow-auto" t-att-class="{'o_gf_expert': state.expert}">
+            <!-- Top bar -->
+            <header class="o_gf_topbar border-bottom px-3 py-2">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <div class="me-auto">
+                        <h1 class="o_gf_title h3 mb-0">
+                            <i class="fa fa-line-chart text-primary me-2" aria-hidden="true"/>Agente Financiero
+                        </h1>
+                        <div class="small text-muted">
+                            <t t-if="data">
+                                <span t-esc="data.company.name"/>
+                                <t t-if="data.period_label"> · <span t-esc="data.period_label"/></t>
+                                <t t-if="data.analytic"> · <span class="badge text-bg-info">Filtrado por analítica</span></t>
+                            </t>
+                            <t t-if="cubeLastBuild">
+                                · <span title="Fecha de la última actualización del cubo financiero">Cifras actualizadas: <t t-esc="cubeLastBuild"/></span>
+                            </t>
+                        </div>
+                    </div>
+                    <div class="o_gf_filters d-flex flex-wrap align-items-center gap-2">
+                        <select t-if="companies.length > 1" class="form-select form-select-sm w-auto"
+                                aria-label="Compañía" title="Compañía" t-on-change="onCompanyChange">
+                            <t t-foreach="companies" t-as="company" t-key="company.id">
+                                <option t-att-value="company.id" t-att-selected="company.id === state.companyId" t-esc="company.name"/>
+                            </t>
+                        </select>
+                        <input type="month" class="form-control form-control-sm w-auto o_gf_month"
+                               aria-label="Mes" title="Mes a analizar"
+                               t-att-value="state.period" t-on-change="onPeriodChange"/>
+                        <select t-if="state.analytics.length" class="form-select form-select-sm w-auto o_gf_analytic"
+                                aria-label="Cuenta analítica" title="Filtrar por cuenta analítica (línea de negocio)"
+                                t-on-change="onAnalyticChange">
+                            <option value="" t-att-selected="!state.analyticId">Toda la empresa</option>
+                            <t t-foreach="state.analytics" t-as="analytic" t-key="analytic.id">
+                                <option t-att-value="analytic.id" t-att-selected="'' + analytic.id === state.analyticId" t-esc="analytic.display_name"/>
+                            </t>
+                        </select>
+                        <div class="form-check form-switch mb-0 ms-1" title="El modo experto muestra fórmulas y más detalle">
+                            <input class="form-check-input" type="checkbox" role="switch" id="o_gf_expert_switch"
+                                   t-att-checked="state.expert" t-on-change="onToggleExpert"/>
+                            <label class="form-check-label small" for="o_gf_expert_switch">
+                                <t t-if="state.expert">Modo experto</t>
+                                <t t-else="">Modo sencillo</t>
+                            </label>
+                        </div>
+                        <button class="btn btn-sm btn-secondary" title="Actualizar" aria-label="Actualizar"
+                                t-att-disabled="state.loading" t-on-click="refresh">
+                            <i class="fa fa-refresh" t-att-class="{'fa-spin': state.loading}" aria-hidden="true"/>
+                        </button>
+                    </div>
+                </div>
+                <div class="o_gf_ask input-group input-group-sm mt-2">
+                    <span class="input-group-text"><i class="fa fa-comments-o" aria-hidden="true"/></span>
+                    <input type="text" class="form-control" t-model="state.question"
+                           aria-label="Pregunta para el Agente Financiero"
+                           t-att-placeholder="isDictating ? (voiceState.transcript or 'Te escucho…') : 'Pregúntale al Agente Financiero, por ejemplo: ¿por qué bajó la utilidad este mes?'"
+                           t-on-keydown="onQuestionKeydown"/>
+                    <button t-if="voiceState.sttSupported" class="btn"
+                            t-att-class="isDictating ? 'btn-danger' : 'btn-secondary'"
+                            t-att-title="isDictating ? 'Terminar y preguntar' : 'Preguntar por voz'"
+                            t-att-aria-label="isDictating ? 'Terminar y preguntar' : 'Preguntar por voz'"
+                            t-att-disabled="state.asking" t-on-click="dictateQuestion">
+                        <i class="fa fa-fw" t-att-class="isDictating ? 'fa-stop' : 'fa-microphone'" aria-hidden="true"/>
+                    </button>
+                    <button t-if="voiceState.speakingMessageId" class="btn btn-danger" title="Detener la voz (Esc)"
+                            aria-label="Detener la voz" t-on-click="() => this.voice.stopAll()">
+                        <i class="fa fa-fw fa-stop-circle" aria-hidden="true"/>
+                    </button>
+                    <button class="btn btn-primary" t-att-disabled="state.asking" t-on-click="askQuestion">
+                        <i class="fa me-1" t-att-class="state.asking ? 'fa-circle-o-notch fa-spin' : 'fa-magic'" aria-hidden="true"/>
+                        Preguntar al Agente Financiero
+                    </button>
+                </div>
+            </header>
+
+            <!-- First load -->
+            <div t-if="!data" class="d-flex flex-column align-items-center justify-content-center py-5 text-muted">
+                <i class="fa fa-circle-o-notch fa-spin fa-2x mb-2" aria-hidden="true"/>
+                <span>Calculando indicadores…</span>
+            </div>
+
+            <div t-else="" class="o_gf_body position-relative px-3 pb-4">
+                <div t-if="state.loading" class="o_gf_loading_overlay d-flex align-items-start justify-content-center pt-5">
+                    <span class="badge text-bg-light border shadow-sm p-2">
+                        <i class="fa fa-circle-o-notch fa-spin me-2" aria-hidden="true"/>Calculando…
+                    </span>
+                </div>
+
+                <!-- Data quality -->
+                <div t-if="dataQuality.length" class="o_gf_quality mt-3">
+                    <t t-foreach="dataQuality" t-as="warning" t-key="warning_index">
+                        <div class="alert py-2 px-3 mb-2 d-flex align-items-start gap-2"
+                             t-att-class="warning.level === 'warning' ? 'alert-warning' : 'alert-info'" role="status">
+                            <i class="fa mt-1" t-att-class="warning.level === 'warning' ? 'fa-exclamation-triangle' : 'fa-info-circle'" aria-hidden="true"/>
+                            <span t-esc="warning.message"/>
+                        </div>
+                    </t>
+                </div>
+
+                <t t-if="data.empty">
+                    <div class="text-center text-muted py-5">
+                        <i class="fa fa-inbox fa-3x mb-3" aria-hidden="true"/>
+                        <p class="lead">Todavía no hay movimientos contables para analizar.</p>
+                    </div>
+                </t>
+                <t t-else="">
+                    <!-- Tabs -->
+                    <ul class="nav nav-tabs o_gf_tabs mt-3 flex-nowrap overflow-auto" role="tablist">
+                        <t t-foreach="tabs" t-as="tab" t-key="tab.id">
+                            <li class="nav-item" role="presentation">
+                                <button type="button" class="nav-link text-nowrap" role="tab"
+                                        t-att-class="{'active': state.tab === tab.id}"
+                                        t-att-aria-selected="state.tab === tab.id ? 'true' : 'false'"
+                                        t-on-click="() => this.selectTab(tab.id)">
+                                    <i t-attf-class="fa {{tab.icon}} me-1" aria-hidden="true"/>
+                                    <t t-esc="tab.name"/>
+                                </button>
+                            </li>
+                        </t>
+                    </ul>
+                    <div class="o_gf_tab_content pt-3" role="tabpanel">
+                        <GfTabSummary t-if="state.tab === 'summary'" data="data" expert="state.expert" api="api"/>
+                        <GfTabIndicators t-elif="state.tab === 'indicators'" data="data" expert="state.expert" api="api"/>
+                        <GfTabResults t-elif="state.tab === 'results'" data="data" expert="state.expert" api="api"/>
+                        <GfTabDiagnosis t-elif="state.tab === 'diagnosis'" data="data" expert="state.expert" api="api"/>
+                        <GfTabCash t-elif="state.tab === 'cash'" data="data" expert="state.expert" api="api"/>
+                        <GfTabInventory t-elif="state.tab === 'inventory'" data="data" expert="state.expert" api="api"
+                                        refreshing="state.refreshingInventory"/>
+                        <GfTabBsc t-elif="state.tab === 'bsc'" data="data" expert="state.expert" api="api"/>
+                    </div>
+                </t>
+            </div>
+        </div>
+    </t>
+
+</templates>

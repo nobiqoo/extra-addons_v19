@@ -1,0 +1,316 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="hr_provision_review_line_view_list" model="ir.ui.view">
+        <field name="name">hr.provision.review.line.list</field>
+        <field name="model">hr.provision.review.line</field>
+        <field name="arch" type="xml">
+            <list decoration-danger="status == 'error'" decoration-warning="status == 'warning'"
+                  decoration-muted="informative" create="0" delete="0" default_order="employee_id, concept_sequence"
+                  default_group_by="concept_id" group_create="0">
+                <header>
+                    <button name="action_explain_difference" type="object" string="Explicar diferencia (IA)"
+                            groups="odone_payroll_provision_review.group_provision_review_analyst"/>
+                </header>
+                <field name="employee_id"/>
+                <field name="concept_id"/>
+                <field name="provision_model" optional="hide"/>
+                <field name="department_id" optional="hide"/>
+                <field name="analytic_account_id" optional="hide"/>
+                <field name="wage" optional="hide"/>
+                <field name="wage_type" optional="hide"/>
+                <field name="currency_id" column_invisible="1"/>
+                <field name="opening_balance" sum="Total"/>
+                <field name="period_provision" sum="Total"/>
+                <field name="payments" sum="Total"/>
+                <field name="adjustments" sum="Total" optional="show"/>
+                <field name="closing_balance" sum="Total"/>
+                <field name="recomputed_obligation" sum="Total"/>
+                <field name="diff_recomputed" sum="Total" decoration-danger="has_difference"/>
+                <field name="accounting_balance" optional="show"/>
+                <field name="diff_accounting" optional="show"/>
+                <field name="accounting_prior_balance" optional="show"/>
+                <field name="status" widget="badge" decoration-success="status == 'ok'"
+                       decoration-warning="status == 'warning'" decoration-danger="status == 'error'"/>
+                <field name="informative" column_invisible="1"/>
+                <field name="has_difference" column_invisible="1"/>
+                <button name="action_open_form" type="object" icon="fa-search-plus" title="Ver detalle"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="hr_provision_review_line_view_form" model="ir.ui.view">
+        <field name="name">hr.provision.review.line.form</field>
+        <field name="model">hr.provision.review.line</field>
+        <field name="arch" type="xml">
+            <form string="Línea de revisión" create="0" delete="0" edit="0">
+                <header>
+                    <button name="action_explain_difference" type="object" string="Explicar diferencia"
+                            class="btn-primary" invisible="informative"
+                            groups="odone_payroll_provision_review.group_provision_review_analyst"/>
+                    <button name="action_open_chat" type="object" string="Preguntar a la IA"
+                            groups="odone_payroll_provision_review.group_provision_review_analyst"/>
+                    <button name="action_ai_missed" type="object" string="La IA no lo detectó"
+                            groups="odone_payroll_provision_review.group_provision_review_analyst"/>
+                    <field name="status" widget="statusbar" statusbar_visible="ok,warning,error"/>
+                </header>
+                <sheet>
+                    <div class="oe_title">
+                        <h2><field name="employee_id" readonly="1"/> · <field name="concept_id" readonly="1"/></h2>
+                        <span class="text-muted"><field name="review_id" readonly="1"/></span>
+                    </div>
+                    <div class="alert alert-warning" role="alert" invisible="not simulation_error">
+                        <field name="simulation_error"/>
+                    </div>
+                    <group>
+                        <group string="Empleado y contrato">
+                            <field name="contract_id"/>
+                            <field name="contract_type_id"/>
+                            <field name="department_id"/>
+                            <field name="analytic_account_id"/>
+                            <field name="date_start"/>
+                            <field name="settlement_date" invisible="not retired"/>
+                            <field name="currency_id" invisible="1"/>
+                            <field name="wage"/>
+                            <field name="wage_type"/>
+                            <field name="provision_model"/>
+                            <field name="informative" invisible="not informative"/>
+                            <field name="retired" invisible="1"/>
+                        </group>
+                        <group string="Base de la obligación al corte">
+                            <field name="base_amount"/>
+                            <field name="days_worked"/>
+                            <field name="days_unpaid"/>
+                            <field name="unpaid_leave_days_period"/>
+                            <field name="variable_avg"/>
+                            <field name="transport_aid_included"/>
+                            <field name="salary_changed"/>
+                            <field name="vacation_days_pending" invisible="concept_code != 'vacaciones'"/>
+                            <field name="concept_code" invisible="1"/>
+                        </group>
+                    </group>
+                    <group string="Movimiento del acumulado" invisible="informative">
+                        <group>
+                            <field name="opening_balance"/>
+                            <field name="period_provision"/>
+                            <field name="payments"/>
+                            <field name="adjustments"/>
+                            <field name="closing_balance" class="fw-bold"/>
+                        </group>
+                        <group>
+                            <field name="recomputed_obligation"/>
+                            <field name="diff_recomputed" decoration-danger="has_difference"/>
+                            <field name="account_id"/>
+                            <field name="partner_id"/>
+                            <field name="accounting_total"/>
+                            <field name="accounting_prior_balance" decoration-warning="accounting_prior_balance != 0"/>
+                            <field name="accounting_balance"/>
+                            <field name="diff_accounting" decoration-danger="diff_accounting != 0"/>
+                            <field name="accounting_shared" invisible="not accounting_shared"/>
+                            <field name="manual_entries" invisible="not manual_entries"/>
+                            <field name="has_difference" invisible="1"/>
+                        </group>
+                    </group>
+                    <group string="Pasivo estimado" invisible="not informative">
+                        <field name="recomputed_obligation" string="Indemnización estimada al corte"/>
+                    </group>
+                    <notebook>
+                        <page string="Traza" name="trace">
+                            <field name="trace_ids" nolabel="1">
+                                <list create="0" delete="0" edit="0">
+                                    <field name="sequence" string="#" width="40px"/>
+                                    <field name="label" width="190px"/>
+                                    <field name="formula"/>
+                                    <field name="result" width="130px"/>
+                                    <field name="legal_ref" width="130px"/>
+                                    <field name="source_label" width="140px"/>
+                                    <button name="action_open_source" type="object" icon="fa-external-link"
+                                            title="Abrir documento fuente" invisible="not source_model"/>
+                                    <field name="source_model" column_invisible="1"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Inconsistencias" name="issues">
+                            <field name="issue_ids" nolabel="1">
+                                <list create="0" delete="0" edit="0" decoration-danger="severity == 'error' and state == 'open'"
+                                      decoration-warning="severity == 'warning' and state == 'open'"
+                                      decoration-muted="state != 'open'">
+                                    <field name="rule_code"/>
+                                    <field name="severity"/>
+                                    <field name="origin"/>
+                                    <field name="message"/>
+                                    <field name="currency_id" column_invisible="1"/>
+                                    <field name="expected_value"/>
+                                    <field name="actual_value"/>
+                                    <field name="difference"/>
+                                    <field name="legal_ref"/>
+                                    <field name="state" widget="badge"/>
+                                    <field name="justification" optional="show"/>
+                                    <button name="action_justify" type="object" string="Justificar"
+                                            invisible="state != 'open'"
+                                            groups="odone_payroll_provision_review.group_provision_review_analyst"/>
+                                    <button name="action_mark_corrected" type="object" string="Corregida"
+                                            invisible="state != 'open'"
+                                            groups="odone_payroll_provision_review.group_provision_review_analyst"/>
+                                    <button name="action_false_positive" type="object" string="Falso positivo"
+                                            invisible="origin != 'ai' or false_positive"
+                                            groups="odone_payroll_provision_review.group_provision_review_analyst"/>
+                                    <field name="false_positive" column_invisible="1"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Movimientos del periodo" name="moves">
+                            <field name="move_ids" nolabel="1">
+                                <list create="0" delete="0" edit="0">
+                                    <field name="date"/>
+                                    <field name="period_name"/>
+                                    <field name="kind"/>
+                                    <field name="code"/>
+                                    <field name="payslip_id"/>
+                                    <field name="currency_id" column_invisible="1"/>
+                                    <field name="amount" sum="Total"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Chat IA" name="chat">
+                            <field name="thread_ids" nolabel="1">
+                                <list create="0" delete="0" edit="0">
+                                    <field name="name"/>
+                                    <field name="user_id"/>
+                                    <field name="agent_id"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="hr_provision_review_line_view_pivot" model="ir.ui.view">
+        <field name="name">hr.provision.review.line.pivot</field>
+        <field name="model">hr.provision.review.line</field>
+        <field name="arch" type="xml">
+            <pivot string="Provisiones">
+                <field name="department_id" type="row"/>
+                <field name="concept_id" type="col"/>
+                <field name="closing_balance" type="measure"/>
+                <field name="recomputed_obligation" type="measure"/>
+                <field name="diff_recomputed" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="hr_provision_review_line_view_graph" model="ir.ui.view">
+        <field name="name">hr.provision.review.line.graph</field>
+        <field name="model">hr.provision.review.line</field>
+        <field name="arch" type="xml">
+            <graph string="Diferencias por concepto" type="bar">
+                <field name="concept_id"/>
+                <field name="diff_recomputed" type="measure"/>
+            </graph>
+        </field>
+    </record>
+
+    <record id="hr_provision_review_line_view_search" model="ir.ui.view">
+        <field name="name">hr.provision.review.line.search</field>
+        <field name="model">hr.provision.review.line</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="employee_id"/>
+                <field name="concept_id"/>
+                <field name="department_id"/>
+                <field name="analytic_account_id"/>
+                <field name="contract_type_id"/>
+                <field name="review_id"/>
+                <filter name="with_difference" string="Con diferencia" domain="[('has_difference', '=', True)]"/>
+                <filter name="with_error" string="Con error" domain="[('status', '=', 'error')]"/>
+                <filter name="with_warning" string="Con advertencia" domain="[('status', '=', 'warning')]"/>
+                <filter name="without_provision" string="Sin provisión" domain="[('without_provision', '=', True)]"/>
+                <filter name="retired_with_balance" string="Retirados con saldo"
+                        domain="[('retired_with_balance', '=', True)]"/>
+                <filter name="integral" string="Salario integral" domain="[('wage_type', '=', 'integral')]"/>
+                <filter name="salary_changed" string="Cambio de salario en el periodo"
+                        domain="[('salary_changed', '=', True)]"/>
+                <separator/>
+                <filter name="not_informative" string="Sin informativas" domain="[('informative', '=', False)]"/>
+                <group>
+                    <filter name="group_concept" string="Concepto" context="{'group_by': 'concept_id'}"/>
+                    <filter name="group_department" string="Departamento" context="{'group_by': 'department_id'}"/>
+                    <filter name="group_analytic" string="Cuenta analítica" context="{'group_by': 'analytic_account_id'}"/>
+                    <filter name="group_model" string="Modelo" context="{'group_by': 'provision_model'}"/>
+                    <filter name="group_employee" string="Empleado" context="{'group_by': 'employee_id'}"/>
+                    <filter name="group_status" string="Semáforo" context="{'group_by': 'status'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_hr_provision_review_line" model="ir.actions.act_window">
+        <field name="name">Líneas de provisiones</field>
+        <field name="res_model">hr.provision.review.line</field>
+        <field name="view_mode">list,pivot,graph,form</field>
+    </record>
+
+    <!-- Movements: pivot concept × month -->
+    <record id="hr_provision_review_move_view_list" model="ir.ui.view">
+        <field name="name">hr.provision.review.move.list</field>
+        <field name="model">hr.provision.review.move</field>
+        <field name="arch" type="xml">
+            <list create="0" delete="0" edit="0">
+                <field name="date"/>
+                <field name="employee_id"/>
+                <field name="concept_id"/>
+                <field name="kind"/>
+                <field name="code"/>
+                <field name="payslip_id"/>
+                <field name="currency_id" column_invisible="1"/>
+                <field name="amount" sum="Total"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="hr_provision_review_move_view_pivot" model="ir.ui.view">
+        <field name="name">hr.provision.review.move.pivot</field>
+        <field name="model">hr.provision.review.move</field>
+        <field name="arch" type="xml">
+            <pivot string="Movimientos por mes">
+                <field name="concept_id" type="row"/>
+                <field name="date" interval="month" type="col"/>
+                <field name="amount" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="hr_provision_review_move_view_graph" model="ir.ui.view">
+        <field name="name">hr.provision.review.move.graph</field>
+        <field name="model">hr.provision.review.move</field>
+        <field name="arch" type="xml">
+            <graph string="Movimientos por mes" type="line">
+                <field name="date" interval="month"/>
+                <field name="concept_id"/>
+                <field name="amount" type="measure"/>
+            </graph>
+        </field>
+    </record>
+
+    <record id="hr_provision_review_move_view_search" model="ir.ui.view">
+        <field name="name">hr.provision.review.move.search</field>
+        <field name="model">hr.provision.review.move</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="employee_id"/>
+                <field name="concept_id"/>
+                <field name="code"/>
+                <filter name="provisions" string="Provisiones" domain="[('kind', 'in', ('provision', 'adjustment'))]"/>
+                <filter name="payments" string="Pagos y consumos" domain="[('kind', 'in', ('payment', 'consumption'))]"/>
+                <group>
+                    <filter name="group_kind" string="Tipo" context="{'group_by': 'kind'}"/>
+                    <filter name="group_concept" string="Concepto" context="{'group_by': 'concept_id'}"/>
+                    <filter name="group_month" string="Mes" context="{'group_by': 'date:month'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+</odoo>

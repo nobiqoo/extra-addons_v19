@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Multicompañía -->
+    <record id="rule_safra_travel_company" model="ir.rule">
+        <field name="name">Viajes: multicompañía</field>
+        <field name="model_id" ref="model_safra_travel"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="rule_safra_travel_ticket_request_company" model="ir.rule">
+        <field name="name">Solicitudes de tiquetes: multicompañía</field>
+        <field name="model_id" ref="model_safra_travel_ticket_request"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="rule_safra_travel_policy_company" model="ir.rule">
+        <field name="name">Política de viajes: multicompañía</field>
+        <field name="model_id" ref="model_safra_travel_policy"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+
+    <!-- Viaje -->
+    <record id="rule_safra_travel_user" model="ir.rule">
+        <field name="name">Viajes: el viajero ve los suyos</field>
+        <field name="model_id" ref="model_safra_travel"/>
+        <field name="domain_force">[('user_id', '=', user.id)]</field>
+        <field name="groups" eval="[(4, ref('group_travel_user'))]"/>
+    </record>
+    <record id="rule_safra_travel_manager" model="ir.rule">
+        <field name="name">Viajes: el jefe ve los de su equipo</field>
+        <field name="model_id" ref="model_safra_travel"/>
+        <field name="domain_force">['|', '|', ('user_id', '=', user.id), ('manager_user_id', '=', user.id), ('substitute_user_id', '=', user.id)]</field>
+        <field name="groups" eval="[(4, ref('group_travel_manager'))]"/>
+    </record>
+    <record id="rule_safra_travel_all" model="ir.rule">
+        <field name="name">Viajes: Compras, Contabilidad y Financiera ven todo</field>
+        <field name="model_id" ref="model_safra_travel"/>
+        <field name="domain_force">[(1, '=', 1)]</field>
+        <field name="groups" eval="[(4, ref('group_travel_purchase')), (4, ref('group_travel_accounting'))]"/>
+    </record>
+
+    <!-- Itinerario -->
+    <record id="rule_safra_travel_itinerary_user" model="ir.rule">
+        <field name="name">Itinerario: el viajero ve el suyo</field>
+        <field name="model_id" ref="model_safra_travel_itinerary"/>
+        <field name="domain_force">[('travel_id.user_id', '=', user.id)]</field>
+        <field name="groups" eval="[(4, ref('group_travel_user'))]"/>
+    </record>
+    <record id="rule_safra_travel_itinerary_manager" model="ir.rule">
+        <field name="name">Itinerario: el jefe ve el de su equipo</field>
+        <field name="model_id" ref="model_safra_travel_itinerary"/>
+        <field name="domain_force">['|', '|', ('travel_id.user_id', '=', user.id), ('travel_id.manager_user_id', '=', user.id), ('travel_id.substitute_user_id', '=', user.id)]</field>
+        <field name="groups" eval="[(4, ref('group_travel_manager'))]"/>
+    </record>
+    <record id="rule_safra_travel_itinerary_all" model="ir.rule">
+        <field name="name">Itinerario: Compras, Contabilidad y Financiera ven todo</field>
+        <field name="model_id" ref="model_safra_travel_itinerary"/>
+        <field name="domain_force">[(1, '=', 1)]</field>
+        <field name="groups" eval="[(4, ref('group_travel_purchase')), (4, ref('group_travel_accounting'))]"/>
+    </record>
+
+    <!-- Solicitud de tiquetes y hotel -->
+    <record id="rule_safra_travel_ticket_request_user" model="ir.rule">
+        <field name="name">Tiquetes: el viajero ve los suyos</field>
+        <field name="model_id" ref="model_safra_travel_ticket_request"/>
+        <field name="domain_force">[('travel_id.user_id', '=', user.id)]</field>
+        <field name="groups" eval="[(4, ref('group_travel_user'))]"/>
+    </record>
+    <record id="rule_safra_travel_ticket_request_manager" model="ir.rule">
+        <field name="name">Tiquetes: el jefe ve los de su equipo</field>
+        <field name="model_id" ref="model_safra_travel_ticket_request"/>
+        <field name="domain_force">['|', '|', ('travel_id.user_id', '=', user.id), ('travel_id.manager_user_id', '=', user.id), ('travel_id.substitute_user_id', '=', user.id)]</field>
+        <field name="groups" eval="[(4, ref('group_travel_manager'))]"/>
+    </record>
+    <record id="rule_safra_travel_ticket_request_all" model="ir.rule">
+        <field name="name">Tiquetes: Compras, Contabilidad y Financiera ven todo</field>
+        <field name="model_id" ref="model_safra_travel_ticket_request"/>
+        <field name="domain_force">[(1, '=', 1)]</field>
+        <field name="groups" eval="[(4, ref('group_travel_purchase')), (4, ref('group_travel_accounting'))]"/>
+    </record>
+
+    <!-- Registro de aprobaciones -->
+    <record id="rule_safra_travel_approval_user" model="ir.rule">
+        <field name="name">Aprobaciones: las de los viajes visibles</field>
+        <field name="model_id" ref="model_safra_travel_approval"/>
+        <field name="domain_force">['|', '|', ('travel_id.user_id', '=', user.id), ('travel_id.manager_user_id', '=', user.id), ('travel_id.substitute_user_id', '=', user.id)]</field>
+        <field name="groups" eval="[(4, ref('group_travel_user'))]"/>
+    </record>
+    <record id="rule_safra_travel_approval_all" model="ir.rule">
+        <field name="name">Aprobaciones: Compras, Contabilidad y Financiera ven todo</field>
+        <field name="model_id" ref="model_safra_travel_approval"/>
+        <field name="domain_force">[(1, '=', 1)]</field>
+        <field name="groups" eval="[(4, ref('group_travel_purchase')), (4, ref('group_travel_accounting'))]"/>
+    </record>
+</odoo>

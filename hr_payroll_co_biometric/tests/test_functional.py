@@ -1,8 +1,7 @@
 import base64
 import io
 from datetime import date, datetime, timedelta
-from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import openpyxl
 import pytz
@@ -50,10 +49,12 @@ class TestFunctional(TransactionCase):
             'shift_id': (shift or self.shift).id, 'work_date': day})
 
     def punch(self, *times):
-        result = self.env['biometric.raw.punch'].create([
-            {'employee_id': self.employee.id, 'biometric_id': '99123',
-             'device_id': self.device.id, 'punch_time': t} for t in times])
-        result.action_process_imported_punches()
+        ZKLog = self.env['zk.machine.attendance']
+        result = ZKLog.create([{
+            'employee_id': self.employee.id, 'device_id_num': '99123',
+            'punching_time': t, 'source_device_id': self.device.id,
+            'hash_key': ZKLog.compute_hash(self.employee.id, '99123', fields.Datetime.to_datetime(t)),
+        } for t in times])
         self.env.flush_all()
         return result
 
@@ -87,13 +88,6 @@ class TestFunctional(TransactionCase):
         return self.env['hr.biometric.overtime.report.wizard'].create({
             'date_start': '2026-09-21', 'date_end': '2026-09-30',
             'employee_ids': [fields.Command.set(self.employee.ids)], **values})
-
-    def connection(self):
-        conn = MagicMock()
-        conn.get_users.return_value = [SimpleNamespace(uid=1, user_id='99123', name='Functional Employee')]
-        conn.get_attendance.return_value = []
-        zk = MagicMock(); zk.connect.return_value = conn
-        return zk, conn
 
     def test_schedule_lifecycle(self):
         with self.assertRaises(UserError): self.schedule.action_confirm()
@@ -272,102 +266,10 @@ class TestFunctional(TransactionCase):
         with self.assertRaises(UserError): w.action_export_excel()
         with self.assertRaises(UserError): w.action_print_pdf()
 
-    def test_raw_punch_delete_preserves_shared_log(self):
-        punches = self.punch('2026-09-24 13:00:00')
-        duplicate = punches.copy(); duplicate.action_process_imported_punches()
-        log = punches.zk_attendance_id
-        punches.unlink(); self.assertTrue(log.exists())
-        duplicate.unlink(); self.assertFalse(log.exists())
-
-    def test_raw_punch_unknown_employee(self):
-        raw = self.env['biometric.raw.punch'].create({'biometric_id': 'unknown', 'device_id': self.device.id,
-                                                   'punch_time': '2026-09-24 13:00:00'})
-        self.assertEqual(raw.action_process_imported_punches()['params']['type'], 'warning')
-        self.assertFalse(raw.zk_attendance_id)
-
-    def test_daily_analysis_and_native_attendance(self):
-        self.punch('2026-09-24 13:00:00', '2026-09-24 17:00:00', '2026-09-24 21:00:00')
-        daily = self.env['daily.attendance'].search([('employee_id', '=', self.employee.id)])
-        self.assertEqual(daily.punch_count, 3); self.assertEqual(daily.ignored_count, 1)
-        self.assertEqual(daily.ignored_punches, '12:00:00')
-        with self.assertRaises(UserError): daily.unlink()
-        with patch('odoo.fields.Date.today', return_value=date(2026, 9, 25)):
-            self.device._sync_to_hr_attendance(); self.device._sync_to_hr_attendance()
-        native = self.env['hr.attendance'].search([('employee_id', '=', self.employee.id)])
-        self.assertEqual(len(native), 1)
-        self.assertEqual(native.check_in, datetime(2026, 9, 24, 13))
-        self.assertEqual(native.check_out, datetime(2026, 9, 24, 21))
-
-    def test_device_connection_and_disconnect(self):
-        zk, conn = self.connection()
-        with patch.object(type(self.device), '_get_zk_connection', return_value=zk):
-            self.assertEqual(self.device.action_test_connection()['params']['type'], 'success')
-        conn.disconnect.assert_called_once()
-        zk.connect.side_effect = OSError('offline')
-        with patch.object(type(self.device), '_get_zk_connection', return_value=zk):
-            with self.assertRaises(ValidationError): self.device.action_test_connection()
-            self.assertFalse(self.device._test_connection_logic()[0])
-        self.assertEqual(self.device.status, 'error')
-
-    def test_device_time_restart_clear_and_crons(self):
-        zk, conn = self.connection()
-        with patch.object(type(self.device), '_get_zk_connection', return_value=zk):
-            self.device.action_set_timezone(); self.device.cron_sync_time()
-            self.assertEqual(conn.set_time.call_count, 2)
-            self.device.action_restart_device(); conn.restart.assert_called_once()
-            self.device.action_clear_attendance_device(); conn.clear_attendance.assert_called_once()
-            self.device.cron_connection_test(); self.assertEqual(self.device.status, 'ok')
-
-    def test_device_download_timezone_deduplication(self):
-        zk, conn = self.connection()
-        conn.get_attendance.return_value = [SimpleNamespace(user_id='099123', timestamp=datetime(2026, 9, 24, h),
-                                                          punch=0, status=1) for h in (8, 16)]
-        with patch.object(type(self.device), '_get_zk_connection', return_value=zk):
-            self.device.cron_download(); self.device.cron_download()
-        raw = self.env['biometric.raw.punch'].search([('employee_id', '=', self.employee.id)])
-        self.assertEqual(len(raw), 2)
-        self.assertEqual(min(raw.mapped('punch_time')), datetime(2026, 9, 24, 13))
-        self.assertEqual(self.env['zk.machine.attendance'].search_count([('employee_id', '=', self.employee.id)]), 2)
-        self.assertEqual(self.device.status, 'ok')
-
-    def test_device_download_failure_reenables_device(self):
-        zk, conn = self.connection(); conn.get_attendance.side_effect = OSError('read failed')
-        with patch.object(type(self.device), '_get_zk_connection', return_value=zk): self.device.action_download_attendance()
-        self.assertEqual(self.device.status, 'error')
-        conn.enable_device.assert_called_once(); conn.disconnect.assert_called_once()
-
-    def test_device_whitelist(self):
-        other = self.device.copy({'name': 'Allowed only'})
-        self.employee.allowed_device_ids = other
-        zk, conn = self.connection()
-        conn.get_attendance.return_value = [SimpleNamespace(user_id='99123', timestamp=datetime(2026, 9, 24, 8), punch=0, status=1)]
-        with patch.object(type(self.device), '_get_zk_connection', return_value=zk): self.device.action_download_attendance()
-        self.assertFalse(self.env['zk.machine.attendance'].search([('employee_id', '=', self.employee.id)]))
-        self.assertEqual(self.env['biometric.raw.punch'].search_count([('employee_id', '=', self.employee.id)]), 1)
-
-    def test_device_user_mapping_upload_delete(self):
-        zk, conn = self.connection()
-        with patch.object(type(self.device), '_get_zk_connection', return_value=zk):
-            action = self.device.action_open_user_mapping_wizard()
-            self.assertEqual(action['res_model'], 'biometric.user.mapping')
-            mapping = self.env['biometric.user.mapping'].search([('device_id', '=', self.device.id)])
-            self.assertEqual(mapping.employee_id, self.employee)
-            mapping.write({'employee_id': self.employee.id})
-            w = self.env['biometric.odoo.to.biometric.wizard'].with_context(active_id=self.device.id).create({
-                'employee_ids': [fields.Command.set(self.employee.ids)]})
-            w.action_upload_users(); self.assertEqual(conn.set_user.call_args.kwargs['user_id'], '99123')
-            conn.get_users.side_effect = [[SimpleNamespace(uid=1, user_id='99123', name='Test')], []]
-            mapping.action_delete_user_from_device(); conn.delete_user.assert_called_once_with(uid=1)
-
-    def test_access_read_only_and_import_roles(self):
+    def test_access_read_only_roles(self):
         user = new_test_user(self.env, context={'no_reset_password': True}, login='biometric_reader19', groups='base.group_user,hr_payroll_co_biometric.group_biometric_user')
         self.assertTrue(self.shift.with_user(user).read(['name']))
         with self.assertRaises(AccessError): self.shift.with_user(user).write({'name': 'Forbidden'})
-        raw = self.punch('2026-09-24 13:00:00')
-        with self.assertRaises(AccessError): raw.with_user(user).action_process_imported_punches()
-        importer = new_test_user(self.env, context={'no_reset_password': True}, login='biometric_importer19', groups='base.group_user,hr_zk_attendance.group_biometric_raw_punch_importer')
-        self.assertEqual(raw.with_user(importer).action_process_imported_punches()['params']['type'], 'success')
-        with self.assertRaises(AccessError): raw.with_user(importer).write({'biometric_id': 'other'})
 
     def test_shift_display_name_contains_code(self):
         self.assertIn('F19', self.shift.display_name)
@@ -462,33 +364,6 @@ class TestFunctional(TransactionCase):
             report.report_name, w.ids, data={'wizard_id': w.id})
         self.assertEqual(fmt, 'pdf'); self.assertTrue(content.startswith(b'%PDF'))
 
-    def test_user_mapping_read_error_restores_device(self):
-        zk, conn = self.connection(); conn.get_users.side_effect = OSError('failed')
-        with patch.object(type(self.device), '_get_zk_connection', return_value=zk):
-            with self.assertRaises(UserError): self.device.action_open_user_mapping_wizard()
-        conn.enable_device.assert_called_once(); conn.disconnect.assert_called_once()
-
-    def test_upload_missing_id_and_offline(self):
-        w = self.env['biometric.odoo.to.biometric.wizard'].create({'device_id': self.device.id,
-            'employee_ids_without_id': [fields.Command.set(self.employee.ids)]})
-        self.employee.device_id_num = False
-        with self.assertRaises(UserError): w.action_save_biometric_id()
-        zk, conn = self.connection(); zk.connect.side_effect = OSError('offline')
-        with patch.object(type(self.device), '_get_zk_connection', return_value=zk):
-            with self.assertRaises(UserError): w.action_upload_users()
-            with self.assertRaises(UserError): self.device.action_restart_device()
-            with self.assertRaises(UserError): self.device.action_clear_attendance_device()
-            with self.assertRaises(UserError): self.device.action_set_timezone()
-
-    def test_clear_odoo_logs_on_isolated_transaction(self):
-        self.punch('2026-09-24 13:00:00', '2026-09-24 21:00:00')
-        self.device._sync_to_hr_attendance()
-        self.device.action_clear_attendance_odoo()
-        self.env.invalidate_all()
-        self.assertFalse(self.env['zk.machine.attendance'].search([]))
-        self.assertFalse(self.env['biometric.raw.punch'].search([]))
-        self.assertFalse(self.env['hr.attendance'].search([]))
-
     def test_shift_constraints_and_rotating_extension_configuration(self):
         with self.assertRaises(ValidationError), self.cr.savepoint():
             self.shift.copy({'code': 'F19'})
@@ -505,7 +380,7 @@ class TestFunctional(TransactionCase):
 
     def test_all_backend_views_compile(self):
         views = self.env['ir.model.data'].search([
-            ('module', 'in', ['hr_zk_attendance', 'hr_payroll_co_biometric']), ('model', '=', 'ir.ui.view')])
+            ('module', 'in', ['hr_zk_attendance_adms', 'hr_payroll_co_biometric']), ('model', '=', 'ir.ui.view')])
         checked = 0
         for xml in views:
             view = self.env['ir.ui.view'].browse(xml.res_id)
@@ -527,14 +402,6 @@ class TestFunctional(TransactionCase):
                            for model in ['hr.shift', 'hr.shift.schedule', 'hr.attendance.record'])
             self.assertEqual(actual, expected, role)
 
-    def test_edit_users_menu_permissions_and_actions(self):
-        user = new_test_user(self.env, context={'no_reset_password': True}, login='device_menu', groups='base.group_user,hr.group_hr_user')
-        wizard = self.env['biometric.edit.users.menu.wizard'].with_user(user).with_context(active_id=self.device.id).create({})
-        self.assertEqual(wizard.action_map_odoo_to_biometric()['res_model'], 'biometric.odoo.to.biometric.wizard')
-        zk, conn = self.connection()
-        with patch.object(type(self.device), '_get_zk_connection', return_value=zk):
-            self.assertEqual(wizard.action_map_biometric_to_odoo()['res_model'], 'biometric.user.mapping')
-
     def test_known_issue_employee_role_reads_other_employee_attendance(self):
         """Known source issue: missing record rules; role is documented as own records only."""
         record = self.record()
@@ -549,8 +416,137 @@ class TestFunctional(TransactionCase):
             groups='base.group_user,hr_payroll_co_biometric.group_biometric_supervisor')
         with self.assertRaises(AccessError): novelty.with_user(supervisor).action_approve()
 
-    def test_known_issue_internal_user_can_clear_all_attendance(self):
-        """Known source issue: global SQL deletion has no manager check or company filter."""
-        self.punch('2026-09-24 13:00:00')
-        user = new_test_user(self.env, context={'no_reset_password': True}, login='non_manager_device_user', groups='base.group_user')
-        with self.assertRaises(AccessError): self.device.with_user(user).action_clear_attendance_odoo()
+    def test_geoflora_area_contract_filter_and_defaults(self):
+        area = self.env['hr.contract.area'].create({'name': 'Área prueba producción'})
+        other_area = self.env['hr.contract.area'].create({'name': 'Área prueba administración'})
+        self.contract.area_id = area
+        self.schedule.area_id = area
+        ctx = self.schedule.action_generate_lines_wizard()['context']
+        self.assertEqual(ctx['default_area_id'], area.id)
+        wizard = self.wizard(action='generate', area_id=area.id, shift_id=self.shift.id,
+                             employee_ids=[fields.Command.clear()])
+        self.assertIn(self.employee, wizard._eligible_employees())
+        self.contract.state = 'close'
+        self.assertNotIn(self.employee, wizard._eligible_employees())
+        # The state and area must belong to the SAME contract.
+        self.env['hr.contract'].create({
+            'employee_id': self.employee.id, 'state': 'open', 'date_start': '2026-09-01',
+            'wage': 2400000, 'resource_calendar_id': self.env.company.resource_calendar_id.id,
+            'area_id': other_area.id,
+        })
+        self.assertNotIn(self.employee, wizard._eligible_employees())
+        with self.assertRaises(UserError):
+            wizard._do_generate_schedule()
+
+    def test_geoflora_area_generation_and_stale_selection(self):
+        area = self.env['hr.contract.area'].create({'name': 'Área prueba generación'})
+        self.contract.area_id = area
+        wizard = self.wizard(action='generate', area_id=area.id, shift_id=self.shift.id,
+                             employee_ids=[fields.Command.clear()])
+        wizard.action_execute()
+        self.assertEqual(self.schedule.line_ids.employee_id, self.employee)
+        other = self.env['hr.contract.area'].create({'name': 'Otra área generación'})
+        wizard.area_id = other
+        wizard.employee_ids = self.employee
+        with self.assertRaises(UserError):
+            wizard.action_execute()
+        wizard.shift_assignment_mode = 'by_employee'
+        wizard.employee_shift_line_ids = [fields.Command.create({
+            'employee_id': self.employee.id, 'shift_id': self.shift.id})]
+        with self.assertRaises(UserError):
+            wizard.action_execute()
+
+    def test_geoflora_change_single_day_and_recompute(self):
+        record = self.record()
+        next_day = self.line('2026-09-25')
+        new_shift = self.env['hr.shift'].create({
+            'name': 'Turno ajustado', 'code': 'GEO2', 'hour_from': 9, 'hour_to': 17, 'rest_time': 0})
+        self.schedule.action_confirm()
+        self.schedule.action_done()
+        wizard = self.wizard(action='change_shift', change_date='2026-09-24', shift_id=new_shift.id)
+        wizard.action_execute()
+        self.assertEqual(record.shift_id, new_shift)
+        self.assertEqual(record.planned_start, datetime(2026, 9, 24, 14))
+        self.assertEqual(record.planned_end, datetime(2026, 9, 24, 22))
+        self.assertEqual(record.actual_check_in, datetime(2026, 9, 24, 13))
+        self.assertEqual(next_day.shift_id, self.shift)
+        self.assertEqual(next_day.state, 'scheduled')
+        self.assertEqual(self.schedule.state, 'done')
+        self.assertEqual(record.schedule_line_id.attendance_record_id, record)
+        self.assertTrue(self.schedule.message_ids.filtered(lambda m: 'Cambio masivo' in (m.body or '')))
+
+    def test_geoflora_change_unprocessed_and_invalid_day(self):
+        line = self.line()
+        self.schedule.action_confirm()
+        shift = self.env['hr.shift'].create({'name': 'Nuevo', 'code': 'GEO3', 'hour_from': 7, 'hour_to': 15})
+        wizard = self.wizard(action='change_shift', change_date='2026-10-01', shift_id=shift.id)
+        with self.assertRaises(UserError): wizard.action_execute()
+        wizard.change_date = '2026-09-24'
+        wizard.action_execute()
+        self.assertEqual(line.shift_id, shift)
+        self.assertFalse(line.attendance_record_id)
+        self.assertEqual(line.state, 'scheduled')
+
+    def test_geoflora_protected_line_deletion(self):
+        line = self.line()
+        line.unlink()  # Draft remains editable.
+        line = self.line()
+        self.schedule.action_confirm()
+        for state in ('confirmed', 'done'):
+            self.schedule.state = state
+            with self.assertRaises(UserError): line.unlink()
+            with self.assertRaises(UserError): self.schedule.unlink()
+            with self.assertRaises(UserError):
+                self.schedule.write({'line_ids': [fields.Command.delete(line.id)]})
+            with self.assertRaises(UserError):
+                self.schedule.write({'line_ids': [fields.Command.clear()]})
+        self.assertTrue(line.exists())
+
+    def test_geoflora_novelty_catalog_and_history(self):
+        record = self.record(False, False)
+        novelty = record.novelty_ids
+        original_type = novelty.novelty_type
+        catalog = self.env['hr.attendance.novelty.type']
+        existing = catalog.search([('code', '=', original_type)])
+        existing.name = 'Ausencia personalizada'
+        self.assertEqual(dict(novelty._selection_novelty_type())[original_type], 'Ausencia personalizada')
+        custom = catalog.create({'name': 'Cita médica', 'code': 'medical_appointment'})
+        novelty.write({'novelty_type': custom.code})
+        self.assertEqual(novelty.novelty_type, custom.code)
+        for target in (record, novelty):
+            messages = target.message_ids.filtered(lambda m: 'Tipo de novedad de' in (m.body or ''))
+            self.assertEqual(len(messages), 1)
+            self.assertIn('Ausencia personalizada', messages.body)
+            self.assertIn('Cita médica', messages.body)
+            self.assertEqual(messages.author_id, self.env.user.partner_id)
+            self.assertTrue(messages.date)
+        with self.assertRaises(UserError): custom.unlink()
+        with self.assertRaises(UserError): existing.write({'code': 'changed_code'})
+        with self.assertRaises(UserError): existing.unlink()
+
+    def test_geoflora_catalog_permissions(self):
+        catalog = self.env['hr.attendance.novelty.type']
+        reader = new_test_user(self.env, login='geoflora_catalog_reader',
+            groups='base.group_user,hr_payroll_co_biometric.group_biometric_user')
+        self.assertTrue(catalog.with_user(reader).search([]))
+        with self.assertRaises(AccessError):
+            catalog.with_user(reader).create({'name': 'Prohibido', 'code': 'forbidden'})
+        manager = new_test_user(self.env, login='geoflora_catalog_manager',
+            groups='base.group_user,hr_payroll_co_biometric.group_biometric_manager')
+        custom = catalog.with_user(manager).create({'name': 'Personalizable', 'code': 'custom_manager'})
+        custom.name = 'Nombre modificado'
+        custom.unlink()
+
+    def test_geoflora_area_wizard_onchange(self):
+        area = self.env['hr.contract.area'].create({'name': 'Área encabezado'})
+        self.contract.area_id = area
+        self.schedule.area_id = area
+        wizard = self.wizard(action='generate', shift_assignment_mode='by_employee', shift_id=self.shift.id)
+        wizard._onchange_schedule_filters()
+        wizard._onchange_employee_filters()
+        self.assertEqual(wizard.area_id, area)
+        self.assertEqual(wizard.employee_shift_line_ids.employee_id, self.employee)
+        wizard.area_id = self.env['hr.contract.area'].create({'name': 'Sin empleados'})
+        wizard._onchange_employee_filters()
+        self.assertFalse(wizard.employee_ids)
+        self.assertFalse(wizard.employee_shift_line_ids)

@@ -18,6 +18,9 @@ CONCEPTS_SEARCH = ['PRIMA', 'PRIMA_LIQ', 'DED_PENS',
 
 MAIL_TEMPLATE = "hr_payroll_co.hr_payroll_co_mail_template"
 
+# Conceptos que el empleado (o el fondo de cesantías) recibe como neto a pagar
+NET_CODES = ('NETO', 'NETO_CES', 'NETO_CES_FOND', 'NETO_LIQ', 'NETO_GT')
+
 EG_GENERAL_SICKNESS_CODES = ('EG_B2', 'EG_B90', 'EG_B180', 'EG_A180')
 EG_GENERAL_TO_COMPLEMENT_CODE = {
     'EG_B2': 'EG_B2_COMP',
@@ -33,7 +36,7 @@ class HrPayslip(models.Model):
     _order = 'name'
     _check_company_auto = True
 
-    name = fields.Char(string='Nombre', readonly=True)
+    name = fields.Char(string='Secuencia de nómina', readonly=True)
     state = fields.Selection(
         string='Estado', selection=STATE, default='draft', index=True)
 
@@ -83,6 +86,9 @@ class HrPayslip(models.Model):
         comodel_name='hr.payslip.line', compute="_compute_concepts_category", string='Conceptos de Nómina / Totales')
     log_ids = fields.One2many(
         comodel_name='hr.payslip.line.log', string='Logs', inverse_name='payslip_id')
+    compute_wage = fields.Float(
+        string='Salario mensual', compute='_compute_wage',
+        help='Salario vigente en el periodo de la nómina (para el comprobante).')
     location_code = fields.Char(
         string='Código de localización', compute='_compute_location_code', store=True)
 
@@ -144,6 +150,26 @@ class HrPayslip(models.Model):
                 provisions)
             record.outcome_ids = self.env['hr.payslip.line'].browse(
                 outcome)
+
+    def _get_net_lines(self):
+        """Líneas de neto a pagar del recibo, para los reportes. Cuando la
+        estructura trae NETO y NETO_LIQ, los dos tienen el mismo valor, así que
+        se deja solo NETO_LIQ para no sumar el neto dos veces."""
+        self.ensure_one()
+        lines = self.outcome_ids.filtered(lambda l: l.concept_id.code in NET_CODES)
+        if 'NETO_LIQ' in lines.concept_id.mapped('code'):
+            lines = lines.filtered(lambda l: l.concept_id.code != 'NETO')
+        return lines
+
+    @api.depends('contract_id', 'period_id', 'liquidation_date')
+    def _compute_wage(self):
+        for payslip in self:
+            contract = payslip.contract_id
+            if contract.wage_history_ids and payslip.period_id:
+                payslip.compute_wage = contract.get_wage(
+                    payslip.period_id.end, payslip.period_id.start).get('wage', 0)
+            else:
+                payslip.compute_wage = contract.wage
 
     def _get_employee(self):
         for record in self:
@@ -326,6 +352,22 @@ class HrPayslip(models.Model):
             else:
                 total_concepts[d[0]][d[1]] += d[2]
 
+    def _check_leave_lines_linked(self):
+        """
+        Al re-validar una ausencia sus líneas se borran y se crean de nuevo sin nómina;
+        si eso pasa después de calcular, la nómina paga la ausencia pero sus líneas no
+        quedan Pagadas y otro desprendible del período (p.ej. la liquidación) vuelve a
+        pagar esos días como SUELDO BASICO.
+        """
+        self.ensure_one()
+        leaves = self.payslip_line_ids.mapped('leave_id')
+        stale = leaves.filtered(
+            lambda l: not l.leave_line_ids.filtered(lambda ll: ll.payslip_id == self))
+        if stale:
+            raise ValidationError(
+                f'La nómina {self.name} tiene ausencias que se modificaron después de calcularla '
+                f'({", ".join(stale.mapped("name"))}). Recalcule la nómina antes de causarla.')
+
     def to_paid(self):
         account_move = self.env['account.move']
         move_lines = []
@@ -339,6 +381,7 @@ class HrPayslip(models.Model):
                 name = record.name
                 raise ValidationError(
                     f'La nómina {name} no tiene conceptos que causar.')
+            record._check_leave_lines_linked()
             record.error_log = ''
             new_move = {
                 'date': record.accounting_date,
@@ -371,6 +414,8 @@ class HrPayslip(models.Model):
                     obj_base = payslip_line.novelty_id.novelty_type_id
                 elif payslip_line.overtime_id:
                     obj_base = payslip_line.overtime_id.overtime_type_id
+                elif payslip_line.hour_leave_id:
+                    obj_base = payslip_line.hour_leave_id.hour_leave_type_id
                 else:
                     record.error_log = f'La línea de nómina {payslip_line.name} de {record.name} no esta configurada correctamente'
                     break
@@ -380,7 +425,7 @@ class HrPayslip(models.Model):
                     # regular concept/novelty type whose third party is fixed.
                     partner_id = payslip_line.embargo_id.claimant_id.id
 
-                neto_code = ['NETO', 'NETO_CES', 'NETO_LIQ']
+                neto_code = ['NETO', 'NETO_CES', 'NETO_CES_FOND', 'NETO_LIQ']
 
                 if payslip_line.category in ['earnings', 'o_salarial_earnings', 'comp_earnings',
                                              'o_rights', 'o_earnings', 'non_taxed_earnings']:
@@ -434,7 +479,8 @@ class HrPayslip(models.Model):
         self.env['account.move'].browse(move_ids).action_post()
         domain = [('payslip_id', 'in', payslip_ids)]
         for model, parent in [('hr.leave.line', 'leave_id'), ('hr.novelty.line', 'novelty_id'),
-                              ('hr.overtime', None), ('hr.embargo.line', None)]:
+                              ('hr.overtime', None), ('hr.hour.leave', None),
+                              ('hr.embargo.line', None)]:
             lines_ids = self.env[model].search(domain)
             lines_ids.write({'state': 'paid'})
 
@@ -459,7 +505,8 @@ class HrPayslip(models.Model):
 
         domain = [('payslip_id', 'in', [p.id for p in payslip_ids])]
         for model, parent in [('hr.leave.line', 'leave_id'), ('hr.novelty.line', 'novelty_id'),
-                              ('hr.overtime', None), ('hr.embargo.line', None)]:
+                              ('hr.overtime', None), ('hr.hour.leave', None),
+                              ('hr.embargo.line', None)]:
             lines_ids = self.env[model].search(domain)
             lines_ids.write({'state': 'validated'})
 
@@ -619,6 +666,9 @@ class HrPayslip(models.Model):
                 payslip_line_novelty, payslip_day_ids, data_payslip, categories_novelty)
             complement_lines = record._compute_eg_general_complement_lines(
                 payslip_line_novelty, data_payslip)
+            # Líneas de novedades, ausencias, horas extras y complementos de
+            # incapacidad, usadas por DED_EMBARGO para excluirlas de la base.
+            data_payslip['payslip_line_novelty'] = payslip_line_novelty + complement_lines
             data_to_create['hr.payslip.line'] += payslip_line_novelty + \
                 complement_lines
 
@@ -694,7 +744,8 @@ class HrPayslip(models.Model):
         categories = categories_novelty.get(self.payslip_type_id.id, {})
         wage = data_payslip['wage'].get('wage', 0) / 30
         key = 'value_total_leave'
-        for model in ['hr.novelty.line', 'hr.leave.line', 'hr.overtime']:
+        settlement_date = self.contract_id.settlement_date
+        for model in ['hr.novelty.line', 'hr.leave.line', 'hr.overtime', 'hr.hour.leave']:
             if model not in categories:
                 continue
             if model == 'hr.leave.line' and pay_advance_vacation:
@@ -705,14 +756,29 @@ class HrPayslip(models.Model):
             for payslip_novelty in payslip_novelty_ids:
                 if not payslip_novelty.belongs_category(categories[model]):
                     continue
+                # Retiro parcial de cesantías: no genera línea propia (no toca
+                # neto, bases ni PILA); lo liquida el concepto CES_PART.
+                if model == 'hr.novelty.line' and payslip_novelty.novelty_id.novelty_type_id.ces_part_request:
+                    payslip_novelty.payslip_id = self.id
+                    data_payslip.setdefault('ces_part_novelties', []).append(
+                        payslip_novelty)
+                    continue
                 # Descarta novedades que dependen de dias trabajados, se calcula post calculo de basico
                 if model == 'hr.novelty.line' and payslip_novelty.novelty_id.novelty_type_id.dep_days_worked:
+                    payslip_novelty.payslip_id = self.id
                     if 'hr.novelty.line.dep_days_worked' in data_payslip:
                         data_payslip['hr.novelty.line.dep_days_worked'].append(
                             payslip_novelty)
                     else:
                         data_payslip['hr.novelty.line.dep_days_worked'] = [
                             payslip_novelty]
+                    continue
+
+                # Los días de ausencia posteriores a la fecha de liquidación del contrato no se pagan
+                if model == 'hr.leave.line' and settlement_date and payslip_novelty.date > settlement_date \
+                        and payslip_novelty.leave_id.category_type != 'VAC_MONEY':
+                    if payslip_novelty.payslip_id.id == self.id:
+                        payslip_novelty.payslip_id = False
                     continue
 
                 if model == 'hr.leave.line' and payslip_novelty.leave_id.category_type != 'VAC_MONEY':
@@ -737,7 +803,7 @@ class HrPayslip(models.Model):
                                 payslip_line['qty'] += new_payslip_line['qty']
                                 if (assumed_disability_february and data_payslip['period'].end.month == 2
                                         and data_payslip['period'].end.day == payslip_novelty.date.day
-                                        and payslip_novelty.leave_id.category_type in ('MAT_LIC', 'PAT_LIC', 'SICKNESS')):
+                                        and payslip_novelty.leave_id.category_type in ('MAT_LIC', 'PAT_LIC', 'SICKNESS', 'AT_EP')):
                                     payslip_line['qty'] += (30 -
                                                             data_payslip['period'].end.day)
                                     payslip_line['total'] += new_payslip_line['total'] * \
@@ -839,7 +905,26 @@ class HrPayslip(models.Model):
                     {'payslip_id': self.id, 'day': current_day, 'day_type': 'W'})
 
     def compute_payslip_line_concept(self, payslip_line_concept, payslip_line_log, data_payslip, sorted_concepts):
-        for concept_id in sorted_concepts[self.payslip_type_id.id]:
+        concepts = sorted_concepts[self.payslip_type_id.id]
+        # Una novedad de retiro parcial de cesantías se liquida en cualquier
+        # tipo de nómina, aunque no tenga configurados CES_PART e ICES_PART.
+        # Los intereses (ICES_PART) dependen de la categoría de la novedad; si
+        # no se calculan, se pagan con los intereses anuales (ICES), que solo
+        # descuentan los intereses parciales ya pagados.
+        novelty_lines = data_payslip.get('ces_part_novelties')
+        if novelty_lines:
+            with_interest = any(
+                line.novelty_id.novelty_type_id.ces_part_interest
+                for line in novelty_lines)
+            codes = ('CES_PART', 'ICES_PART') if with_interest else ('CES_PART',)
+            ces_part_concepts = self.env['hr.concept'].search([
+                ('code', 'in', codes),
+                ('company_id', '=', self.company_id.id)])
+            concepts = sorted(
+                {concept for concept in set(concepts) | set(ces_part_concepts)
+                 if with_interest or concept.code != 'ICES_PART'},
+                key=lambda x: x.get_seq_concept_category())
+        for concept_id in concepts:
             # Los aportes se calculan en PILA
             if concept_id.category == 'contributions':
                 continue

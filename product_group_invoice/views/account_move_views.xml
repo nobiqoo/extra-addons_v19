@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <record id="view_move_form_grouping_inherit" model="ir.ui.view">
+        <field name="name">account.move.view.form.grouping.inherit</field>
+        <field name="model">account.move</field>
+        <field name="inherit_id" ref="account.view_move_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//page[@id='other_tab']" position="inside">
+                <group string="Impresión (PDF)" name="invoice_group_printing"
+                       invisible="move_type not in ('out_invoice', 'out_refund')">
+                    <field name="group_invoice" readonly="state != 'draft'"/>
+                    <field name="quantity_invoice_group" readonly="state != 'draft'"
+                           invisible="not group_invoice"/>
+                </group>
+            </xpath>
+
+            <xpath expr="//header" position="inside">
+                <button name="action_open_group_wizard" type="object" string="Agrupar factura"
+                        class="btn-primary" invisible="not group_invoice"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

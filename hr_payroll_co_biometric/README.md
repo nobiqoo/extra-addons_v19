@@ -32,7 +32,7 @@ Módulo de gestión integral de turnos laborales, asistencia biométrica y detec
 El módulo conecta tres sistemas:
 
 ```
-Dispositivos ZKTeco  →  Marcaciones biométricas  →  hr_zk_attendance (daily.attendance)
+Dispositivos ZKTeco  →  Marcaciones biométricas  →  hr_zk_attendance_adms (daily.attendance)
           ↓
 Programaciones de turno  →  Comparación planificado vs. real
           ↓                       ↓
@@ -63,7 +63,7 @@ Permite:
 | Módulo | Propósito |
 |--------|-----------|
 | `hr_payroll_co` | Nómina colombiana propia (OdOne). Provee `hr.overtime`, `hr.overtime.type`, `hr.novelty`, `hr.contract`, `hr.period`, `economic.variable`, `hr.days.off.year`, `hr.day.off` |
-| `hr_zk_attendance` | Integración con dispositivos biométricos ZKTeco. Provee `daily.attendance` (vista agregada de marcaciones por empleado/día) |
+| `hr_zk_attendance_adms` | Integración con dispositivos biométricos ZKTeco. Provee `daily.attendance` (vista agregada de marcaciones por empleado/día) |
 
 **Dependencia de sistema (opcional):**
 - `openpyxl`: requerido para importación de Excel y exportación de reporte. Instalar con `pip install openpyxl`.
@@ -403,7 +403,7 @@ Configurable en **Ajustes › Empleados › Control de Turnos y Biométrico**.
    ├── Manual: botón "Procesar Asistencias" en la programación
    ├── Masivo: wizard Procesar/Generar Masivamente
    └── Automático: cron diario (procesa el día anterior)
-   → Fuente: daily.attendance (vista de hr_zk_attendance)
+   → Fuente: daily.attendance (vista de hr_zk_attendance_adms)
 
 4. REVISIÓN DE NOVEDADES
    └── Control de Turnos › Asistencia › Novedades Pendientes
@@ -425,7 +425,7 @@ Configurable en **Ajustes › Empleados › Control de Turnos y Biométrico**.
 ### 7.1 Requisitos previos
 
 1. **`hr_payroll_co`** con tipos de hora extra de códigos exactos: **HED**, **HEN**, **HEDF**
-2. **`hr_zk_attendance`** con marcaciones en `daily.attendance`
+2. **`hr_zk_attendance_adms`** con marcaciones en `daily.attendance`
 3. Contratos activos (`state = 'open'`) para los empleados
 4. Festivos colombianos en `hr.days.off.year` / `hr.day.off`
 
@@ -702,7 +702,7 @@ Control de Turnos
 El módulo conecta tres sistemas:
 
 ```
-Dispositivos ZKTeco  →  Marcaciones biométricas  →  hr_zk_attendance (daily.attendance)
+Dispositivos ZKTeco  →  Marcaciones biométricas  →  hr_zk_attendance_adms (daily.attendance)
           ↓
 Programaciones de turno  →  Comparación planificado vs. real
           ↓                       ↓
@@ -730,7 +730,7 @@ Permite:
 | Módulo | Propósito |
 |--------|-----------|
 | `hr_payroll_co` | Nómina colombiana propia (OdOne). Provee `hr.overtime`, `hr.overtime.type`, `hr.novelty`, `hr.contract`, `hr.period`, `economic.variable`, `hr.days.off.year`, `hr.day.off` |
-| `hr_zk_attendance` | Integración con dispositivos biométricos ZKTeco. Provee `daily.attendance` (vista agregada de marcaciones por empleado/día) |
+| `hr_zk_attendance_adms` | Integración con dispositivos biométricos ZKTeco. Provee `daily.attendance` (vista agregada de marcaciones por empleado/día) |
 
 **Dependencia de sistema (opcional):**
 - `openpyxl`: requerido para importación de Excel y exportación de reporte. Instalar con `pip install openpyxl`.
@@ -886,7 +886,7 @@ Resultado de comparar el turno programado con la marcación biométrica real.
 | `extra_hours` | Horas Adicionales | Trabajó más del 110% de las horas programadas |
 
 **Búsqueda biométrica (`action_compute_from_biometric`):**
-- Busca en `daily.attendance` (vista agregada de `hr_zk_attendance`) filtrando por `employee_id` y `punching_day`
+- Busca en `daily.attendance` (vista agregada de `hr_zk_attendance_adms`) filtrando por `employee_id` y `punching_day`
 - `check_in` del registro diario → `actual_check_in`
 - `check_out` del registro diario → `actual_check_out`
 - `punch_count` → `biometric_punch_count`
@@ -1034,7 +1034,7 @@ Fecha · Empleado · Cédula · Turno · Sede · Departamento · Entrada/Salida 
    └── Opción A: Manual → botón "Procesar Asistencias" en la programación
    └── Opción B: Masivo → Control de Turnos › Programación › Procesar/Generar Masivamente
    └── Opción C: Automático → Cron diario (procesa el día anterior)
-   → Fuente biométrica: daily.attendance (vista agregada hr_zk_attendance)
+   → Fuente biométrica: daily.attendance (vista agregada hr_zk_attendance_adms)
 
 4. REVISIÓN DE NOVEDADES
    └── Control de Turnos › Asistencia › Novedades Pendientes
@@ -1064,7 +1064,7 @@ Fecha · Empleado · Cédula · Turno · Sede · Departamento · Entrada/Salida 
    - Contratos de empleados activos (`state = 'open'`)
    - Festivos colombianos cargados en `hr.days.off.year` / `hr.day.off`
 
-2. **Módulo `hr_zk_attendance`** instalado con:
+2. **Módulo `hr_zk_attendance_adms`** instalado con:
    - Marcaciones importadas (disponibles en vista `daily.attendance`)
 
 3. **Variables económicas** (`economic.variable`): El módulo crea automáticamente los registros HD, HN y RN al instalar. Las **líneas de valor** por mes/año deben ser configuradas por el administrador de nómina.

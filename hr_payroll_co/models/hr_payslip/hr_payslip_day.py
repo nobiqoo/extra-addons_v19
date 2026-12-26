@@ -18,7 +18,7 @@ class HrPayslipDay(models.Model):
         comodel_name='hr.payslip', string='Nómina', required=True, index=True)
     day_type = fields.Selection(string='Tipo', selection=DAY_TYPE)
     day = fields.Integer(string='Día')
-    name = fields.Char(string='Nombre', compute="_compute_name")
+    name = fields.Char(string='Descripción', compute="_compute_name")
 
     @api.depends('day', 'day_type')
     def _compute_name(self):
